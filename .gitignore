@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+dist_t15/
+installer_out/
+installer/whisper/
+installer/chromium/
+installer/ffmpeg/

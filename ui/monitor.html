@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>豆包浏览器监控</title>
+<style>
+  :root {
+    --panel: rgba(22, 23, 30, .82); --line: rgba(255, 255, 255, .085);
+    --line-soft: rgba(255, 255, 255, .05);
+    --text: #f2f4f8; --text2: #c6cbd6; --muted: #8b91a0; --muted2: #5d6370;
+    --a1: #00e5c0; --a2: #22b8ff; --a3: #7b5cff;
+    --grad: linear-gradient(115deg, #00e5c0 0%, #22b8ff 55%, #7b5cff 110%);
+    --font: "MiSans", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; color: var(--text); font-family: var(--font); font-size: 13px;
+    background: #0b0c10; user-select: none; -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; overflow: hidden; position: relative;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(760px 420px at 85% -10%, rgba(0, 229, 192, .18), transparent 60%),
+      radial-gradient(600px 380px at -8% 40%, rgba(34, 184, 255, .12), transparent 58%),
+      linear-gradient(170deg, #0b0c10 0%, #0d0e13 60%, #101218 100%);
+    z-index: 0;
+  }
+  header {
+    position: relative; z-index: 1;
+    display: flex; align-items: center; gap: 9px; padding: 10px 14px; flex: 0 0 auto;
+    border-bottom: 1px solid var(--line-soft);
+    background: rgba(12, 13, 18, .7); backdrop-filter: blur(18px);
+  }
+  header b { font-size: 13.5px; font-weight: 800; letter-spacing: .6px; }
+  header .hud { font-size: 10px; letter-spacing: .2em; color: var(--a1); text-transform: uppercase; font-weight: 800; }
+  header #cnt { color: var(--muted); font-size: 11.5px; }
+  header #status { margin-left: auto; color: #7df0c8; font-size: 11.5px; font-weight: 650; }
+  #shots { position: relative; z-index: 1; flex: 1; overflow: auto; padding: 12px; }
+  .shot { margin-bottom: 14px; }
+  .cap { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); margin-bottom: 5px; word-break: break-all; }
+  .cap .tag {
+    flex: 0 0 auto; padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: 10.5px;
+    background: linear-gradient(115deg, rgba(0, 229, 192, .16), rgba(34, 184, 255, .16));
+    border: 1px solid rgba(0, 229, 192, .4); color: #9ff5e2;
+  }
+  img { width: 100%; display: block; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
+  .shot-bar { display: flex; align-items: center; gap: 7px; margin-top: 6px; }
+  .shot-bar button {
+    flex: 0 0 auto; padding: 4px 11px; border-radius: 8px; cursor: pointer; font-size: 11px; font-weight: 650;
+    color: var(--text2); border: 1px solid var(--line); background: rgba(255, 255, 255, .05);
+    font-family: var(--font); transition: all .15s ease;
+  }
+  .shot-bar button:hover { border-color: rgba(0, 229, 192, .55); color: #d9fff6; }
+  .shot-bar button.on {
+    border-color: rgba(46, 230, 168, .55);
+    background: linear-gradient(115deg, rgba(46, 230, 168, .2), rgba(34, 184, 255, .12));
+    color: #a7f3d0;
+  }
+  .empty { text-align: center; color: var(--muted2); padding: 60px 20px; font-size: 12.5px; line-height: 2.2; }
+  .empty .i { font-size: 26px; display: block; margin-bottom: 8px; filter: drop-shadow(0 0 12px rgba(0, 209, 224, .7)); }
+  footer {
+    position: relative; z-index: 1; flex: 0 0 auto;
+    display: flex; gap: 8px; padding: 9px 12px;
+    background: rgba(12, 13, 18, .82); backdrop-filter: blur(16px);
+    border-top: 1px solid var(--line-soft);
+  }
+  footer button {
+    flex: 1; padding: 9px 0; border-radius: 10px; cursor: pointer; font-size: 12.5px; font-weight: 800;
+    color: #04211d; border: none; letter-spacing: .4px; font-family: var(--font);
+    background: linear-gradient(115deg, #00e5c0 0%, #22b8ff 78%, #7b5cff 130%);
+    box-shadow: 0 8px 22px -8px rgba(0, 209, 224, .65), inset 0 1px 0 rgba(255, 255, 255, .4);
+    transition: all .16s ease;
+  }
+  footer button:hover { filter: brightness(1.12); transform: translateY(-1px); }
+</style>
+</head>
+<body>
+<header>
+  <b>豆包浏览器监控</b><span class="hud">LIVE</span><span id="cnt"></span><span id="status"></span>
+</header>
+<div id="shots">
+  <div class="empty"><span class="i">👁</span>正在获取画面…<br>点「扫码登录」或提交任务后,<br>这里会实时显示内置浏览器正在打开的豆包页面</div>
+</div>
+<footer>
+  <button id="btnScreen" onclick="toggleScreen()">豆包浏览器 调到屏幕</button>
+  <button onclick="call('open_doubao_browser', '内置浏览器已打开')">打开豆包浏览器</button>
+  <button onclick="call('open_log_folder', '日志文件夹已打开')">日志</button>
+</footer>
+<script>
+var busy = false;
+var onScreen = false;
+var shotState = {};
+function updateScreenBtn() {
+  document.getElementById('btnScreen').textContent = onScreen ? '豆包浏览器 收回屏幕外' : '豆包浏览器 调到屏幕';
+  document.getElementById('btnScreen').classList.toggle('on', onScreen);
+}
+function toggleScreen() {
+  var api = window.pywebview && window.pywebview.api;
+  if (!api) { status('客户端桥未就绪'); return; }
+  api.set_scratch_on_screen().then(function (r) {
+    if (r && r.ok) {
+      onScreen = !!(r.data && r.data.on);
+      updateScreenBtn();
+      status(r.msg || '');
+      refresh();
+    } else { status((r && r.msg) || '操作失败'); }
+  }).catch(function (e) { status('调用失败: ' + e); });
+}
+function toggleShot(key, btn) {
+  var api = window.pywebview && window.pywebview.api;
+  if (!api) { status('客户端桥未就绪'); return; }
+  btn.disabled = true;
+  api.set_window_on_screen(key).then(function (r) {
+    btn.disabled = false;
+    if (r && r.ok) {
+      var on = !!(r.data && r.data.on);
+      var st = shotState[key] || {};
+      st.on = on;
+      if (!on) st.fs = false;
+      shotState[key] = st;
+      paintShotBtns(key);
+      status((r.msg || '') + ' (' + shotLabel(key) + ')');
+    } else { status((r && r.msg) || '操作失败'); }
+  }).catch(function (e) { btn.disabled = false; status('调用失败: ' + e); });
+}
+function toggleFull(key) {
+  var api = window.pywebview && window.pywebview.api;
+  if (!api) { status('客户端桥未就绪'); return; }
+  api.set_window_fullscreen(key).then(function (r) {
+    if (r && r.ok) {
+      var st = shotState[key] || {};
+      st.on = true;
+      st.fs = !!(r.data && r.data.fullscreen);
+      shotState[key] = st;
+      paintShotBtns(key);
+      status((r.msg || '') + ' (' + shotLabel(key) + ')');
+    } else { status((r && r.msg) || '操作失败'); }
+  }).catch(function (e) { status('调用失败: ' + e); });
+}
+function paintShotBtns(key) {
+  var btn = document.getElementById('shotBtn_' + cssId(key));
+  var fbtn = document.getElementById('fullBtn_' + cssId(key));
+  var st = shotState[key] || {};
+  if (btn) {
+    var on = !!st.on;
+    btn.textContent = on ? '↩ 收回屏幕外' : '⇱ 调到屏幕上操作';
+    btn.classList.toggle('on', on);
+  }
+  if (fbtn) {
+    var fs = !!st.fs;
+    fbtn.textContent = fs ? '⤡ 退出全屏' : '⤢ 全屏';
+    fbtn.classList.toggle('on', fs);
+  }
+}
+function cssId(key) { return String(key).replace(/[^A-Za-z0-9_-]/g, '_'); }
+function shotLabel(key) {
+  return (key === '_scratch' || key === '_login') ? '豆包浏览器' : ('账号 ' + String(key).slice(0, 8));
+}
+function status(t) {
+  var el = document.getElementById('status');
+  el.textContent = t;
+  setTimeout(function () { el.textContent = ''; }, 2200);
+}
+function call(name, okMsg) {
+  var api = window.pywebview && window.pywebview.api;
+  if (!api) { status('客户端桥未就绪'); return; }
+  api[name]().then(function (r) {
+    if (r && r.ok) { if (okMsg) status(okMsg); refresh(); }
+    else { status((r && r.msg) || '调用失败'); }
+  }).catch(function (e) { status('调用失败: ' + e); });
+}
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+function refresh() {
+  if (busy) return;
+  busy = true;
+  var api = window.pywebview && window.pywebview.api;
+  if (!api) { busy = false; return; }
+  api.browser_snapshot().then(function (r) {
+    var shots = (r && r.ok && r.data && r.data.shots) || [];
+    if (r && r.ok && r.data && typeof r.data.on_screen === 'boolean' && r.data.on_screen !== onScreen) {
+      onScreen = r.data.on_screen;
+      updateScreenBtn();
+    }
+    document.getElementById('cnt').textContent = shots.length ? ('(' + shots.length + ' 个窗口)') : '';
+    if (!shots.length) {
+      document.getElementById('shots').innerHTML =
+        '<div class="empty"><span class="i">👁</span>当前没有正在运行的浏览器窗口<br>点「扫码登录」或提交任务后,<br>这里会实时显示豆包页面</div>';
+      return;
+    }
+    document.getElementById('shots').innerHTML = shots.map(function (s) {
+      var label = shotLabel(s.key);
+      var st = shotState[s.key] || {};
+      if (typeof s.on_screen === 'boolean') st.on = s.on_screen;
+      if (typeof s.fullscreen === 'boolean') st.fs = s.fullscreen;
+      shotState[s.key] = st;
+      var on = !!st.on, fs = !!st.fs;
+      var btnTxt = on ? '↩ 收回屏幕外' : '⇱ 调到屏幕上操作';
+      var fsTxt = fs ? '⤡ 退出全屏' : '⤢ 全屏';
+      var k = cssId(s.key);
+      return '<div class="shot"><div class="cap"><span class="tag">' + esc(label) + '</span>' + esc(s.url) + '</div>' +
+             '<img src="' + s.img + '">' +
+             '<div class="shot-bar"><button data-key="' + esc(s.key) + '" id="shotBtn_' + k + '" class="' + (on ? 'on' : '') + '" onclick="toggleShot(this.getAttribute(\'data-key\'), this)">' + btnTxt + '</button>' +
+             '<button data-key="' + esc(s.key) + '" id="fullBtn_' + k + '" class="' + (fs ? 'on' : '') + '" onclick="toggleFull(this.getAttribute(\'data-key\'))">' + fsTxt + '</button>' +
+             '<span class="shot-url"></span></div></div>';
+    }).join('');
+  }).catch(function (e) { status('获取画面失败: ' + e); }).finally(function () { busy = false; });
+}
+refresh();
+// 2026-11-29 性能: 轮询 1.2s → 2.5s(每账号截图另有 3 秒最小间隔)。
+// 账号多时原来每秒要产十几张全屏 JPEG, 直接把 CPU 吃满导致界面卡。
+setInterval(refresh, 2500);
+</script>
+</body>
+</html>

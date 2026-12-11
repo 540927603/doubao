@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "\u8c46\u5305\u56fd\u9645\u7248",
+  "version": "2.0.1",
+  "description": "\u8c46\u5305\u89c6\u9891/\u56fe\u7247\u65e0\u6c34\u5370\u4e0b\u8f7d + \u89e3\u950115\u79d2\u89c6\u9891\u751f\u6210\u3002\u5609\u5a55UP\u5236\u4f5c\u6301\u7eed\u66f4\u65b0\u3002",
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon.png",
+      "48": "icon.png",
+      "128": "icon.png"
+    }
+  },
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  },
+  "permissions": [
+    "downloads",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.doubao.com/*",
+    "https://www.dola.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.doubao.com/*",
+        "https://www.dola.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.doubao.com/*",
+        "https://www.dola.com/*"
+      ],
+      "js": [
+        "forwarder.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

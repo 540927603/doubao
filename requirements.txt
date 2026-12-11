@@ -1,0 +1,11 @@
+# test15 EXE 客户端 · 依赖清单(版本锁死, chromium revision 与 playwright 版本一一对应)
+# 打包机(Windows)与开发机(Linux)共用; 升级版本须同步 installer/setup.iss 内 CHROMIUM_REV/URL
+pywebview==5.4                     # closing 事件(关窗保护)语义已在 5.4 源码核验, 不随大版本漂移
+playwright==1.47.0
+requests>=2.31
+cryptography>=42.0
+pyinstaller>=6.10; python_version >= "3.11"
+pefile>=2022.5.30                  # icon_patch PS5.1 gate byte-level completeness check (PyInstaller Windows dep, declared explicitly)
+Pillow>=10.0.0                      # 验证码九宫格截图裁剪/编号徽标(engine/captcha.py, 无则退随机策略)
+opencv-python-headless>=4.8         # 本地两级去水印(engine/wm_repair.py, 缺失则本地跳过回落服务端)
+openpyxl>=3.1.2                      # fsg 批量队列 Excel 导入/导出(app/fsg/batch.py)
