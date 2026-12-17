@@ -19,7 +19,7 @@ import threading
 import time
 import traceback
 
-from . import account_health, chain, mask, quality, video_merge
+from . import account_health, chain, mask, paths, quality, video_merge
 
 STATES = ('pending', 'running', 'done', 'failed', 'canceled')
 # 清晰度档位 → 短边目标像素(视频专区-排队多 按短边等比放大: 16:9 → 1920×1080,
@@ -40,7 +40,23 @@ _TIER_SHORT = {'720p': 720, '1080p': 1080, '2k': 1440, '4k': 2160}
 TYPES = ('chat', 'image', 'video', 'ai_image', 'ai_dh', 'ai_music',
          'novel', 'legal', 'copywriter', 'ai_h3', 'ai_h3s', 'ai_h3s25',
          'ai_xcdh', 'ai_xcdh_img', 'ai_xcdh_opt', 'ai_xcdh_polish', 'ai_agnes',
+         # 2026-12-13: RB工作流(RunningHub 国内/国际, 客户自带账号, 免积分通道)
+         'ai_rb',
+         # 2026-12-15: RB国内版任务 · 智能导演(看图写六段式, 走豆包对话通道)
+         'ai_rb_director',
          'ai_db_guest')
+# 2026-12-12(用户要求): h3/图片/排队多 上游位满时是在 worker 里 sleep 等位的,
+# 放多了只会互相抢同一个上游位(上游视频最多 2 个/图片 1 个, 见服务端
+# t15_xcdh_upstream_gate), 还白占 worker 槽把豆包浏览器任务饿死。
+# 这里按上游真实容量给上限, 超出的留在 pending 按 id 顺序排(先提交先排)。
+_RELAY_TYPE_LIMITS = {'ai_xcdh': 2, 'ai_xcdh_img': 1, 'ai_agnes': 2}
+# 中转任务在"等上游任务位"时写的进度文案特征(引擎侧: '任务位已满, 排队等待中…'
+# / '上游队列已满, 排队等待中…')。带这个特征的 running 任务只是睡着等位,
+# 不算并发占用(见 _eff_limit)。
+_WAIT_UPSTREAM_MARK = '排队等待中'
+# 当前队列库文件: QueueManager 建的时候登记 —— 引擎自查取消标记要读**同一个库**,
+# 不能各读各的(便携模式/多实例时库路径不是默认值)。
+_DB_FILE = ''
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS tasks (
@@ -104,6 +120,7 @@ class QueueManager:
     def __init__(self, db_file: str, workers_limit: int = 3, log_fn=None,
                  max_auto_retry: int = 0, on_finish=None):
         self.db_file = db_file
+        set_db_file(db_file)        # 引擎自查取消标记要读同一个库
         self.workers_limit = max(1, int(workers_limit))
         self.max_auto_retry = max(0, int(max_auto_retry))   # 远程配置热调(失败自动回队次数)
         self.on_finish = on_finish            # fn(task: dict, status: str) 任务终态回调
@@ -196,12 +213,60 @@ class QueueManager:
                     return {'ok': True, 'msg': '已取消'}
                 return {'ok': False, 'msg': '任务状态刚发生变化, 请刷新后重试'}
             if row['status'] == 'running':
-                cur = c.execute("UPDATE tasks SET progress='canceled' "
-                                "WHERE id=? AND status='running'", (task_id,))
+                # 立刻置终态: 状态 + 时间一起冻结。
+                # (线程可能卡在网络/浏览器里响应不了, 但界面不能一直显示"生成中"、耗时一直加;
+                #  置终态后「删除」按钮也会出现)
+                cur = c.execute("UPDATE tasks SET status='canceled', progress='canceled', "
+                                "finished_at=? WHERE id=? AND status='running'", (now, task_id))
                 if cur.rowcount == 1:
-                    return {'ok': True, 'msg': '任务执行中, 将尽快中止'}
+                    return {'ok': True, 'msg': '已取消(任务已停止计时)'}
                 return {'ok': False, 'msg': '任务刚执行完成, 无需取消'}
             return {'ok': False, 'msg': '任务已是终态(%s)' % row['status']}
+
+    # 僵死任务看门狗: 用户点取消后如果线程卡住不动, 任务会永远停在 running
+    # (前端耗时一直加)。上限: ai_rb 60 分钟, 其余 120 分钟。
+    STALE_LIMIT = {'ai_rb': 60 * 60}
+    STALE_DEFAULT = 120 * 60
+
+    def sweep_stale(self) -> list:
+        """把跑超时的任务判失败(前端耗时冻结, 队列也不再占着)。"""
+        now = int(time.time())
+        out = []
+        try:
+            with self._conn() as c:
+                rows = c.execute("SELECT id, type, started_at, status FROM tasks "
+                                 "WHERE status='running'").fetchall()
+        except Exception:
+            return out
+        # 排队超过 15 分钟还没被派发(没有可用账号/账号被暂停) → 直接判失败,
+        # 别让用户看着"排队中"一直加时间
+        for row in c.execute("SELECT id, type, created_at, status FROM tasks "
+                             "WHERE status='pending'").fetchall():
+            created = int(row['created_at'] or 0)
+            if not created or now - created <= 15 * 60:
+                continue
+            try:
+                self._set(row['id'], status='failed', progress='失败',
+                          finished_at=now,
+                          error='排队超时(15 分钟没有可用账号可派发)')
+                out.append(row['id'])
+            except Exception:
+                continue
+        for row in rows:
+            started = int(row['started_at'] or 0)
+            if not started:
+                continue
+            limit = self.STALE_LIMIT.get(str(row['type'] or ''), self.STALE_DEFAULT)
+            if now - started <= limit:
+                continue
+            try:
+                self._set(row['id'], status='failed', progress='失败',
+                          finished_at=now,
+                          error='运行超时(超过 %d 分钟未完成, 已判定失败)' % (limit // 60))
+                out.append(row['id'])
+            except Exception:
+                continue
+        return out
 
     def update_params(self, task_id, patch: dict):
         """执行器把关键中间态(如上游 task_id/log_id)写回任务 params 落库。
@@ -298,6 +363,11 @@ class QueueManager:
 
         2026-11-29 性能: 走轻量列 + 裁剪大文本, 不再整行 SELECT *。
         """
+        # 顺手清一次僵死任务(取消后线程卡住 → 任务永远 running, 前端耗时一直加)
+        try:
+            self.sweep_stale()
+        except Exception:
+            pass
         sql = 'SELECT %s, prompt, result FROM tasks' % ', '.join(self.LIST_COLS)
         args = []
         conds = []
@@ -482,9 +552,21 @@ class QueueManager:
         """原子认领一个可执行任务: 账号空闲(该账号无 running) + 全局并发未满
         + 账号健康准入(冷却中/当日超限的账号不派, 2026-11-19 账号健康管理)。"""
         with self._conn() as c:
-            running = c.execute("SELECT account_key, id FROM tasks WHERE status='running'").fetchall()
+            running = c.execute(
+                "SELECT account_key, id, type, progress FROM tasks "
+                "WHERE status='running'").fetchall()
         busy_accounts = {r['account_key'] for r in running if r['account_key']}
-        if len(running) >= self.workers_limit:
+        # 同类型中转任务按上游真实容量限量(见 _RELAY_TYPE_LIMITS):
+        # 多放几个只会互相抢同一个上游位, 谁也上不去, 还白占 worker 槽。
+        relay_running = {}
+        for r in running:
+            if r['type'] in _RELAY_TYPE_LIMITS:
+                relay_running[r['type']] = relay_running.get(r['type'], 0) + 1
+        # 等上游任务位的中转任务不算并发占用(见 _eff_limit): 否则几单 h3 排队
+        # 就能把 worker 槽占死, 豆包浏览器任务全部派不出去。
+        _waiting = sum(1 for r in running
+                       if _WAIT_UPSTREAM_MARK in str(r['progress'] or ''))
+        if len(running) >= self.workers_limit + _waiting:
             return {}
         free_accounts = []
         if self._accounts_free:
@@ -522,6 +604,11 @@ class QueueManager:
                 want = row['account_key']
                 if want and (want in busy_accounts or want in self._paused):
                     continue                      # 该账号在跑(每账号 1 个)或已被暂停
+                # 中转类(h3/图片/排队多)同类型已达上游容量 → 本条继续排队,
+                # 避免几单一起进去抢同一个上游位, 也避免把 worker 槽占死。
+                _relay_cap = _RELAY_TYPE_LIMITS.get(row['type'])
+                if _relay_cap and relay_running.get(row['type'], 0) >= _relay_cap:
+                    continue
                 # 秒数成本(2026-11-24 秒数配额与清晰度调度): 按本任务预估秒数卡
                 # 剩余额度 —— 放到"阻塞判断"之后算, 被占用的号不必白估一遍
                 try:
@@ -548,8 +635,13 @@ class QueueManager:
                 if not want:
                     # 2026-11-02: AI绘图/AI数字人经服务器中转出片, 不依赖豆包账号 ——
                     # 没有任何账号(甚至没登录过豆包)也要能正常派发
+                    # ai_rb(RunningHub)用的是**客户自己的 RH 账号**, 不占豆包账号 ——
+                    # 2026-12-15: 之前漏在这里 → 没有空闲豆包号就一直 pending,
+                    # 任务根本没派出去(工作流也没导入 RH)。ai_rb_director 不在此列:
+                    # 它走豆包对话, 确实要豆包号。
                     if row['type'] in ('ai_agnes', 'ai_image', 'ai_dh', 'ai_music', 'ai_h3',
-                                       'ai_h3s', 'ai_h3s25', 'ai_xcdh', 'ai_xcdh_img'):
+                                       'ai_h3s', 'ai_h3s25', 'ai_xcdh', 'ai_xcdh_img',
+                                       'ai_rb'):
                         want = ''
                     elif row['type'] == 'ai_db_guest':
                         # 视频专区-豆包: 账号模式要账号(归一成 video 链路);
@@ -684,6 +776,23 @@ class QueueManager:
         except Exception:  # noqa: BLE001 取不到按无提示词处理
             return ''
 
+    def _eff_limit(self) -> int:
+        """有效并发上限 = workers_limit + 正在等上游任务位的中转任务数。
+
+        2026-12-12(用户要求): h3/排队多 在上游位满时是在 worker 里睡着等位的,
+        那不占浏览器也不占 CPU —— 不该算进并发占用。否则几单 h3 排队就能把
+        worker 槽全占死, 豆包视频这类浏览器任务全部派不出去(队头阻塞)。
+        """
+        try:
+            with self._conn() as c:
+                rows = c.execute(
+                    "SELECT progress FROM tasks WHERE status='running'").fetchall()
+            waiting = sum(1 for r in rows
+                          if _WAIT_UPSTREAM_MARK in str(r['progress'] or ''))
+        except Exception:  # noqa: BLE001 查不到就按原上限走
+            return self.workers_limit
+        return self.workers_limit + waiting
+
     def _schedule_loop(self):
         while not self._stop_evt.is_set():
             try:
@@ -693,7 +802,7 @@ class QueueManager:
                         self._workers.pop(tid, None)
                 # 一拍内把并发槽占满(突发入队不用等 1s/个)
                 if self._executor:
-                    while len(self._workers) < self.workers_limit:
+                    while len(self._workers) < self._eff_limit():
                         task = self._claim()
                         if not task:
                             break
@@ -776,6 +885,14 @@ class QueueManager:
     def _set(self, task_id: int, **fields):
         if not fields:
             return
+        # 用户已取消的: 不许被工作线程改回 完成/失败(否则界面又变成"生成中/已完成")
+        if 'status' in fields and str(fields.get('status')) in ('done', 'failed', 'success'):
+            with self._conn() as c:
+                row = c.execute('SELECT status FROM tasks WHERE id=?', (task_id,)).fetchone()
+                if row and str(row['status']) == 'canceled':
+                    fields = {k: v for k, v in fields.items() if k not in ('status',)}
+                    if not fields:
+                        return
         sets = ', '.join('%s=?' % k for k in fields)
         with self._conn() as c:
             c.execute('UPDATE tasks SET %s WHERE id=?' % sets,
@@ -896,3 +1013,29 @@ class QueueManager:
 
 class _TaskCanceled(Exception):
     """内部: 用户请求取消(经 on_progress / _canceled_requested 抛出)。"""
+
+
+# 供引擎在账号属主线程里自查取消标记(点取消 → 真去豆包页面点「停止生成」)。
+# 类名保持 _TaskCanceled: 中转引擎用 __class__.__name__ 认它, 改名会漏判。
+TaskCanceled = _TaskCanceled
+
+
+def set_db_file(path: str):
+    """登记当前队列库文件(引擎侧 is_canceled 按它读, 避免读到别的库)。"""
+    global _DB_FILE
+    _DB_FILE = path or ''
+
+
+def is_canceled(task_id: int) -> bool:
+    """任务是否被用户点了取消(独立于 on_progress 的只读检查, 不抛异常)。"""
+    try:
+        conn = sqlite3.connect(_DB_FILE or paths.db_file(), timeout=5)
+        try:
+            row = conn.execute(
+                "SELECT progress FROM tasks WHERE id=? AND status='running'",
+                (int(task_id),)).fetchone()
+            return bool(row and row[0] == 'canceled')
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 查不到就当没取消, 不影响生成
+        return False

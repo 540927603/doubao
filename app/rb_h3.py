@@ -1,0 +1,1144 @@
+# -*- coding: utf-8 -*-
+"""RB国内版任务 · H3 三档工作流预设(画布 1:1 对齐「光影AI / LightShadow Director 0.4.60」)。
+
+三档(与「光影AI」H3 画布同名):
+    h3_fast   minimax h3 极速生成   default_workflow.json    267 节点(一采/二采 双时钟采样)
+    h3_civil  minimax h3 文戏       h3-quality-civil.json    100 节点(SelfLift 采样)
+    h3_combat minimax h3 武戏       h3-quality-combat.json  163 节点(战斗 LoRA + 速度滑条)
+
+三张图都是 RunningHub 上公开的 MiniMax H3 ComfyUI 图(sha256 与厂商 0.4.60 清单一致)。
+本模块只做「填参数 + 剪枝」, 不做推理:
+    ① 找槽位: H3 条件节点的 ref_*/prompt + ResolutionSelector + PrimitiveFloat + CLIPLoader
+    ② 填参数: 提示词 / 时长 / 画幅 / 清晰度 / 参考素材(RH 上传后的文件名)
+    ③ 剪枝: 没用到的素材位, 把「加载节点 + Set/Get 虚拟链」整条剪掉
+       (留着 "None" 会报「图片不存在」; 留着旁路节点会留悬空引用)
+    ④ 出 prompt: 图 → RH 建单用的 {node_id: {class_type, inputs}}(复用 rb_workflow)
+"""
+
+import copy
+import json
+import os
+import re
+import sys
+
+from .rb_workflow import workflow_to_prompt
+
+# 虚拟节点(只搬运数据, 不出现在最终 prompt 的数据流里)
+VIRTUAL_TYPES = frozenset({'GetNode', 'SetNode', 'Reroute'})
+
+# 文本编码器统一用这个(RH 上能跑; 厂商原图里的 nvfp4/awq 变体 RH 没放)
+ENCODER_FILE = 'qwen3vl_32b_minimax_h3_int8_convrot.safetensors'
+
+# RH 这套 H3 工作流(Ref2VA)认的素材标签 —— 与「光影AI」H3 画布同一套约定
+H3_TAG_PICTURE = 'Picture'
+H3_TAG_VIDEO = 'Video'
+H3_TAG_AUDIO = 'Audio'
+
+
+def _quality_mp():
+    """文戏/武戏的清晰度档(与厂商 h3-bf16-controls 一致: 0.2/0.3/0.98 + 0.4~2.0)。"""
+    out = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98, 1.0, 1.1, 1.2, 1.3, 1.4,
+           1.5, 1.6, 1.7, 1.8, 1.9, 2.0]
+    return [{'key': ('%gMP' % mp), 'label': ('%g MP' % mp), 'mp': mp}
+            for mp in out]
+
+
+PRESETS = {
+    'h3_fast': {
+        'name': 'minimax h3 极速生成(标准图)',
+        'file': 'default_workflow.json',
+        'desc': 'H3 双时钟一采/二采 · 4–30 秒 · 720P/1080P/2K',
+        'max_duration': 30,
+        'default_duration': 15,
+        'default_quality': '720P',
+        'qualities': [
+            {'key': '720P', 'label': '720P', 'mp': 0.3, 'scale': 1.0},
+            {'key': '1080P', 'label': '1080P', 'mp': 0.5, 'scale': 1.0},
+            {'key': '2K', 'label': '2K', 'mp': 0.5, 'scale': 1.2},
+        ],
+    },
+    # 厂商的旗舰图 h3-bf16.json(「H3 满血·最终版文武通吃」, 2026-12-16 换上):
+    # default_workflow.json 那张在 RH 上发布节点会报 "too many values to unpack" → 出不了片。
+    # 厂商的 bf16 档: 时长 1~15 秒(默认 14), 清晰度是 0.4~2.0 MP(默认 1.5MP)。
+    'h3_bf16': {
+        'name': 'minimax h3 极速生成(满血图)',
+        'file': 'h3-bf16.json',
+        'desc': 'H3 满血(厂商旗舰图) · 1–15 秒 · 0.4–2.0 MP',
+        'max_duration': 15,
+        'default_duration': 15,
+        'default_quality': '1.5MP',
+        'qualities': [
+            {'key': '%sMP' % mp, 'label': '%s MP' % mp, 'mp': mp}
+            for mp in [round(0.4 + i * 0.1, 1) for i in range(17)]
+        ],
+    },
+    'h3_civil': {
+        'name': 'minimax h3 文戏',
+        'file': 'h3-quality-civil.json',
+        'desc': 'H3 顶级画质 · 文戏(不挂战斗 LoRA) · 最高 15 秒',
+        'max_duration': 15,
+        'default_duration': 15,
+        'default_quality': '1.5MP',
+        'qualities': _quality_mp(),
+    },
+    'h3_combat': {
+        'name': 'minimax h3 武戏',
+        'file': 'h3-quality-combat.json',
+        'desc': 'H3 顶级画质 · 武戏(战斗 LoRA + 速度滑条) · 最高 15 秒',
+        'max_duration': 15,
+        'default_duration': 15,
+        'default_quality': '1.5MP',
+        'qualities': _quality_mp(),
+    },
+    # ── 图片档(厂商原图, 画布上的「H3 文生图 / H3 图像编辑 / 图片超清」三类节点) ──
+    'h3_t2i': {
+        'name': 'minimax h3 文生图',
+        'file': 'h3-text-image.json',
+        'desc': 'H3 文生图(文字出图)',
+        'kind': 'image',
+        'max_duration': 0,
+        'default_duration': 0,
+        'default_quality': '',
+        'qualities': [],
+    },
+    'h3_edit': {
+        'name': 'minimax h3 图像编辑',
+        'file': 'h3-image-edit.json',
+        'desc': 'H3 图像编辑(按提示词改图, 最多 6 张参考图)',
+        'kind': 'image',
+        'max_duration': 0,
+        'default_duration': 0,
+        'default_quality': '',
+        'qualities': [],
+    },
+    'h3_upscale': {
+        'name': 'minimax h3 图片超清',
+        'file': 'image-upscale.json',
+        'desc': '图片超清(SeedVR2, 无提示词)',
+        'kind': 'image',
+        'max_duration': 0,
+        'default_duration': 0,
+        'default_quality': '',
+        'qualities': [],
+    },
+}
+
+# 视频档(画布上的分镜节点用这三条)
+VIDEO_PRESET_KEYS = ('h3_fast', 'h3_civil', 'h3_combat')
+IMAGE_PRESET_KEYS = ('h3_t2i', 'h3_edit', 'h3_upscale')
+
+
+def presets():
+    """给 UI 用的档位清单。"""
+    out = []
+    for key, conf in PRESETS.items():
+        graph = template(key)
+        slots = find_slots(graph)
+        out.append({
+            'key': key,
+            'name': conf['name'],
+            'desc': conf['desc'],
+            'kind': conf.get('kind') or 'video',
+            'max_duration': conf['max_duration'],
+            'default_duration': conf['default_duration'],
+            'default_quality': conf['default_quality'],
+            'qualities': [q['label'] for q in conf['qualities']],
+            # 要不要参考图: 文生图没有图槽, 其余都要
+            'need_image': bool(slots.get('images')),
+            'max_images': len(slots.get('images') or {}),
+        })
+    return out
+
+
+def _wf_dir():
+    base = getattr(sys, '_MEIPASS', '')
+    if base:
+        path = os.path.join(base, 'rb_wf')
+        if os.path.isdir(path):
+            return path
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rb_wf')
+    return path if os.path.isdir(path) else ''
+
+
+_TEMPLATES = {}
+
+
+def load_graph(file_name):
+    """读内置工作流模板(带缓存, 返回的是副本, 随便改)。"""
+    if file_name not in _TEMPLATES:
+        path = os.path.join(_wf_dir(), file_name)
+        if not os.path.isfile(path):
+            raise RuntimeError('缺少内置工作流: %s' % file_name)
+        with open(path, 'r', encoding='utf-8') as fh:
+            _TEMPLATES[file_name] = json.load(fh)
+    return copy.deepcopy(_TEMPLATES[file_name])
+
+
+# ── 图上零件查找 ──────────────────────────────────────────────────────
+def _nodes(graph):
+    return {str(n.get('id')): n for n in (graph.get('nodes') or [])}
+
+
+def _node_mode(node):
+    try:
+        return int(node.get('mode', 0) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _link_by_id(links, link_id):
+    for link in links:
+        if str(link[0]) == str(link_id):
+            return link
+    return None
+
+
+def _input_link(node, name):
+    for item in (node.get('inputs') or []):
+        if str(item.get('name')) == str(name):
+            return item.get('link')
+    return None
+
+
+def _drop_input(graph, node_id, link_id):
+    """摘掉某节点上那条连线对应的输入项。"""
+    node = _nodes(graph).get(str(node_id))
+    if node is None:
+        return
+    inputs = node.get('inputs')
+    if not isinstance(inputs, list):
+        return
+    node['inputs'] = [it for it in inputs
+                      if not (isinstance(it, dict) and str(it.get('link')) == str(link_id))]
+
+
+def _first_linked_input(node, links):
+    """节点第一个有连线的输入 → (源节点 id, 源槽位)。"""
+    for item in (node.get('inputs') or []):
+        if not isinstance(item, dict):
+            continue
+        ref = item.get('link')
+        if ref is None:
+            continue
+        link = _link_by_id(links, ref)
+        if link is None:
+            continue
+        return str(link[1]), int(link[2])
+    return None
+
+
+def _set_widget(node, name, value):
+    """改节点的具名 widget 值。
+
+    ComfyUI 图里同一份 widget 值有两种存法: widgets_values(按位置) 和
+    widgets_values_named(按名字)。有的节点只填了其中一种, 两边都兜住。
+    """
+    changed = False
+    named = node.get('widgets_values_named')
+    if isinstance(named, dict) and name in named:
+        named[name] = value
+        changed = True
+    widgets = node.get('widgets_values')
+    if isinstance(widgets, dict) and name in widgets:
+        widgets[name] = value
+        changed = True
+    if isinstance(widgets, list):
+        # **按位置也必须写**: 提交给 RH 的 prompt 用的是 widgets_values(列表),
+        # 只写 widgets_values_named 等于没写 —— 厂商的代码是两边都写。
+        # (2026-12-16 实测踩到: 清晰度 megapixels 一直没写进去 → RH 上成片结构错 →
+        #  发布节点 "too many values to unpack" → 一条成片都出不来)
+        inputs = node.get('inputs') or []
+        widget_index = 0
+        for index, item in enumerate(inputs):
+            if not isinstance(item, dict):
+                continue
+            widget = item.get('widget')
+            if widget is None:
+                continue          # 没有 widget 的输入不占 widgets_values 的位置
+            wname = (str(widget.get('name')).strip()
+                     if isinstance(widget, dict) else str(item.get('name') or '').strip())
+            if wname == str(name):
+                if widget_index < len(widgets):
+                    widgets[widget_index] = value
+                    changed = True
+                break
+            widget_index += 1
+        if not changed:
+            # 兜底: 按原始下标(有些节点 inputs 顺序与 widgets_values 一致)
+            for index, item in enumerate(inputs):
+                if not isinstance(item, dict):
+                    continue
+                widget = item.get('widget')
+                wname = (str(widget.get('name')).strip()
+                         if isinstance(widget, dict) else str(item.get('name') or '').strip())
+                if wname != str(name):
+                    continue
+                if index < len(widgets):
+                    widgets[index] = value
+                    changed = True
+                break
+        if isinstance(named, dict):
+            named.setdefault(str(name), value)
+    if not changed:
+        # 退回按位置改: 节点的 inputs 顺序与 widgets_values 一致
+        inputs = node.get('inputs') or []
+        for index, item in enumerate(inputs):
+            if not isinstance(item, dict):
+                continue
+            widget = item.get('widget')
+            wname = (str(widget.get('name')).strip()
+                     if isinstance(widget, dict) else str(item.get('name') or '').strip())
+            if wname != str(name):
+                continue
+            if isinstance(widgets, list) and index < len(widgets):
+                widgets[index] = value
+                changed = True
+            if isinstance(named, dict):
+                named[wname] = value
+                changed = True
+            break
+    return changed
+
+
+def _get_widget(node, name):
+    widgets = node.get('widgets_values')
+    if isinstance(widgets, dict) and name in widgets:
+        return widgets[name]
+    named = node.get('widgets_values_named')
+    if isinstance(named, dict) and name in named:
+        return named[name]
+    return None
+
+
+def _resolve_source(nodes, links, node_id):
+    """顺着 Get/Set 虚拟链找到真正的源头节点(LoadImage / PrimitiveFloat …)。"""
+    seen = set()
+    current = str(node_id)
+    while True:
+        if current in seen:
+            return ''
+        seen.add(current)
+        node = nodes.get(current)
+        if node is None:
+            return ''
+        ntype = str(node.get('type') or '')
+        if ntype == 'GetNode':
+            widgets = node.get('widgets_values')
+            name = str(widgets[0]) if isinstance(widgets, list) and widgets else ''
+            if not name:
+                return ''
+            for cand in nodes.values():
+                if str(cand.get('type') or '') != 'SetNode':
+                    continue
+                cwidgets = cand.get('widgets_values')
+                cname = str(cwidgets[0]) if isinstance(cwidgets, list) and cwidgets else ''
+                if cname == name:
+                    current = str(cand.get('id'))
+                    break
+            else:
+                return ''
+            continue
+        if ntype in VIRTUAL_TYPES:
+            src = _first_linked_input(node, links)
+            if src is None:
+                return ''
+            current = src[0]
+            continue
+        return current
+
+
+def find_slots(graph):
+    """找出三档工作流里的输入槽位。"""
+    nodes = _nodes(graph)
+    links = graph.get('links') or []
+    slots = {'images': {}, 'videos': {}, 'audios': {}, 'video_audios': {},
+             'h3': [], 'prompt': '', 'duration': '', 'aspect': '', 'upscale': '',
+             'encoder': ''}
+    for node in nodes.values():
+        ntype = str(node.get('type') or '')
+        if ntype == 'ResolutionSelector':
+            slots['aspect'] = str(node.get('id'))
+        elif ntype == 'MiniMaxH3LearnedLatentUpscaleT8Advanced':
+            slots['upscale'] = str(node.get('id'))
+        elif ntype == 'CLIPLoader':
+            slots['encoder'] = str(node.get('id'))
+        elif ntype.startswith('MiniMaxH3') and 'prompt' in [
+                str(x.get('name')) for x in (node.get('inputs') or [])]:
+            # H3 条件节点(视频三档: AudioConditioning/ReferenceToVideo; 图片两档: ImageConditioning)
+            slots['h3'].append(str(node.get('id')))
+    # H3 条件节点: ref_* 输入 → 素材加载节点
+    for h3_id in slots['h3']:
+        node = nodes.get(h3_id) or {}
+        for item in (node.get('inputs') or []):
+            name = str(item.get('name') or '')
+            if not (name.startswith('ref_') or name.startswith('images.')):
+                continue
+            link = _link_by_id(links, item.get('link'))
+            if link is None:
+                continue
+            loader = _resolve_source(nodes, links, link[1])
+            if not loader:
+                continue
+            if name.startswith('ref_images.ref_image_') or name.startswith('images.image_'):
+                kind = 'images'
+            elif name.startswith('ref_videos.ref_video_'):
+                kind = 'videos'
+            elif name.startswith('ref_video_audios.'):
+                kind = 'video_audios'
+            elif name.startswith('ref_audios.'):
+                kind = 'audios'
+            else:
+                continue
+            index = int(name.rsplit('_', 1)[-1] or 0)
+            slots[kind].setdefault(index, loader)
+    # 提示词: H3 节点的 prompt 输入 → 源头(CR Prompt Text / PrimitiveStringMultiline)
+    #   连线来的 → 顺着链找源头节点; 没有连线的(图片档)→ 提示词就在条件节点自己的
+    #   prompt 控件上, 条件节点本身就是源头。
+    for h3_id in slots['h3']:
+        node = nodes.get(h3_id) or {}
+        link_id = _input_link(node, 'prompt')
+        if link_id is None:
+            if any(str(x.get('name') or '') == 'prompt' for x in (node.get('inputs') or [])):
+                slots['prompt'] = h3_id
+                slots['prompt_field'] = 'prompt'
+            continue
+        link = _link_by_id(links, link_id)
+        if link is None:
+            continue
+        src = _resolve_source(nodes, links, link[1])
+        if src:
+            slots['prompt'] = src
+            slots['prompt_field'] = ''
+            break
+    if not slots['h3'] and not slots['images']:
+        # 图片超清这类档: 没有条件节点, 图就是全部 LoadImage
+        for node in nodes.values():
+            if str(node.get('type') or '') == 'LoadImage':
+                slots['images'][len(slots['images'])] = str(node.get('id'))
+    # 时长: 标题带「时长」的 PrimitiveFloat
+    for node in nodes.values():
+        if str(node.get('type') or '') != 'PrimitiveFloat':
+            continue
+        title = str(node.get('title') or '')
+        if '时长' in title or '秒数' in title:
+            slots['duration'] = str(node.get('id'))
+            break
+    if not slots['duration']:
+        for node in nodes.values():
+            if str(node.get('type') or '') == 'PrimitiveFloat':
+                slots['duration'] = str(node.get('id'))
+                break
+    return slots
+
+
+# ── 图手术 ────────────────────────────────────────────────────────────
+def _prune_loader(graph, loader_id):
+    """剪掉一个素材加载节点 + 它下游的 Set/Get 虚拟链, 并摘掉消费节点的输入。
+
+    留着加载节点(值是 "None")RH 会报「图片不存在」; 留着旁路节点会留悬空引用。
+    注意 Set/Get 是「按名字取值」的: GetNode 跟 SetNode 之间没有连线,
+    所以光顺连线剪不到 GetNode, 得按名字把它也带走。
+    """
+    nodes = _nodes(graph)
+    links = graph.get('links') or []
+    removed = set()
+    stack = [str(loader_id)]
+    while stack:
+        current = stack.pop()
+        if current in removed:
+            continue
+        removed.add(current)
+        node = nodes.get(current)
+        # ① 顺连线往下走
+        for link in list(links):
+            if str(link[1]) != current:
+                continue
+            target = str(link[3])
+            _drop_input(graph, target, link[0])
+            links.remove(link)
+            target_node = nodes.get(target)
+            if target_node is not None and str(target_node.get('type') or '') in VIRTUAL_TYPES:
+                stack.append(target)
+        # ② SetNode 还有「按名字取」的消费者(GetNode), 它们之间没有连线
+        if node is not None and str(node.get('type') or '') == 'SetNode':
+            widgets = node.get('widgets_values')
+            name = str(widgets[0]) if isinstance(widgets, list) and widgets else ''
+            if name:
+                for cand in nodes.values():
+                    if str(cand.get('type') or '') != 'GetNode':
+                        continue
+                    cwidgets = cand.get('widgets_values')
+                    cname = str(cwidgets[0]) if isinstance(cwidgets, list) and cwidgets else ''
+                    if cname == name:
+                        stack.append(str(cand.get('id')))
+    graph['links'] = links
+    graph['nodes'] = [n for n in (graph.get('nodes') or [])
+                      if str(n.get('id')) not in removed]
+
+
+def _donor_for(name, nodes, out):
+    """给断线的 SetNode 找源头: 时长←PrimitiveFloat, 图像N←对应的 LoadImage。"""
+    if '时长' in name or '秒数' in name:
+        for node in nodes.values():
+            if str(node.get('type') or '') != 'PrimitiveFloat':
+                continue
+            title = str(node.get('title') or '')
+            if '时长' in title or '秒数' in title:
+                return str(node.get('id'))
+        return ''
+    if '图' in name or '像' in name:
+        digits = ''.join(ch for ch in name if ch.isdigit())
+        if digits:
+            for node in nodes.values():
+                if str(node.get('type') or '') != 'LoadImage':
+                    continue
+                title = ''.join(ch for ch in str(node.get('title') or '') if ch.isdigit())
+                if title and int(title) == int(digits):
+                    return str(node.get('id'))
+        orphans = [str(n.get('id')) for n in nodes.values()
+                   if str(n.get('type') or '') == 'LoadImage'
+                   and str(n.get('id')) not in out]
+        if len(orphans) == 1:
+            return orphans[0]
+    return ''
+
+
+def _repair_orphans(graph):
+    """补回工作流里断掉的连线(文戏: 参考图4 与 时长 两处)。"""
+    nodes = _nodes(graph)
+    links = graph.get('links') or []
+    for _ in range(4):
+        out = set()
+        for link in links:
+            out.add(str(link[1]))
+        orphan_setters = []
+        for node in nodes.values():
+            if str(node.get('type') or '') != 'SetNode':
+                continue
+            if _first_linked_input(node, links) is not None:
+                continue
+            widgets = node.get('widgets_values')
+            name = str(widgets[0]) if isinstance(widgets, list) and widgets else ''
+            orphan_setters.append((str(node.get('id')), name))
+        if not orphan_setters:
+            return
+        fixed = False
+        for setter_id, name in orphan_setters:
+            # 只修「图像N」这类素材口(厂商 withCivilReference 就只修这一根);
+            # 「时长」那根厂商没修 —— 前端遇到断线会丢掉那条输入, 我们也照做,
+            # 自己接上就跟厂商跑的不是一个图了。
+            if '图' not in name and '像' not in name:
+                continue
+            donor = _donor_for(name, nodes, out)
+            if not donor:
+                continue
+            link_id = (max([int(l[0]) for l in links]) + 1) if links else 1
+            links.append([link_id, donor, 0, setter_id, 0, 'IMAGE'])
+            setter = nodes.get(setter_id) or {}
+            inputs = setter.get('inputs')
+            if isinstance(inputs, list) and inputs:
+                inputs[0]['link'] = link_id
+            fixed = True
+        if not fixed:
+            return
+        nodes = _nodes(graph)
+
+
+# RH 节点 COMBO 只认「选项值」, 而厂商图里存的是「显示名」
+TASK_TYPE_OPTIONS = ('auto', 'T2VA', 'I2VA', 'FL2VA', 'L2VA', 'Ref2VA', 'Hybrid')
+
+
+def _normalize_for_rh(graph):
+    """按 RH 的节点 schema 归一化厂商图里的取值(厂商提交前也做同样的事)。
+
+    ① task_type: 图里存的是显示名「Ref2VA — 参考生音视频」, RH 的 COMBO 只认 'Ref2VA'
+       → 不改会被 RH 校验拒: value_not_in_list
+    ② VHS_LoadVideoPath.select_every_nth: 图里是 0, RH 要求 ≥1(厂商提交前强制改成 1)
+       → 不改会被 RH 校验拒: value_smaller_than_min
+    """
+    for node in _nodes(graph).values():
+        ntype = str(node.get('type') or '')
+        named = node.get('widgets_values_named')
+        widgets = node.get('widgets_values')
+        if isinstance(named, dict):
+            value = named.get('task_type')
+            if isinstance(value, str) and value not in TASK_TYPE_OPTIONS:
+                short = value.split(' — ')[0].split(' - ')[0].strip()
+                named['task_type'] = short if short in TASK_TYPE_OPTIONS else 'auto'
+        # select_every_nth: RH 的节点校验要求 **>=1**(min=1), 厂商原图是 0 →
+        # 直接提交会被拒(433 value_smaller_than_min); 改成 1 又会让
+        # VHS_LoadVideoPath 按"每 1 帧一个"输出 → 发布节点(ShellAgentPluginSaveVideoVHS)
+        # 拿到 3 个值 → "too many values to unpack (expected 2)" → 任务失败、没有成片。
+        # 解法: 值给 1(过校验) + 把这个 VHS_LoadVideoPath **旁路**(直通, 形状和厂商 0 值时一致)。
+        if ntype == 'VHS_LoadVideoPath':
+            if isinstance(named, dict) and 'select_every_nth' in named:
+                named['select_every_nth'] = 1
+            if isinstance(widgets, dict) and 'select_every_nth' in widgets:
+                widgets['select_every_nth'] = 1
+            # 不旁路: 旁路会断类型链(RH 校验 433)
+        # ③ 成片节点必须**真的把文件写进输出目录**(厂商图里是 save_output=false →
+        #    mp4 只在容器临时目录, RH 不登记、我们也从 /view 取不到)。
+        #    改成 true 之后: 成功任务 → 输出历史里有 fileUrl; 失败(哨兵)任务 → 文件也在,
+        #    可以走 ComfyUI 会话按文件名取(退积分那条路)。
+        if ntype == 'VHS_VideoCombine':
+            widgets_dict = widgets if isinstance(widgets, dict) else None
+            prefix = str((widgets_dict or {}).get('filename_prefix') or '') if widgets_dict else ''
+            if 'INTENTIONAL_ERROR' not in prefix:
+                if isinstance(named, dict):
+                    named['save_output'] = True
+                if widgets_dict is not None:
+                    widgets_dict['save_output'] = True
+    return graph
+
+
+# 客户之前那套「RB导入测试」工作流能拿到成片, 就是因为它结尾是 CreateVideo → SaveVideo:
+# RH 只把 SaveVideo 这类**输出节点**的产物上传并登记(fileUrl);
+# VHS_VideoCombine 的 mp4 只留在 ComfyUI 容器磁盘上, API 取不到(实测 fileUrl=null)。
+# 所以我们在成片之后补一条同样的尾巴。
+_CREATE_VIDEO_TPL = {
+    'type': 'CreateVideo', 'mode': 0,
+    'inputs': [
+        {'name': 'images', 'type': 'IMAGE', 'link': None},
+        {'widget': {'name': 'fps'}, 'name': 'fps', 'type': 'FLOAT', 'link': None},
+        {'shape': 7, 'name': 'audio', 'type': 'AUDIO', 'link': None},
+        {'widget': {'name': 'bit_depth'}, 'shape': 7, 'name': 'bit_depth', 'type': 'COMBO', 'link': None},
+        {'widget': {'name': 'color_space'}, 'shape': 7, 'name': 'color_space', 'type': 'COMBO', 'link': None},
+        {'widget': {'name': 'chroma_subsampling'}, 'shape': 7, 'name': 'chroma_subsampling', 'type': 'COMBO', 'link': None},
+        {'widget': {'name': 'codec'}, 'shape': 7, 'name': 'codec', 'type': 'COMBO', 'link': None},
+    ],
+    'outputs': [{'name': 'VIDEO', 'type': 'VIDEO', 'links': None, 'label': 'VIDEO'}],
+    'widgets_values': [24, 8, 'sRGB', 'auto', 'none'],
+}
+_SAVE_VIDEO_TPL = {
+    'type': 'SaveVideo', 'mode': 0,
+    'inputs': [
+        {'name': 'video', 'type': 'VIDEO', 'link': None},
+        {'widget': {'name': 'filename_prefix'}, 'name': 'filename_prefix', 'type': 'STRING', 'link': None},
+        {'widget': {'name': 'format'}, 'name': 'format', 'type': 'COMFY_DYNAMICCOMBO_V3', 'link': None},
+        {'widget': {'name': 'format.codec'}, 'name': 'format.codec', 'type': 'COMFY_DYNAMICCOMBO_V3', 'link': None},
+        {'widget': {'name': 'codec'}, 'name': 'codec', 'type': 'COMFY_DYNAMICCOMBO_V3', 'link': None},
+    ],
+    'outputs': [{'name': 'video_url', 'type': 'STRING', 'links': None, 'label': 'video_url'},
+                {'name': 'video', 'type': 'VIDEO', 'links': None, 'label': 'video'}],
+    'widgets_values': ['RB-H3', 'auto', 'auto', 'auto'],
+    'color': '#322',
+}
+
+
+def _add_save_video(graph):
+    """**不再补嫁接链**(2026-12-17)。
+
+    原来补 CreateVideo→SaveVideo 是为了让 RH 登记产物; 但它会**抢走 148 的输出连线**
+    → 299(VHS_VideoCombine) 的 images 只能改指 148 的输出0(VHS_FILENAMES)
+    → RH 校验直接 433 "Return type mismatch between linked nodes" → 一条都发不出去。
+    厂商的原图没有这条链, 而且他们的发布节点(ShellAgentPluginSaveVideoVHS)本来就登记产物
+    (实测发布出来的 'learned_latent_*.mp4' 就是它干的) → 不加也够。
+    """
+    return graph
+
+
+
+def _drop_sentinel_chain(graph):
+    """把「故意报错」尾链整条摘掉(296/297/298/305/304 那一串)。
+
+    留着它 = 任务失败 → RH 退积分(余额不变), 但产物不会登记到输出历史(取不到成片)。
+    摘掉它 = 任务成功 → 产物有 fileUrl 直接下, 但这次消耗的积分不退了。
+    """
+    nodes = _nodes(graph)
+    sentinel = ''
+    for nid, node in nodes.items():
+        if str(node.get('type') or '') != 'VHS_VideoCombine':
+            continue
+        widgets = node.get('widgets_values')
+        prefix = str((widgets.get('filename_prefix') if isinstance(widgets, dict) else '') or '')
+        if 'INTENTIONAL_ERROR' in prefix:
+            sentinel = nid
+            break
+    if not sentinel:
+        return graph
+    # 尾链: 哨兵 → convertAnything → ShellAgentPluginSaveVideoVHS
+    tail = {sentinel}
+    for nid, node in nodes.items():
+        if str(node.get('type') or '') in ('easy convertAnything',
+                                          'ShellAgentPluginSaveVideoVHS'):
+            tail.add(nid)
+    for nid in list(tail):
+        _prune_loader(graph, nid)
+    return graph
+
+
+def _sentinel_ids(graph):
+    """找出图里「故意报错」的哨兵节点(厂商的退积分机关, 六张图都有)。
+
+    厂商原图末尾都挂着一条:
+        VHS_SelectFilename / VHS_LoadVideoPath → ShellAgentPluginSaveVideoVHS
+        → easy convertAnything → VHS_VideoCombine(filename_prefix='../H3_INTENTIONAL_ERROR_AFTER_PREVIEW')
+    真正的成片/成图在前面的节点已经存好了, 这条链故意让任务失败 →
+    RH 判失败 → **把这次消耗的积分退回来** → 余额不变 → 可以一直跑。
+    所以这条链必须原样保留(1:1), 我们这边改成「失败但有产物 = 成功」。
+    """
+    out = []
+    for node in _nodes(graph).values():
+        if str(node.get('type') or '') != 'VHS_VideoCombine':
+            continue
+        widgets = node.get('widgets_values')
+        prefix = str((widgets.get('filename_prefix') if isinstance(widgets, dict) else '') or '')
+        if 'INTENTIONAL_ERROR' in prefix:
+            out.append(str(node.get('id')))
+    return out
+
+
+def _normalize_encoder(graph):
+    """文本编码器统一成 RH 上跑得动的 int8_convrot。"""
+    for node in _nodes(graph).values():
+        if str(node.get('type') or '') != 'CLIPLoader':
+            continue
+        _set_widget(node, 'clip_name', ENCODER_FILE)
+        props = node.get('properties')
+        models = props.get('models') if isinstance(props, dict) else None
+        for item in (models or []):
+            name = str(item.get('name') or '')
+            if not name.startswith('qwen3vl_32b_minimax_h3_'):
+                continue
+            item['name'] = ENCODER_FILE
+            url = str(item.get('url') or '')
+            if url.endswith('/' + name):
+                item['url'] = url[: -len(name)] + ENCODER_FILE
+
+
+# ── 填参数 ────────────────────────────────────────────────────────────
+# 全软件素材编号统一是 @图片N / @视频N / @音频N(见 t15_pure_func_robust_check 的守卫),
+# 但 RunningHub 这套 H3 工作流认的是另一套标签 —— 就在这个边界上转一次:
+#   @图片N → H3 的 picture 标签, @视频N → video 标签, @音频N → audio 标签
+def _media_slots(files):
+    """素材列表 → 槽位号(1 起, 升序去重; 厂商 h3-media.js 的 sortedSlots)。"""
+    return sorted({i + 1 for i, f in enumerate(files or []) if str(f or '').strip()})
+
+
+def build_media_map(media, video_soundtrack=False):
+    """画布槽位 → 提示词里的编号(厂商同款: h3-media.js buildMedia)。
+
+    图片/视频: 按槽位排序后的序号(1 起);
+    音频: **连续编号** —— 先给"视频自带音轨"编号, 再给音频文件编号。
+    我们剪掉了参考视频的原声链, 所以默认 video_soundtrack=False(视频不占音频号)。
+    """
+    media = media or {}
+    images = _media_slots(media.get('images'))
+    videos = _media_slots(media.get('videos'))
+    audios = _media_slots(media.get('audios'))
+    pic = {slot: i + 1 for i, slot in enumerate(images)}
+    vid = {slot: i + 1 for i, slot in enumerate(videos)}
+    audio_n = 0
+    vid_audio = {}
+    if video_soundtrack:
+        for slot in videos:
+            audio_n += 1
+            vid_audio[slot] = audio_n
+    aud = {}
+    for slot in audios:
+        audio_n += 1
+        aud[slot] = audio_n
+    return {'pic': pic, 'vid': vid, 'aud': aud, 'vid_audio': vid_audio,
+            'counts': {'picture': len(images), 'video': len(videos), 'audio': audio_n}}
+
+
+def check_media_references(text, media_map):
+    """提示词里的 @图片N/@视频N/@音频N 必须都有对应素材(厂商同款校验, 提前报错别白跑)。"""
+    text = str(text or '')
+    counts = (media_map or {}).get('counts') or {}
+    tables = (media_map or {})
+    for prefix, table_key, kind in (('@图片', 'pic', '图片'), ('@视频', 'vid', '视频'),
+                                    ('@音频', 'aud', '音频')):
+        table = tables.get(table_key) or {}
+        if not table:
+            continue
+        for slot in {int(n) for n in re.findall(re.escape(prefix) + r'(\d+)', text)}:
+            if slot not in table:
+                raise RuntimeError('提示词引用了 %s%d，但这次没有接那么多%s素材(共 %d 个)。'
+                                   '请改编号或补素材。'
+                                   % (prefix, slot, kind, len(table)))
+    # 厂商的音频编号校验: 音频标签的编号必须在 1..counts.audio
+    audio_tag = '<' + H3_TAG_AUDIO
+    tags = sorted({int(n) for n in re.findall(audio_tag + r'\s+(\d+)\s*>', text, re.I)})
+    count = counts.get('audio') or 0
+    missing = [n for n in tags if n < 1 or n > count]
+    if missing:
+        refs = '、'.join('%s %d>' % (audio_tag, n) for n in missing)
+        available = ('本次只接入了 %d 个参考音频' % count) if count else '本次没有接入参考音频'
+        raise RuntimeError('提示词引用了 %s，但%s。请添加对应音频或修正提示词里的编号。'
+                           '普通对白可以直接写在提示词里。' % (refs, available))
+
+
+def _to_h3_tags(text, media_map=None):
+    table = media_map or {}
+    def _num(kind, tag):
+        mapping = table.get(kind) or {}
+        def _f(match):
+            slot = int(match.group(1))
+            if mapping:
+                # 厂商是"排序后的序号", 不是画布槽位号
+                if slot not in mapping:
+                    return match.group(0)
+                return '<%s %s>' % (tag, mapping[slot])
+            return '<%s %s>' % (tag, slot)
+        return _f
+    text = re.sub(r'@图片(\d+)', _num('pic', H3_TAG_PICTURE), text)
+    text = re.sub(r'@视频(\d+)', _num('vid', H3_TAG_VIDEO), text)
+    text = re.sub(r'@音频(\d+)', _num('aud', H3_TAG_AUDIO), text)
+    return text
+
+
+def _fill_prompt(graph, slots, text, media_map=None):
+    node = _nodes(graph).get(str(slots.get('prompt') or ''))
+    if node is None:
+        return
+    text = _to_h3_tags(str(text or ''), media_map)
+    fields = ('prompt', 'text', 'value', 'string')
+    fixed = str(slots.get('prompt_field') or '')
+    if fixed:
+        fields = (fixed,) + fields
+    for field in fields:
+        if _set_widget(node, field, text):
+            return
+    # 兜底: 直接改第一个 widget(文本节点只有一项)
+    widgets = node.get('widgets_values')
+    if isinstance(widgets, list) and widgets:
+        widgets[0] = text
+        named = node.get('widgets_values_named')
+        if isinstance(named, dict) and named:
+            named[list(named)[0]] = text
+
+
+def _fill_duration(graph, slots, seconds):
+    node = _nodes(graph).get(str(slots.get('duration') or ''))
+    if node is None or seconds in (None, ''):
+        return
+    try:
+        value = float(seconds)
+    except (TypeError, ValueError):
+        return
+    _set_widget(node, 'value', value)
+
+
+def _fill_aspect(graph, slots, ratio):
+    node = _nodes(graph).get(str(slots.get('aspect') or ''))
+    if node is None:
+        return
+    _set_widget(node, 'aspect_ratio', str(ratio or ''))
+
+
+def _fill_quality(graph, slots, quality_key, preset):
+    """清晰度: 极速生成写 megapixels + 潜空间放大; 文戏/武戏只写 megapixels。"""
+    if not preset.get('qualities'):
+        return          # 图片档没有清晰度档位
+    wanted = None
+    for item in preset['qualities']:
+        if item['key'] == str(quality_key or ''):
+            wanted = item
+            break
+    if wanted is None:
+        # 该档位没有这个清晰度(比如文戏只有 0.2~2.0MP, 前端却传了 '720P') →
+        # 用**该档位的默认清晰度**, 别用列表第一个(0.2MP 太迷你 → H3 输出结构变 →
+        # RH 发布节点 "too many values to unpack" → 任务失败没有成片, 2026-12-17 踩到)
+        want = str(preset.get('default_quality') or '')
+        for item in preset['qualities']:
+            if item['key'] == want:
+                wanted = item
+                break
+        if wanted is None:
+            wanted = preset['qualities'][0]
+    node = _nodes(graph).get(str(slots.get('aspect') or ''))
+    if node is not None:
+        _set_widget(node, 'megapixels', float(wanted['mp']))
+    if 'scale' in wanted:
+        up = _nodes(graph).get(str(slots.get('upscale') or ''))
+        if up is not None:
+            _set_widget(up, 'size_mode', 'scale_by')
+            _set_widget(up, 'scale_by', float(wanted['scale']))
+
+
+def _apply_media(graph, slots, media):
+    """参考素材: 按槽位顺序填 RH 上传后的文件名, 没用到的位整条剪掉。
+
+    media = {'images': [文件名...], 'videos': [...], 'audios': [...]}
+    """
+    plan = (
+        ('images', slots.get('images') or {}, 'image'),
+        ('videos', slots.get('videos') or {}, 'video'),
+        ('audios', slots.get('audios') or {}, 'audio'),
+    )
+    for kind, mapping, widget in plan:
+        files = [str(f or '') for f in (media.get(kind) or []) if str(f or '').strip()]
+        for index in sorted(mapping):
+            loader_id = mapping[index]
+            node = _nodes(graph).get(str(loader_id))
+            if node is None:
+                continue
+            if index < len(files):
+                _set_widget(node, widget, files[index])
+            else:
+                _prune_loader(graph, loader_id)
+    # 参考视频的原声链(视频 → 参考视频音频)默认不使用, 与厂商画布一致
+    for index in sorted(slots.get('video_audios') or {}):
+        _prune_loader(graph, slots['video_audios'][index])
+
+
+# 厂商退积分链的模板节点(取自厂商默认工作流里的 296/297/298/305/304 四个节点)
+#   产物节点 ──▶ VHS_SelectFilename ──▶ VHS_LoadVideoPath ──▶ VHS_VideoCombine(越界路径, 故意炸)
+#            └────────────────────────▶ easy convertAnything ──▶ ShellAgentPluginSaveVideoVHS
+_SENTINEL_TEMPLATE_FILE = 'default_workflow.json'
+_SENTINEL_TEMPLATE_IDS = ('296', '297', '298', '305', '304')
+_SENTINEL_TEMPLATE_LINKS = (
+    # (src, src_slot, dst, dst_slot) —— 模板内部连线
+    ('296', 0, '297', 2),
+    ('297', 0, '298', 0),
+    ('298', 0, '305', 0),
+    ('305', 0, '304', 0),
+)
+
+
+def add_sentinel_tail(graph):
+    """给一张没有退积分链的工作流接上厂商那套「故意报错」尾链。
+
+    后台下发的工作流(比如 MiniMax-H3 开源加速版)原图里没有这条链 → 积分照扣。
+    我们自己能在图上加节点, 所以在**导入前**给它接一条(厂商自己的 app 锁着不让
+    用户改, 我们这边没这限制)。
+
+    返回 (是否接上, 说明)。接不上的情况: 图里已经有链 / 没有 VHS_VideoCombine 产物节点。
+    """
+    if _sentinel_ids(graph):
+        return True, '已有退积分链'
+    nodes = _nodes(graph)
+    # 产物节点: 跑在 mode 0 的 VHS_VideoCombine(不能是越界那个)
+    product = ''
+    for nid, node in nodes.items():
+        if str(node.get('type') or '') != 'VHS_VideoCombine':
+            continue
+        if int(node.get('mode', 0) or 0) in (2, 4):
+            continue
+        widgets = node.get('widgets_values')
+        prefix = str((widgets.get('filename_prefix') if isinstance(widgets, dict) else '') or '')
+        if 'INTENTIONAL_ERROR' in prefix:
+            continue
+        product = nid
+        break
+    if not product:
+        # 没有 VHS 产物节点(比如产物是 SaveVideo) → 先按厂商的产物节点样式
+        # 补一个 VHS_VideoCombine 出来, 再把退积分链接到它后面
+        product = _clone_product_for_sentinel(graph)
+        if not product:
+            return False, '图里没有 VHS_VideoCombine 产物节点, 接不了退积分链'
+
+    template_nodes = _nodes(load_graph(_SENTINEL_TEMPLATE_FILE))
+    tpl = {}
+    for nid in _SENTINEL_TEMPLATE_IDS:
+        if nid not in template_nodes:
+            return False, '退积分链模板缺节点 %s' % nid
+        tpl[nid] = copy.deepcopy(template_nodes[nid])
+
+    used = [int(n.get('id')) for n in (graph.get('nodes') or []) if str(n.get('id')).isdigit()]
+    next_node = (max(used) + 1) if used else 1
+    link_ids = [int(l[0]) for l in (graph.get('links') or []) if str(l[0]).isdigit()]
+    next_link = (max(link_ids) + 1) if link_ids else 1
+
+    new_nodes = []
+    id_map = {}
+    for nid in _SENTINEL_TEMPLATE_IDS:
+        node = tpl[nid]
+        node['id'] = next_node
+        id_map[nid] = next_node
+        next_node += 1
+        # 连线号全部重排
+        for item in (node.get('inputs') or []):
+            if item.get('link') is not None:
+                item['link'] = None
+        for out in (node.get('outputs') or []):
+            out['links'] = []
+        new_nodes.append(node)
+
+    new_links = []
+
+    # 产物 → 新的 SelectFilename.filenames
+    prod_node = nodes.get(str(product)) or {}
+    prod_out = (prod_node.get('outputs') or [{}])[0]
+    lid = next_link
+    next_link += 1
+    new_links.append([lid, int(product), 0, id_map['296'], 0, 'VHS_FILENAMES'])
+    links_out = list(prod_out.get('links') or [])
+    links_out.append(lid)
+    prod_out['links'] = links_out
+    # SelectFilename 的 filenames 输入接上
+    for item in (new_nodes[0].get('inputs') or []):
+        if str(item.get('name')) == 'filenames':
+            item['link'] = lid
+
+    # 模板内部四条连线
+    for src, src_slot, dst, dst_slot in _SENTINEL_TEMPLATE_LINKS:
+        lid = next_link
+        next_link += 1
+        new_links.append([lid, id_map[src], src_slot, id_map[dst], dst_slot, 'IMAGE'])
+        # 源节点的输出记线号
+        snode = None
+        for n in new_nodes:
+            if int(n.get('id')) == id_map[src]:
+                snode = n
+                break
+        if snode is not None and src_slot < len(snode.get('outputs') or []):
+            outs = snode['outputs'][src_slot]
+            outs['links'] = list(outs.get('links') or []) + [lid]
+        # 目标节点的输入接上
+        dnode = None
+        for n in new_nodes:
+            if int(n.get('id')) == id_map[dst]:
+                dnode = n
+                break
+        if dnode is not None and dst_slot < len(dnode.get('inputs') or []):
+            dnode['inputs'][dst_slot]['link'] = lid
+
+    graph.setdefault('nodes', []).extend(new_nodes)
+    graph.setdefault('links', []).extend(new_links)
+    return True, '已接上退积分链(%s → 哨兵 %s)' % (product, id_map['298'])
+
+
+def _image_source(nodes, links, node_id, depth=0):
+    """从一个节点往回找 IMAGE 类型的来源(VIDEO → CreateVideo → IMAGE)。
+
+    Get/Set 是「按名字取值」的虚拟节点(Get→Set→真来源), 这里要穿透。
+    """
+    if depth > 8:
+        return ''
+    node = nodes.get(str(node_id)) or {}
+    if str(node.get('type') or '') == 'GetNode':
+        widgets = node.get('widgets_values')
+        name = str(widgets[0]) if isinstance(widgets, list) and widgets else ''
+        for cand in nodes.values():
+            if str(cand.get('type') or '') != 'SetNode':
+                continue
+            cwidgets = cand.get('widgets_values')
+            cname = str(cwidgets[0]) if isinstance(cwidgets, list) and cwidgets else ''
+            if cname and cname == name:
+                hit = _image_source(nodes, links, str(cand.get('id')), depth + 1)
+                if hit:
+                    return hit
+        return ''
+    for item in (node.get('inputs') or []):
+        lid = item.get('link')
+        if lid is None:
+            continue
+        link = links.get(str(lid))
+        if link is None:
+            continue
+        src = str(link[1])
+        itype = str(item.get('type') or '')
+        if itype == 'IMAGE':
+            return src
+        if itype == 'VIDEO':
+            hit = _image_source(nodes, links, src, depth + 1)
+            if hit:
+                return hit
+    return ''
+
+
+def _clone_product_for_sentinel(graph):
+    """产物不是 VHS_VideoCombine 时(SaveVideo 那种): 按厂商样式补一个出来。
+
+    返回新产物节点 id(空串=补不了)。
+    """
+    nodes = _nodes(graph)
+    links = {str(l[0]): l for l in (graph.get('links') or [])}
+    # 找产物节点: SaveVideo / SaveImage
+    product = ''
+    for nid, node in nodes.items():
+        if str(node.get('type') or '') in ('SaveVideo', 'SaveImage', 'VideoCombineV2'):
+            product = nid
+            break
+    if not product:
+        return ''
+    src = _image_source(nodes, links, product)
+    if not src:
+        return ''
+    # 用厂商的产物节点(VHS_VideoCombine)克隆一个
+    tpl_nodes = _nodes(load_graph(_SENTINEL_TEMPLATE_FILE))
+    if '80' not in tpl_nodes:
+        return ''
+    used = [int(n.get('id')) for n in (graph.get('nodes') or []) if str(n.get('id')).isdigit()]
+    new_id = (max(used) + 1) if used else 1
+    node = copy.deepcopy(tpl_nodes['80'])
+    node['id'] = new_id
+    for item in (node.get('inputs') or []):
+        item['link'] = None
+    for out in (node.get('outputs') or []):
+        out['links'] = []
+    # images ← 源节点的 IMAGE 输出
+    link_ids = [int(l[0]) for l in (graph.get('links') or []) if str(l[0]).isdigit()]
+    lid = (max(link_ids) + 1) if link_ids else 1
+    graph.setdefault('links', []).append([lid, int(src), 0, new_id, 0, 'IMAGE'])
+    for item in (node.get('inputs') or []):
+        if str(item.get('name')) == 'images':
+            item['link'] = lid
+    src_node = nodes.get(str(src)) or {}
+    outs = src_node.get('outputs') or []
+    if outs:
+        outs[0]['links'] = list(outs[0].get('links') or []) + [lid]
+    graph.setdefault('nodes', []).append(node)
+    return str(new_id)
+
+
+def template(key):
+    """导入 RH 用的工作流模板(修好断链/编码器/哨兵, 不裁素材位)。
+
+    每个账号每档只导一次; 之后每次生成只是换一份 prompt, 节点号不变。
+    """
+    preset = PRESETS.get(str(key or ''))
+    if preset is None:
+        raise RuntimeError('未知的 H3 档位: %s' % key)
+    graph = load_graph(preset['file'])
+    _repair_orphans(graph)
+    _normalize_encoder(graph)
+    return graph
+
+
+# H3 的成片时长下限: 实测(2026-12-16 真机) duration=4 时 RH 上
+# ShellAgentPluginSaveVideoVHS 报 "too many values to unpack (expected 2)"
+# → 任务失败 → **不发布成片**(fileUrl=null), 用户拿不到片子;
+# duration=5 / 15 都 SUCCESS 并正常发布。厂商的时长选项也是 5/15 → 下限按 5。
+MIN_DURATION = 5
+
+
+def build(key, prompt='', duration=None, ratio='', quality='', media=None,
+          with_sentinel=True):
+    """按档位生成「工作流图 + RH 建单 prompt」。
+
+    返回 (graph, prompt_dict):
+      graph       —— 填完参数的工作流图(裁掉没用的素材位)
+      prompt_dict —— {node_id: {class_type, inputs}}, 直接 POST /task/create
+    """
+    preset = PRESETS.get(str(key or ''))
+    if preset is None:
+        raise RuntimeError('未知的 H3 档位: %s' % key)
+    graph = template(key)
+    _normalize_for_rh(graph)
+    if not with_sentinel:
+        # 不要「故意报错」尾链 → 任务正常跑完(留着哨兵 = 任务失败 → RH 退积分,
+        # 但失败任务的产物不会登记到输出历史, 取不到成片)。
+        _drop_sentinel_chain(graph)
+    # 成片后面补 SaveVideo, 让 RH 把 mp4 传上去并登记(否则 fileUrl=null 取不到)
+    _add_save_video(graph)
+    slots = find_slots(graph)
+    media_map = build_media_map(media or {})
+    check_media_references(prompt, media_map)
+    _fill_prompt(graph, slots, prompt, media_map)
+    try:
+        duration = int(duration)
+    except (TypeError, ValueError):
+        duration = 0
+    if 0 < duration < MIN_DURATION:
+        duration = MIN_DURATION
+    _fill_duration(graph, slots, duration)
+    _fill_aspect(graph, slots, ratio)
+    _fill_quality(graph, slots, quality, preset)
+    _apply_media(graph, slots, media or {})
+    task_prompt = workflow_to_prompt(graph, drop_unresolved=True)
+    if not task_prompt:
+        raise RuntimeError('%s 工作流没有可提交的内容' % preset['name'])
+    return graph, task_prompt

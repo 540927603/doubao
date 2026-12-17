@@ -98,6 +98,11 @@ const NAV_LABELS = {
   // 2026-12-04(飞书账号): fsg 菜单并入豆包账号下并改名后登记内置名 ——
   // 页头顶栏标题不再为空, 代理后台 nav_labels 也可按 key 改名
   grp_fsg: '飞书账号',
+  // 2026-12-13: RB工作流(RunningHub 国内/国际 + 爱思 + Vidu)
+  // 2026-12-14(改名): RH国内 → RB国内版账号; 免费额度 → RB国内版任务(画布);
+  //                   账号池 / 额度与积分 / 授权与配置 三个菜单下线
+  grp_rb: 'RB工作流', rb_cn: 'RB国内版账号', rb_free: 'RB国内版任务', rb_intl: 'RH国际', rb_aisi: '爱思',
+  rb_vidu: 'Vidu', rb_flows: '工作流库', rb_tasks: '任务与日志',
   fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成',
   fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话',
   fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜',
@@ -272,6 +277,22 @@ const FREE_FEATURES = [
   { key: 'sb',        desc: '剧本分镜工作台 · 编辑 / 资产库 / 逐镜视频 / 剪映导出免费 · 仅 AI 分镜收费' },
 ];
 
+// 2026-12-13(RB工作流): 菜单分组工厂 —— 总后台停用时整组从导航里摘掉, 启用时再放回去
+function rbNavGroup() {
+  return {
+    key: 'grp_rb', ico: 'package', label: 'RB工作流', children: [
+      { key: 'rb_cn', ico: 'film', label: 'RB国内版账号' },
+      // 2026-12-14: 「RB国内版任务」= 画布(参考素材 + H3 三档工作流生成)
+      { key: 'rb_free', ico: 'coin', label: 'RB国内版任务' },
+      { key: 'rb_intl', ico: 'film', label: 'RH国际' },
+      { key: 'rb_aisi', ico: 'film', label: '爱思' },
+      { key: 'rb_vidu', ico: 'film', label: 'Vidu' },
+      { key: 'rb_flows', ico: 'grid', label: '工作流库' },
+      { key: 'rb_tasks', ico: 'receipt', label: '任务与日志' },
+    ],
+  };
+}
+
 const app = createApp({
   setup() {
     // 升级下载测速基准(上次进度事件的时间/字节), 非响应式
@@ -312,6 +333,31 @@ const app = createApp({
                 workspace_id: '', name: '', style: '', script: '', batch_name: '', lib_name: '', reply: '' },
       }),
 
+      // 2026-12-13(RB工作流): 客户自带账号 —— 本机登录平台账号, 凭据回传服务器。
+      // platform=当前平台页(rb_cn/rb_intl/rb_aisi/rb_vidu), account/pwd=登录凭据
+      rb: { platform: 'rh_cn', account: '', password: '', busy: false, msg: '',
+            loading: false, claiming: false,
+            accounts: [], allModels: [],
+            cfg: { enabled: true, version: '', platforms: [], all: [] },
+            status: [],
+            // 2026-12-14: 免费额度页(真免费通道)
+            health: { list: [], loading: false },
+            free: { cfg: {}, list: [], loading: false, msg: '', models: [] },
+            // 2026-12-15: RB国内版任务表单(跟「视频专区-H3」同款: 参数+提示词+素材+任务列表)
+            form: { preset: 'h3_fast', ratio: '16:9 (Widescreen)', quality: '720P',
+                    duration: 15, prompt: '', refImages: [], refVideos: [], refAudios: [],
+                    busy: false, smarting: false, smartTask: 0,
+                    browser: false,   // 浏览器通道(退积分模式下自动开)
+                    plain: false,     // 普通模式: 扣积分, 成片直接下载(默认是退积分)
+                    },
+            // 2026-12-14: RB国内版任务 · 导演台画布(导航栏 + 画布 + 智能导演)
+            canvas: { preset: 'h3_fast', ratio: '16:9 (Widescreen)', quality: '720P',
+                       duration: 15, presets: [], ws: null, name: '未命名项目', savedAt: '',
+                       search: '', openList: '', sel: '', view: 'canvas', zoom: 0.79, panX: 0, panY: 0,
+                       draft: '', messages: [], dirty: false, drag: null, optTasks: {},
+                       preview: '' } },
+      rbTasks: [],
+
       nav: [
         { key: 'home', ico: 'home', label: '工作台' },
         // 2026-11-02(算力计费): 个人中心 = 余额 + 4类单价 + 算力流水(紧跟工作台, 2026-11-03)
@@ -338,6 +384,10 @@ const app = createApp({
         { key: 'grp_fsg', ico: 'sparkles', label: '飞书账号', children: [
           { key: 'fsg_canvas', ico: 'frame', label: '无限画布' },
         ]},
+        // 2026-12-13(RB工作流): 1:1 复刻「AI视频助手」四平台账号池体系。
+        // 客户在 EXE 本机登录自己的 RH国内/RH国际/爱思/Vidu 账号 → 凭据回传服务器 →
+        // 总后台「Rb工作流」按代理商分页查看。平台各自独立二级页, 与原版平台页签一致。
+        rbNavGroup(),
         // 2026-11-19(旗舰独立位): 短剧/漫剧制作 = 小说创作 → 漫剧分镜 → 全局素材库 → 逐镜豆包视频
         // (JingpinAI 3.3.0 同源移植, 一级独立菜单, 用户要求单独页)
         { key: 'manga', ico: 'book', label: '短剧/漫剧制作', solo: true },
@@ -360,6 +410,8 @@ const app = createApp({
           { key: 'legal', ico: 'scale', label: '法务智能体' },
           { key: 'image', ico: 'image', label: '豆包图片' },
           { key: 'video', ico: 'film', label: '豆包视频' },
+          // 豆包批量视频(2026-12-15): 本地项目夹读取/编号资产匹配/分镜清单/单条或批量入队豆包视频队列
+          { key: 'bv', ico: 'film', label: '豆包批量视频' },
         ]},
         { key: 'grp_sb', ico: 'grid', label: '分镜工作台', children: [
           // 2026-11-05(无限画布): 分镜板拖拽编排 → 拼提示词 → 复用豆包视频链路建单
@@ -404,7 +456,18 @@ const app = createApp({
       ],
       // 分组展开状态(手风琴): 持久化到 localStorage, goPage 进子页时自动展开所在组
       navOpen: {},
-      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '无限画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程' },
+      // ── 豆包批量视频(2026-12-15, 路线A: 读取本地项目夹→自动识别编号资产→分镜清单→单条/批量入队) ──
+      bv: {
+        inited: false, root: '', promptsDir: '', assetsDir: '', promptCount: 0, assetCount: 0,
+        episodes: [], episode: '', skippedDirs: [], warnings: [], assetProblems: 0, errorCount: 0,
+        scanned: false, mode: 'range', range: '', rework: '', startNo: '', count: 20, ratio: '16:9',
+        retryMode: 'manual', maxRounds: 3,
+        cards: [], counts: { total: 0, ready: 0, error: 0, queued: 0, running: 0, done: 0, failed: 0 },
+        batch: { id: 0, status: 'none', stop_requested: 0, stop_reason: '', retry_mode: 'manual', max_rounds: 3, ratio: '16:9' },
+        pendingAll: '', pendingRound: '', reworkList: '', pendingMerge: '',
+        rejectInput: '', notice: '', busy: '', tutOpen: false,
+      },
+      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '无限画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB工作流', rb_cn: 'RB国内版账号', rb_free: 'RB国内版任务', rb_intl: 'RH国际', rb_aisi: '爱思', rb_vidu: 'Vidu', rb_flows: '工作流库', rb_tasks: '任务与日志' },
       // 初始值先占位: get_brand 回来前 cvImgSrc() 拿不到域名会返回裸相对路径(裂图)
       brand: { app_name: '豆包工作台', version: '', agent_code: '',
                site_url: '', api_base: '', icon_png_url: '' },
@@ -847,6 +910,9 @@ const app = createApp({
           subLang: 'zh-CN', subStyle: 'douyin', script: '', subExtra: '',
           noText: '1',
           refImages: [],          // [{path, name, url}] url=缩略图 dataURL(预览用)
+          // 2026-12-12(用户要求): 把「视频专区-豆包」的真人照处理(素绘)挪到豆包视频,
+          // 参考图里的真人转铅笔素描过人脸; auto=只转人像 / on=全转 / off=不处理
+          portrait_stylize: 'auto',
         },
         // 2026-11-02(AI绘图): t2i=文生图 / i2i=图生图; 比例 auto=按提示词智能
         // 2026-11-13(批量出图): batchTab=single单个|batch批量; batchText=批量提示词(每行一张)
@@ -895,7 +961,7 @@ const app = createApp({
       },
       // 无限量视频/图片专区(2026-12-06): 上游档位(动态下发) + 开通状态/套餐/账号模式
       xcdhPresets: [], xcdhPresetsLoaded: false,
-      xcdhSub: { active: false, expire_at: 0, expire_at_txt: '', days_left: 0,
+      xcdhSub: { active: false, loaded: false, expire_at: 0, expire_at_txt: '', days_left: 0,
                  plans: [], balance: '0.00', account_mode: 'shared', account_mask: '' },
       xcdhSubAt: 0,          // 上次拉开通状态的时间(提交前超过 60s 就刷新一次)
       xcdhSubDlg: { show: false, buying: false, planId: 0 },
@@ -1839,6 +1905,1057 @@ const app = createApp({
     function xcdhPresetList() {
       return (state.xcdhPresets || []).filter(p => Number(p.sec) === 15);
     }
+    // ── RB工作流(2026-12-13) ──
+    // 客户自带账号: 本机登录 → 凭据回传服务器 → 总后台「Rb工作流」按代理商分页查看
+    const RB_PLATFORM_PAGE = { rb_cn: 'rh_cn', rb_intl: 'rh_intl', rb_aisi: 'aisi', rb_vidu: 'vidu' };
+    const RB_PLATFORM_NAME = { rh_cn: 'RB国内版', rh_intl: 'RH国际', aisi: '爱思', vidu: 'Vidu' };
+
+    function rbPlatformOf(page) { return RB_PLATFORM_PAGE[page] || ''; }
+
+    async function loadRbConfig() {
+      const r = await callApi('rb_config');
+      if (r && r.ok) state.rb.cfg = Object.assign({}, state.rb.cfg, r.data || {});
+      // 总后台停用 RB → 客户端隐藏「RB工作流」整组(需求方: 留配置即可, 不做卡密权限位)
+      const on = state.rb.cfg.enabled !== false;
+      const has = state.nav.some(n => n.key === 'grp_rb');
+      if (!on && has) state.nav = state.nav.filter(n => n.key !== 'grp_rb');
+      else if (on && !has) state.nav.push(rbNavGroup());
+    }
+
+    function rbPlatformHint(platform) {
+      return {
+        rh_cn: 'RunningHub 国内版账号(浏览器登录)',
+        rh_intl: 'RunningHub 国际版账号(浏览器登录)',
+        aisi: '爱思账号(浏览器登录, 或粘贴 token / Cookie)',
+        vidu: 'Vidu 账号(粘贴 JWT / Cookie)',
+      }[platform] || '账号';
+    }
+
+    // 爱思/Vidu 没有账号密码登录: 靠粘贴登录后的 token / JWT
+    function rbNeedsPaste(platform) {
+      return platform === 'vidu' || platform === 'aisi';
+    }
+
+    // Vidu 没做浏览器登录(登录页抓不到 JWT)
+    function rbHasBrowser(platform) {
+      return platform !== 'vidu';
+    }
+
+    // RH 快速创作 SKU 的 resolution 取值是 RH 内部的倍率值(实测自 /api/qc/v2/models)
+    const RB_RESOLUTIONS = [
+      { value: '0.135164359862', label: '480p' },
+      { value: '0.346020761246', label: '768p' },
+      { value: '0.684269571799', label: '1080p' },
+    ];
+    const RB_RATIOS = [
+      { value: '16:9 (Widescreen)', label: '16:9 横屏' },
+      { value: '9:16 (Portrait Widescreen)', label: '9:16 竖屏' },
+      { value: '1:1 (Square)', label: '1:1 方形' },
+      { value: '4:3 (Standard)', label: '4:3 标准' },
+      { value: '3:4 (Portrait Standard)', label: '3:4 竖版' },
+    ];
+
+    async function loadRbAllModels() {
+      const r = await callApi('rb_models', '');
+      state.rb.allModels = (r && r.ok && r.data && r.data.models) || [];
+    }
+
+    async function loadRbTasks() {
+      const r = await callApi('task_list', 50, 0, '', '');
+      const tasks = (r && r.ok && r.data && r.data.tasks) || [];
+      state.rbTasks = tasks.filter(t => String(t.type || '').indexOf('ai_rb') === 0);
+    }
+
+    async function loadRbAccounts(platform) {
+      const plat = platform || state.rb.platform || '';
+      const r = await callApi('rb_accounts', plat);
+      state.rb.accounts = (r && r.ok && r.data && r.data.list) || [];
+    }
+
+    async function rbLogin() {
+      const f = state.rb;
+      if (!f.account) { toast('请输入账号', 'error'); return; }
+      f.busy = true; f.msg = '';
+      try {
+        const r = await callApi('rb_login', f.platform, f.account, f.password);
+        if (r && r.ok) {
+          f.msg = '登录成功, 凭据已回传服务器(总后台「Rb工作流」可查)';
+          f.password = '';
+          loadRbAccounts();
+        } else {
+          f.msg = (r && r.msg) || '登录失败';
+        }
+      } catch (e) { f.msg = String(e); }
+      f.busy = false;
+    }
+
+    async function rbClaimGift(row) {
+      const r = await callApi('rb_claim_gift', row.platform, row.account_name);
+      if (r && r.ok) { toast(r.msg || '已领取', 'success'); loadRbAccounts(); rbPoolStatus(); }
+      else toast((r && r.msg) || '领取失败', 'error');
+    }
+
+    // ── 免费额度页(2026-12-14): 真免费通道 ──
+    // 三类免费来源(扣分口径不同, 总后台看板按这个分类记账):
+    //   ① 福利免费视频额度 freeVideo  每周期 1 次 → 计费 sumPoint=0, 真·0 积分
+    //   ② 每日赠送积分桶  dailyGift    每天 30 分 → 只扣赠送桶, 付费桶不动
+    //   ③ 新人任务赠送    newbieTask   一次性
+    // 官方 OpenAPI 禁止免费积分用于 API 调用(code 821), 所以:
+    //   想吃免费视频额度 → 走 SKU 快速创作; 想用赠送桶跑长视频 → 走网页通道。
+    async function loadRbFree() {
+      state.rb.free.loading = true;
+      try {
+        const [c, s] = await Promise.all([
+          callApi('rb_free_config'),
+          callApi('rb_free_snapshot'),
+        ]);
+        if (c && c.ok) {
+          state.rb.free.cfg = c.data || {};
+          state.rb.free.models = (c.data && c.data.models) || [];
+        }
+        if (s && s.ok) state.rb.free.list = (s.data && s.data.list) || [];
+        else if (s && s.msg) state.rb.free.msg = s.msg;
+      } finally {
+        state.rb.free.loading = false;
+      }
+    }
+
+    async function rbFreeClaimGift(row) {
+      const r = await callApi('rb_free_claim_gift', (row && row.account_name) || '');
+      if (r && r.ok) { toast(r.msg || '已领取', 'success'); loadRbFree(); }
+      else toast((r && r.msg) || '领取失败', 'error');
+    }
+
+    function rbFreeTotal() {
+      const list = state.rb.free.list || [];
+      return {
+        accounts: list.length,
+        freeVideo: list.reduce((a, x) => a + (Number(x.free_video_remaining) || 0), 0),
+        gift: list.reduce((a, x) => a + (Number(x.activity_point) || 0), 0),
+        paid: list.reduce((a, x) => a + (Number(x.paid_point) || 0), 0),
+        claimed: list.filter(x => Number(x.daily_gift_granted) > 0).length,
+      };
+    }
+
+    function rbFreeGiftText(x) {
+      if (!x) return '—';
+      const amt = x.daily_gift_amount;
+      if (amt) return (Number(x.daily_gift_granted) > 0 ? '已领 ' : '未领 ') + amt + ' 分';
+      // 2026-12-15: 官网有时不给 dailyGift.amount → 以前显示「已领 ? 积分」。
+      // 官网不给数额时就显示**赠送桶余额**(那才是客户关心的"我还有多少分能跑")。
+      const gift = x.activity_point;
+      if (gift !== undefined && gift !== null && gift !== '') return '赠送桶 ' + gift + ' 分';
+      return '—';
+    }
+
+    // ── RB国内版任务 · 导演台画布(2026-12-14) ──
+    // 1:1 对齐「光影AI」导演台: 左侧导航栏(列表/分组/文件树) + 中间画布(可拖拽节点/
+    // 缩放/小地图) + 右侧智能导演(对话 + 草稿提案)。工作区落本机, 重开还在。
+    let rbNodeSeq = 0;
+
+    // 三档 H3 预设(本地内置, 不等后台下发)
+    async function loadRbPresets() {
+      const r = await callApi('rb_h3_presets');
+      const list = (r && r.ok && r.data && r.data.presets) || [];
+      const c = state.rb.canvas;
+      c.presets = list;
+      if (!list.length) return;
+      const cur = list.find(p => p.key === c.preset) || list[0];
+      c.preset = cur.key;
+      if ((cur.qualities || []).indexOf(c.quality) < 0) c.quality = cur.default_quality;
+      if (Number(c.duration) > Number(cur.max_duration)) c.duration = cur.default_duration;
+    }
+
+    function rbPreset() {
+      const c = state.rb.canvas;
+      return (c.presets || []).find(p => p.key === c.preset) || c.presets[0] || null;
+    }
+
+    function rbWs() { return state.rb.canvas.ws; }
+    function rbProjects() {
+      const ws = rbWs();
+      return (ws && ws.projects) || [];
+    }
+    function rbProject() {
+      const list = rbProjects();
+      if (!list.length) return null;
+      const id = state.rb.canvas.projectId;
+      return list.find(p => p.id === id) || list[0];
+    }
+    function rbSelectProject(id) {
+      state.rb.canvas.projectId = String(id || '');
+      rbCanvasSave();
+    }
+    function rbNewProject() {
+      const c = state.rb.canvas;
+      const ws = rbWs();
+      if (!ws) return;
+      ws.projects = ws.projects || [];
+      const p = {
+        id: 'p_' + Date.now(), name: '新项目', savedAt: '',
+        items: [], groups: [], assetLibrary: [], generationJobs: [],
+        viewport: { panX: 0, panY: 0, zoom: 0.79 }, messages: [],
+      };
+      ws.projects.push(p);
+      c.projectId = p.id;
+      c.messages = [];
+      rbCanvasSave();
+    }
+    function rbRemoveProject(id) {
+      const ws = rbWs();
+      const list = rbProjects();
+      if (list.length <= 1) return toast('至少留一个项目', 'warn');
+      const at = list.findIndex(p => p.id === id);
+      if (at < 0) return;
+      list.splice(at, 1);
+      state.rb.canvas.projectId = (list[0] || {}).id || '';
+      rbCanvasSave();
+    }
+    function rbItems() {
+      const p = rbProject();
+      return (p && p.items) || [];
+    }
+    function rbAssets() {
+      const p = rbProject();
+      return (p && p.assetLibrary) || [];
+    }
+    function rbGroups() {
+      const p = rbProject();
+      return (p && p.groups) || [];
+    }
+    function rbNode(id) {
+      return rbItems().find(n => n.id === id) || null;
+    }
+    function rbAsset(id) {
+      return rbAssets().find(a => a.id === id) || null;
+    }
+    function rbNewId(prefix) {
+      rbNodeSeq += 1;
+      return (prefix || 'n') + '_' + Date.now() + '_' + rbNodeSeq;
+    }
+
+    // ── 工作区: 读/存 ──
+    async function rbCanvasLoad() {
+      const r = await callApi('rb_canvas_load');
+      const c = state.rb.canvas;
+      if (r && r.ok && r.data) {
+        c.ws = r.data;
+        const p = rbProject();
+        if (p) {
+          c.savedAt = p.savedAt || '';
+          c.name = p.name || '未命名项目';
+          c.messages = p.messages || [];
+          const vp = p.viewport || {};
+          c.zoom = Number(vp.zoom || 0.79);
+          c.panX = Number(vp.panX || 0);
+          c.panY = Number(vp.panY || 0);
+        }
+      }
+      // 2026-12-15: 老工作区里可能留着「素材节点 / 来图文件节点」(语义重复),
+      // 统一成「画布 = 分镜节点墙」→ 载入时清掉(素材还在左侧素材库里, 不会丢)
+      const p = rbProject();
+      if (p && Array.isArray(p.items)) {
+        const before = p.items.length;
+        p.items = p.items.filter(n => n.kind === 'shot');
+        if (p.items.length !== before) {
+          c.dirty = true;
+          rbCanvasSave();
+        }
+      }
+      c.dirty = false;
+    }
+
+    async function rbCanvasSave() {
+      const c = state.rb.canvas;
+      const p = rbProject();
+      if (!p) return;
+      p.name = c.name || p.name;
+      p.savedAt = '';
+      p.viewport = { panX: c.panX, panY: c.panY, zoom: c.zoom };
+      p.messages = c.messages || [];
+      const r = await callApi('rb_canvas_save', c.ws);
+      if (r && r.ok) {
+        c.savedAt = (r.data && r.data.savedAt) || '';
+        p.savedAt = c.savedAt;
+        c.dirty = false;
+        return;
+      }
+      toast((r && r.msg) || '保存失败', 'error');
+    }
+
+    // ── 导航栏: 列表 / 分组 / 文件树 ──
+    function rbLists() {
+      return rbGroups().filter(g => g.kind === 'list');
+    }
+    function rbGroupsOf(listId) {
+      return rbGroups().filter(g => g.kind === 'group' && g.parentId === listId);
+    }
+    function rbFilesOf(groupId) {
+      const kw = String(state.rb.canvas.search || '').trim().toLowerCase();
+      return rbAssets().filter(a => (a.groupId || '') === (groupId || '')
+        && (!kw || String(a.name || '').toLowerCase().indexOf(kw) >= 0));
+    }
+    function rbNewList() {
+      const c = state.rb.canvas;
+      rbGroups().push({ id: rbNewId('list'), name: '新建列表', kind: 'list', parentId: '' });
+      c.dirty = true;
+      rbCanvasSave();
+    }
+    function rbNewGroup(parentId) {
+      const c = state.rb.canvas;
+      const lists = rbLists();
+      const parent = parentId || (lists[0] && lists[0].id) || '';
+      rbGroups().push({ id: rbNewId('grp'), name: '新建分组', kind: 'group', parentId: parent });
+      if (parent) c.openList = parent;      // 建完就把这个列表展开, 立刻看得见
+      c.dirty = true;
+      rbCanvasSave();
+    }
+    function rbRemoveGroup(id) {
+      const c = state.rb.canvas;
+      const groups = rbGroups();
+      const hit = groups.find(g => g.id === id);
+      if (!hit) return;
+      groups.splice(groups.indexOf(hit), 1);
+      // 组里的文件回到未分组
+      rbAssets().forEach(a => { if (a.groupId === id) a.groupId = ''; });
+      c.dirty = true;
+      rbCanvasSave();
+    }
+    function rbAssetToGroup(assetId, groupId) {
+      const a = rbAsset(assetId);
+      if (!a) return;
+      a.groupId = groupId || '';
+      state.rb.canvas.dirty = true;
+      rbCanvasSave();
+    }
+
+    // ── 素材: 选文件 → 登记进素材库 + 画布上放「来图文件」节点 ──
+    async function rbAddAsset(kind) {
+      const c = state.rb.canvas;
+      const r = kind === 'image'
+        ? await callApi('pick_ref_images', true)
+        : await callApi('pick_h3_media', kind === 'video' ? 'video' : 'audio');
+      const items = (r && r.ok && r.data && r.data.items) || [];
+      if (!items.length) return;
+      const added = [];
+      for (const it of items) {
+        const asset = {
+          id: rbNewId('as'), name: it.name, path: it.path, media: kind,
+          groupId: '', thumb: '', at: Date.now(),
+        };
+        if (kind === 'image') {
+          const tr = await callApi('read_image_dataurl', it.path);
+          if (tr && tr.ok && tr.data && tr.data.url) asset.thumb = tr.data.url;
+        }
+        rbAssets().push(asset);
+        added.push(asset);
+      }
+      // 2026-12-15: 上传只进左侧素材库, **不再**在画布上自动冒一个「来图文件」节点
+      // (跟「点导航栏文件放到画布」是两套语义, 客户反馈很乱) → 统一成:
+      //   素材只进素材库; 点素材 = 加进当前分镜的参考素材。
+      c.dirty = true;
+      rbCanvasSave();
+      toast('已加入素材库 ' + added.length + ' 个(点它就能加进当前分镜)', 'success');
+    }
+
+    // 导航栏里点文件 → 加进「当前分镜」的参考素材(没有分镜就新建一个)
+    function rbAssetToCanvas(asset) {
+      if (!asset) return;
+      const c = state.rb.canvas;
+      let shot = rbNode(c.sel);          // 当前选中的分镜(2026-12-15 修: 之前写成 active, 永远是空 → 每次都新建一个分镜)
+      if (!shot || shot.kind !== 'shot') {
+        shot = rbNewShot();
+        if (!shot) return;
+      }
+      rbToggleRef(shot, asset);
+      c.dirty = true;
+      rbCanvasSave();
+    }
+
+    // ── 分镜节点 ──
+    function rbNewShot() {
+      const c = state.rb.canvas;
+      const node = {
+        id: rbNewId('nd'), kind: 'shot', x: 40 + (rbItems().length % 3) * 330,
+        y: 40 + Math.floor(rbItems().length / 3) * 250,
+        title: '新建分镜', prompt: '', refs: [], status: '', msg: '', taskId: 0, video: '',
+      };
+      rbItems().push(node);
+      c.sel = node.id;
+      c.dirty = true;
+      rbCanvasSave();
+      return node;
+    }
+
+    function rbRemoveNode(id) {
+      const c = state.rb.canvas;
+      const items = rbItems();
+      const hit = items.find(n => n.id === id);
+      if (!hit) return;
+      items.splice(items.indexOf(hit), 1);
+      if (c.sel === id) c.sel = '';
+      c.dirty = true;
+      rbCanvasSave();
+    }
+
+    function rbSelect(id) {
+      state.rb.canvas.sel = id;
+    }
+
+    // 节点用的素材(分镜的参考图 / 素材节点)
+    function rbNodeAssets(node) {
+      if (!node) return [];
+      if (node.kind === 'files') {
+        return (node.assetIds || []).map(rbAsset).filter(Boolean);
+      }
+      if (node.kind === 'shot') {
+        return (node.refs || []).map(rbAsset).filter(Boolean);
+      }
+      return [];
+    }
+
+    function rbToggleRef(node, asset) {
+      if (!node || !asset) return;
+      const at = (node.refs || []).indexOf(asset.id);
+      if (at >= 0) { node.refs.splice(at, 1); return; }
+      const limit = asset.media === 'image' ? 9 : 3;
+      const same = (node.refs || []).filter(id => (rbAsset(id) || {}).media === asset.media).length;
+      if (same >= limit) {
+        return toast('参考' + (asset.media === 'image' ? '图' : asset.media === 'video' ? '视频' : '音频')
+          + '最多 ' + limit + ' 个', 'warn');
+      }
+      node.refs.push(asset.id);
+      state.rb.canvas.dirty = true;
+    }
+
+    // ── 画布: 拖拽 / 缩放 / 小地图 ──
+    function rbNodeDragStart(e, node) {
+      const c = state.rb.canvas;
+      c.sel = node.id;
+      const box = e.currentTarget.closest('.rb-stage');
+      if (!box) return;
+      const rect = box.getBoundingClientRect();
+      c.drag = {
+        id: node.id, dx: e.clientX - rect.left - node.x, dy: e.clientY - rect.top - node.y,
+      };
+      const move = (ev) => {
+        const n = rbNode(c.drag.id);
+        if (!n) return;
+        n.x = Math.max(0, (ev.clientX - rect.left - c.drag.dx) / c.zoom);
+        n.y = Math.max(0, (ev.clientY - rect.top - c.drag.dy) / c.zoom);
+      };
+      const up = () => {
+        c.drag = null;
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', up);
+        rbCanvasSave();
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+      e.preventDefault();
+    }
+
+    function rbStageDragStart(e) {
+      // 空白处拖 → 平移画布
+      if (e.target !== e.currentTarget) return;
+      const c = state.rb.canvas;
+      const box = e.currentTarget.getBoundingClientRect();
+      const sx = e.clientX, sy = e.clientY, px = c.panX, py = c.panY;
+      const move = (ev) => {
+        c.panX = px + (ev.clientX - sx);
+        c.panY = py + (ev.clientY - sy);
+      };
+      const up = () => {
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', up);
+        rbCanvasSave();
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+      e.preventDefault();
+    }
+
+    function rbZoom(delta) {
+      const c = state.rb.canvas;
+      c.zoom = Math.min(2.2, Math.max(0.25, Math.round((Number(c.zoom) + delta) * 100) / 100));
+      c.dirty = true;
+    }
+
+    // 顶栏视图: 画布 / 列表 / 图库(原版顶栏就是这三块)
+    function rbSetView(view) {
+      state.rb.canvas.view = view || 'canvas';
+    }
+
+    function rbZoomFit() {
+      const c = state.rb.canvas;
+      const items = rbItems();
+      if (!items.length) { c.zoom = 0.79; c.panX = 0; c.panY = 0; return; }
+      const maxX = Math.max.apply(null, items.map(n => (n.x || 0) + 300));
+      const maxY = Math.max.apply(null, items.map(n => (n.y || 0) + 220));
+      c.zoom = Math.max(0.25, Math.min(1.2, Math.min(1100 / (maxX || 1), 560 / (maxY || 1))));
+      c.panX = 0;
+      c.panY = 0;
+      c.dirty = true;
+      rbCanvasSave();
+    }
+
+    // ── 预览弹窗(原版: 点节点出预览, 视频播放器 + 提示词 + 重新生成) ──
+    function rbPreview(node) {
+      if (!node) return;
+      state.rb.canvas.preview = node.id;
+    }
+    function rbPreviewClose() {
+      state.rb.canvas.preview = '';
+    }
+
+    // ── 六段式模板(结构对齐原版 Ref2VA: 主体=<Subject K> / 镜头=[Shot N] …) ──
+    function rbPromptTemplate(node) {
+      const refs = rbNodeAssets(node).filter(a => a.media === 'image');
+      const vids = rbNodeAssets(node).filter(a => a.media === 'video');
+      const auds = rbNodeAssets(node).filter(a => a.media === 'audio');
+      const subjects = [];
+      const retention = [];
+      refs.forEach((a, i) => {
+        subjects.push('<Subject ' + (i + 1) + '> 是 @图片' + (i + 1) + ' 里的主体'
+          + '(脸部、发型、服装、体型、配色都按这张图来, 不要重新设计)。');
+        retention.push('<Subject ' + (i + 1) + '>: fully_preserved。'
+          + '保持身份、造型与配色, 允许自然表情、肢体动作与物理合理的衣料运动。');
+      });
+      vids.forEach((a, i) => {
+        subjects.push('@视频' + (i + 1) + ' 是参考视频 ' + (i + 1) + '(只参考它的动作与节奏)。');
+        retention.push('@视频' + (i + 1) + ': 动作与节奏参考它, 画面按上面的主体走。');
+      });
+      auds.forEach((a, i) => {
+        subjects.push('@音频' + (i + 1) + ' 是参考音频 ' + (i + 1) + '(按它的情绪与节奏走)。');
+        retention.push('@音频' + (i + 1) + ': 情绪与节奏参考它。');
+      });
+      const c = state.rb.canvas;
+      const dur = Number(c.duration) || 15;
+      const cut1 = Math.max(2, Math.round(dur / 3));
+      const cut2 = Math.max(cut1 + 1, Math.round(dur * 2 / 3));
+      const ratioTxt = (c.ratio || '').indexOf('9:16') === 0 ? '竖屏' : '横屏';
+      return [
+        'subject_definitions:',
+        subjects.length ? subjects.join('\n') : '<Subject 1> 是画面里的主角。',
+        '',
+        'summary:',
+        '[reference generation] 一段 ' + dur + ' 秒、' + ratioTxt + ' 的电影感短片: '
+          + '说清谁、在哪、做什么、什么情绪(用一句话)。',
+        '',
+        'retention_analysis:',
+        retention.length ? retention.join('\n') : '<Subject 1>: fully_preserved。',
+        '',
+        'detailed_description:',
+        '[Shot 1] 0-' + cut1 + ' 秒: 景别 + 机位 + 主体动作 + 情绪 + 光线。',
+        '[Shot 2] ' + cut1 + '-' + cut2 + ' 秒: 动作推进, 情绪变化, 镜头怎么跟。',
+        '[Shot 3] ' + cut2 + '-' + dur + ' 秒: 收尾, 情绪落点, 画面怎么停。',
+        '',
+        'overall_soundscape:',
+        '环境声与画面里的动静(脚步、风、远处人声、器物声)。',
+        '',
+        'non_diegetic_music:',
+        '无背景音乐。',
+      ].join('\n');
+    }
+
+    // ── RB国内版任务 · 表单(2026-12-15) ──
+    function rbQualities() {
+      const p = rbPreset();
+      return (p && p.qualities) || [];
+    }
+    function rbFormPresetName() {
+      const p = rbPreset();
+      return (p && p.name) || 'H3';
+    }
+    function rbTaskPreset(row) {
+      try {
+        const p = JSON.parse(row.params || '{}') || {};
+        const key = String(p.rb_preset || '');
+        const hit = (state.rb.canvas.presets || []).find(x => x.key === key);
+        return hit ? hit.name : (key || '—');
+      } catch (e) { return '—'; }
+    }
+
+    async function rbFormPickImages() {
+      const f = state.rb.form;
+      if (f.refImages.length >= 9) return toast('参考图最多 9 张', 'warn');
+      const r = await callApi('pick_ref_images', true);
+      const items = (r && r.ok && r.data && r.data.items) || [];
+      for (const it of items) {
+        if (f.refImages.length >= 9) break;
+        f.refImages.push({ path: it.path, name: it.name, url: '' });
+      }
+      for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
+    }
+    async function rbFormPickVideos() {
+      const f = state.rb.form;
+      if (f.refVideos.length >= 3) return toast('参考视频最多 3 段', 'warn');
+      const r = await callApi('pick_h3_media', 'video');
+      const items = (r && r.ok && r.data && r.data.items) || [];
+      for (const it of items) {
+        if (f.refVideos.length >= 3) break;
+        f.refVideos.push({ path: it.path, name: it.name, url: '' });
+      }
+    }
+    async function rbFormPickAudios() {
+      const f = state.rb.form;
+      if (f.refAudios.length >= 3) return toast('参考音频最多 3 段', 'warn');
+      const r = await callApi('pick_h3_media', 'audio');
+      const items = (r && r.ok && r.data && r.data.items) || [];
+      for (const it of items) {
+        if (f.refAudios.length >= 3) break;
+        f.refAudios.push({ path: it.path, name: it.name, url: '' });
+      }
+    }
+
+    // 六段式模板(素材编号按本表单的素材顺序)
+    function rbFormTemplate() {
+      const f = state.rb.form;
+      const pics = f.refImages || [];
+      const vids = f.refVideos || [];
+      const auds = f.refAudios || [];
+      const subjects = [];
+      const retention = [];
+      pics.forEach((a, i) => {
+        subjects.push('<Subject ' + (i + 1) + '> 是 @图片' + (i + 1) + ' 里的主体'
+          + '(脸部、发型、服装、体型、配色都按这张图来, 不要重新设计)。');
+        retention.push('<Subject ' + (i + 1) + '>: fully_preserved。'
+          + '保持身份、造型与配色, 允许自然表情、肢体动作与物理合理的衣料运动。');
+      });
+      vids.forEach((a, i) => {
+        subjects.push('@视频' + (i + 1) + ' 是参考视频 ' + (i + 1) + '(只参考它的动作与节奏)。');
+        retention.push('@视频' + (i + 1) + ': 动作与节奏参考它, 画面按上面的主体走。');
+      });
+      auds.forEach((a, i) => {
+        subjects.push('@音频' + (i + 1) + ' 是参考音频 ' + (i + 1) + '(按它的情绪与节奏走)。');
+        retention.push('@音频' + (i + 1) + ': 情绪与节奏参考它。');
+      });
+      const dur = Number(f.duration) || 15;
+      const cut1 = Math.max(2, Math.round(dur / 3));
+      const cut2 = Math.max(cut1 + 1, Math.round(dur * 2 / 3));
+      const ratioTxt = (f.ratio || '').indexOf('9:16') === 0 ? '竖屏' : '横屏';
+      f.prompt = [
+        'subject_definitions:',
+        subjects.length ? subjects.join('\n') : '<Subject 1> 是画面里的主角。',
+        '',
+        'summary:',
+        '[reference generation] 一段 ' + dur + ' 秒、' + ratioTxt + ' 的电影感短片: 说清谁、在哪、做什么、什么情绪。',
+        '',
+        'retention_analysis:',
+        retention.length ? retention.join('\n') : '<Subject 1>: fully_preserved。',
+        '',
+        'detailed_description:',
+        '[Shot 1] 0-' + cut1 + ' 秒: 景别 + 机位 + 主体动作 + 情绪 + 光线。',
+        '[Shot 2] ' + cut1 + '-' + cut2 + ' 秒: 动作推进, 情绪变化, 镜头怎么跟。',
+        '[Shot 3] ' + cut2 + '-' + dur + ' 秒: 收尾, 情绪落点, 画面怎么停。',
+        '',
+        'overall_soundscape:',
+        '环境声与画面里的动静(脚步、风、远处人声、器物声)。',
+        '',
+        'non_diegetic_music:',
+        '无背景音乐。',
+      ].join('\n');
+    }
+
+    // 智能写提示词(豆包六段式; 带参考图 → 豆包看得到)
+    async function rbFormSmartPrompt() {
+      const f = state.rb.form;
+      if (!state.accounts.length) return toast('先在「豆包账号」里登录一个号, 豆包才能替你写提示词', 'warn');
+      if (f.smarting) return;
+      const params = {
+        seconds: Number(f.duration) || 15,
+        preset_label: rbFormPresetName(),
+        mats: { image: f.refImages.length, video: f.refVideos.length, audio: f.refAudios.length },
+        shot_prompt: String(f.prompt || ''),
+        ref_images: f.refImages.map(x => x.path),
+      };
+      f.smarting = true;
+      try {
+        const r = await callApi('task_add', 'ai_rb_director',
+                                String(f.prompt || '').trim() || '按这些参考素材写一条短片', '', params, 0);
+        if (!r || !r.ok) return toast((r && r.msg) || '提交失败', 'error');
+        const tid = Number((r.data && r.data.id) || 0);
+        if (tid) {
+          f.smartTask = tid;
+          toast('豆包在写六段式提示词, 跑完自动填回', 'info');
+        }
+      } finally {
+        f.smarting = false;
+      }
+    }
+
+    function rbFormSyncPreset() {
+      // 表单的清晰度/时长要跟档位走(每个档位的清晰度列表不同:
+      // 极速 720P/1080P/2K, 文戏/武戏是 0.2~2.0MP) → 不同步就会带着 720P 跑文戏
+      const p = rbPreset();
+      if (!p) return;
+      const qs = p.qualities || [];
+      if (qs.length && qs.indexOf(state.rb.form.quality) < 0) {
+        state.rb.form.quality = p.default_quality || qs[0].key;
+      }
+      if (Number(p.max_duration) && Number(state.rb.form.duration) > Number(p.max_duration)) {
+        state.rb.form.duration = p.default_duration;
+      }
+    }
+    async function rbFormSubmit() {
+      rbFormSyncPreset();
+      const f = state.rb.form;
+      if (!String(f.prompt || '').trim()) return toast('请先写提示词', 'warn');
+      if (!f.refImages.length) return toast('三档 H3 都是参考生视频: 至少加 1 张参考图', 'warn');
+      if (f.busy) return;
+      f.busy = true;
+      try {
+        const params = {
+          rb_platform: 'rh_cn',
+          rb_free: 1,                       // 走免费额度通道(赠送桶/福利免费视频次数)
+          rb_preset: f.preset,
+          rb_params: {
+            prompt: String(f.prompt),
+            duration: Number(f.duration) || 15,
+            aspectRatio: f.ratio,
+            quality: f.quality,
+          },
+          ref_images: f.refImages.map(x => x.path),
+          ref_videos: f.refVideos.map(x => x.path),
+          ref_audios: f.refAudios.map(x => x.path),
+          // 默认退积分(厂商同款): 挂哨兵 → 任务失败 → 积分原样退回, 成片走浏览器通道
+          rb_plain: f.plain ? '1' : '0',
+          rb_browser: (f.browser || !f.plain) ? '1' : '0',
+        };
+        const r = await callApi('task_add', 'ai_rb', f.prompt, '', params, 0);
+        if (!r || !r.ok) return toast((r && r.msg) || '提交失败', 'error');
+        toast('已加入队列(' + (rbPreset() || {}).name + '), 跑完自动下载到本机', 'success');
+        loadRbTasks();
+      } finally {
+        f.busy = false;
+      }
+    }
+
+    // ── 智能导演(右侧面板): 豆包按画布上下文写六段式, 回填分镜 ──
+    async function rbOptRun(node) {
+      if (!node) return;
+      if (!state.accounts.length) return toast('先在「豆包账号」里登录一个号, 豆包才能替你写提示词', 'warn');
+      const c = state.rb.canvas;
+      const refs = rbNodeAssets(node);
+      const mats = {
+        image: refs.filter(a => a.media === 'image').length,
+        video: refs.filter(a => a.media === 'video').length,
+        audio: refs.filter(a => a.media === 'audio').length,
+      };
+      if (!mats.image && !mats.video && !mats.audio) {
+        return toast('先给这个分镜加素材, 豆包才知道按哪几张图写', 'warn');
+      }
+      const params = {
+        seconds: Number(c.duration) || 15,
+        preset_label: (rbPreset() || {}).name || '',
+        mats: mats,
+        shot_prompt: String(node.prompt || ''),
+        // 参考图随消息一起发 → 豆包真的看得到图(不是只按编号猜)
+        ref_images: refs.filter(a => a.media === 'image').map(a => a.path),
+      };
+      const r = await callApi('task_add', 'ai_rb_director',
+                              String(node.prompt || '').trim() || '按上面这些素材写一条短片', '', params, 0);
+      if (!r || !r.ok) return toast((r && r.msg) || '提交失败', 'error');
+      const tid = Number((r.data && r.data.id) || 0);
+      if (!tid) return;
+      c.optTasks[tid] = { kind: 'shot', id: node.id };
+      node.status = '豆包写提示词中…';
+      toast('豆包在写六段式提示词, 跑完自动填回这个分镜', 'info');
+    }
+
+    // 智能导演对话: 把画布上下文(素材清单 + 选中分镜)一起发给豆包
+    async function rbDirectorSend() {
+      const c = state.rb.canvas;
+      const text = String(c.draft || '').trim();
+      if (!text) return toast('先跟导演说你要什么', 'warn');
+      if (!state.accounts.length) return toast('先在「豆包账号」里登录一个号', 'warn');
+      const sel = rbNode(c.sel);
+      const assets = rbAssets();
+      // 画布素材清单(导演看得见名字; 画面靠随消息附上的图)
+      const assetLines = assets.map((a, i) => (a.media === 'image' ? '@图片' + (i + 1)
+        : a.media === 'video' ? '@视频' + (i + 1) : '@音频' + (i + 1)) + ' = ' + a.name).join('\n');
+      c.messages.push({ role: 'user', text: text, at: Date.now() });
+      c.draft = '';
+      // 导演是"看图"的: 把当前分镜的参考图一起挂成豆包消息附件
+      const selRefs = sel && sel.kind === 'shot' ? rbNodeAssets(sel) : [];
+      const params = {
+        seconds: Number(c.duration) || 15,
+        preset_label: (rbPreset() || {}).name || '',
+        mats: {
+          image: selRefs.filter(a => a.media === 'image').length,
+          video: selRefs.filter(a => a.media === 'video').length,
+          audio: selRefs.filter(a => a.media === 'audio').length,
+        },
+        shot_prompt: sel && sel.kind === 'shot' ? String(sel.prompt || '') : '',
+        canvas_assets: assetLines,
+        ref_images: selRefs.filter(a => a.media === 'image').map(a => a.path),
+      };
+      const r = await callApi('task_add', 'ai_rb_director', text, '', params, 0);
+      if (!r || !r.ok) return toast((r && r.msg) || '提交失败', 'error');
+      const tid = Number((r.data && r.data.id) || 0);
+      if (tid) {
+        c.optTasks[tid] = { kind: 'director' };
+        rbCanvasSave();
+      }
+    }
+
+    // 导演的话 → 回填到选中的分镜
+    function rbDirectorApply(text) {
+      const c = state.rb.canvas;
+      let target = rbNode(c.sel);
+      if (!target || target.kind !== 'shot') target = rbNewShot();
+      target.prompt = text;
+      target.status = '';
+      c.dirty = true;
+      rbCanvasSave();
+      toast('导演写的提示词已填回分镜', 'success');
+    }
+
+    // ── 生成: 分镜 → RB 工作流 ──
+    async function rbCanvasSubmit(node) {
+      if (!node) return;
+      const c = state.rb.canvas;
+      if (!String(node.prompt || '').trim()) return toast('请先写提示词', 'warn');
+      const refs = rbNodeAssets(node);
+      const cur = rbPreset() || {};
+      if (cur.need_image && !refs.some(a => a.media === 'image')) {
+        return toast('「' + (cur.name || '这个档位') + '」要用参考图: 至少给这个分镜加 1 张', 'warn');
+      }
+      const params = {
+        rb_platform: 'rh_cn',
+        rb_free: 1,                      // 走免费额度通道(赠送桶/福利免费视频额度)
+        rb_preset: c.preset,
+        rb_params: {
+          prompt: String(node.prompt),
+          duration: Number(c.duration) || 15,
+          aspectRatio: c.ratio,
+          quality: c.quality,
+        },
+        ref_images: refs.filter(a => a.media === 'image').map(a => a.path),
+        ref_videos: refs.filter(a => a.media === 'video').map(a => a.path),
+        ref_audios: refs.filter(a => a.media === 'audio').map(a => a.path),
+      };
+      node.status = '排队中';
+      node.msg = '';
+      const r = await callApi('task_add', 'ai_rb', node.prompt, '', params, 0);
+      if (!r || !r.ok) {
+        node.status = '失败';
+        node.msg = (r && r.msg) || '提交失败';
+        return toast(node.msg, 'error');
+      }
+      node.taskId = Number((r.data && r.data.id) || 0);
+      toast('已加入队列 · ' + ((rbPreset() || {}).name || ''), 'success');
+    }
+
+    // 画布回填(跟着全局 3 秒轮询走)
+    async function rbCanvasTick() {
+      const c = state.rb.canvas;
+      const shots = rbItems().filter(n => n.kind === 'shot' && n.taskId);
+      const optIds = Object.keys(c.optTasks || {});
+      if (!shots.length && !optIds.length) return;
+      const r = await callApi('task_list', 30, 0, '', '');
+      const tasks = (r && r.ok && r.data && r.data.tasks) || [];
+      for (const node of shots) {
+        const t = tasks.find(x => Number(x.id) === Number(node.taskId));
+        if (!t) continue;
+        node.status = t.progress || t.status || node.status;
+        node.msg = t.error || node.msg;
+        if (t.status === 'done' || t.status === 'success') {
+          try {
+            const res = JSON.parse(t.result || '{}');
+            if (res && res.videos && res.videos[0]) node.video = res.videos[0];
+          } catch (e) { /* 结果不是 JSON 就先不显示 */ }
+        }
+      }
+      for (const tid of optIds) {
+        const t = tasks.find(x => Number(x.id) === Number(tid));
+        if (!t) continue;
+        const job = c.optTasks[tid] || {};
+        if (t.status === 'done' || t.status === 'success') {
+          delete c.optTasks[tid];
+          const txt = xcdhCleanReply((resultOf(t) || {}).text || '');
+          if (job.kind === 'director') {
+            c.messages.push({ role: 'assistant', text: txt, at: Date.now() });
+            rbCanvasSave();
+          } else if (job.id) {
+            const node = rbNode(job.id);
+            if (node && txt) {
+              node.prompt = txt;
+              node.status = '';
+              toast('豆包写好的六段式提示词已填回分镜', 'success');
+              rbCanvasSave();
+            }
+          }
+        } else if (t.status === 'failed' || t.status === 'cancelled') {
+          delete c.optTasks[tid];
+          if (job.id) {
+            const node = rbNode(job.id);
+            if (node) { node.status = ''; node.msg = t.error || '写提示词失败'; }
+          }
+          toast('豆包写提示词失败: ' + (t.error || ''), 'error');
+        }
+      }
+    }
+
+    function rbRunsLeft(row) {
+      // 粗估: 余额 ÷ 单条积分。3.91 分/条是 RH 快速创作 SKU 模型的价格,
+      // **不是**我们三档工作流的成本 —— 工作流按【算力秒】计, 实际花多少分
+      // 取决于档位(极速/文戏/武戏)、时长、清晰度。后台「免费额度通道」里
+      // 记着每条任务的计费秒与实际扣分, 跑几条之后能按实测口径换掉这个估值。
+      const st = rbStatusOf(row.account_name);
+      if (!st || !st.text) return '';
+      const m = /积分\s*([\d.]+)/.exec(st.text);
+      if (!m) return '';
+      const n = Math.floor(parseFloat(m[1]) / 3.91);
+      return n > 0 ? ('约还能跑 ' + n + ' 条(粗估)') : ('积分不够一条');
+    }
+
+    // ── RB 账号健康(2026-12-14) ──
+    // expired = 登录态过期(RH 的 access token 是短期 JWT) → 只能让客户自己
+    // 用浏览器重新登录(图形验证也是客户过, 我们不碰验证码)
+    const RB_HEALTH_TEXT = { ok: '正常', expired: '登录态过期', limited: '额度用尽', error: '异常', unknown: '未检测' };
+    function rbHealthOf(name) {
+      const hit = (state.rb.health.list || []).find(x => x.account_name === name);
+      return hit || null;
+    }
+    function rbHealthChip(name) {
+      const h = rbHealthOf(name);
+      if (!h) return { text: '未检测', cls: '' };
+      return { text: RB_HEALTH_TEXT[h.health] || h.health,
+               cls: h.health === 'ok' ? 'ok' : (h.health === 'expired' ? 'warn' : 'warn') };
+    }
+    async function rbHealthCheck() {
+      state.rb.health.loading = true;
+      try {
+        const r = await callApi('rb_health_check', state.rb.platform || 'rh_cn');
+        if (r && r.ok) {
+          state.rb.health.list = (r.data && r.data.list) || [];
+          loadRbAccounts();
+          const bad = state.rb.health.list.filter(x => x.health === 'expired').length;
+          toast(bad ? (bad + ' 个账号需要重新登录') : '账号池体检完成',
+                bad ? 'warn' : 'success');
+        } else {
+          toast((r && r.msg) || '体检失败', 'error');
+        }
+      } finally {
+        state.rb.health.loading = false;
+      }
+    }
+    async function rbRelogin(row) {
+      // 重新登录 = 打开浏览器让客户自己登录(验证码由客户处理)
+      const plat = (row && row.platform) || state.rb.platform || 'rh_cn';
+      state.rb.busy = true;
+      state.rb.msg = '正在打开浏览器, 请在弹出的窗口里登录(图形验证请自行完成)…';
+      try {
+        const r = await callApi('rb_browser_login', plat, 300);
+        if (r && r.ok) {
+          state.rb.msg = '重新登录成功, 凭据已更新';
+          loadRbAccounts();
+          rbHealthCheck();
+          toast('重新登录成功', 'success');
+        } else {
+          state.rb.msg = (r && r.msg) || '重新登录失败';
+          toast(state.rb.msg, 'error');
+        }
+      } finally {
+        state.rb.busy = false;
+      }
+    }
+
+    async function rbBrowserLogin() {
+      // 爱思等平台: 开浏览器人工登录, 抓到 token 自动回传
+      const f = state.rb;
+      f.busy = true; f.msg = '正在打开浏览器, 请在弹出的窗口里登录…';
+      try {
+        const r = await callApi('rb_browser_login', f.platform, 300);
+        if (r && r.ok) {
+          f.msg = '浏览器登录成功, 凭据已回传服务器';
+          loadRbAccounts();
+          toast('登录成功', 'success');
+        } else {
+          f.msg = (r && r.msg) || '浏览器登录失败';
+          toast(f.msg, 'error');
+        }
+      } catch (e) { f.msg = String(e); toast(f.msg, 'error'); }
+      f.busy = false;
+    }
+
+    async function rbPoolStatus() {
+      state.rb.loading = true;              // 2026-12-15: 按钮要有 loading, 否则不知道在请求
+      try {
+        const r = await callApi('rb_pool_status', state.rb.platform || '');
+        state.rb.status = (r && r.ok && r.data && r.data.list) || [];
+        if (!r || !r.ok) toast((r && r.msg) || '查询额度失败', 'error');
+      } finally {
+        state.rb.loading = false;
+      }
+    }
+
+    function rbStatusOf(name) {
+      const hit = (state.rb.status || []).find(x => x.account_name === name);
+      if (!hit) return null;
+      if (hit.error) return { text: hit.error, cls: 'warn' };
+      const parts = [];
+      if (hit.balance_point !== null && hit.balance_point !== undefined) parts.push('积分 ' + hit.balance_point);
+      if (hit.free_video_remaining !== null && hit.free_video_remaining !== undefined) {
+        parts.push('免费视频 ' + hit.free_video_remaining);
+      }
+      return { text: parts.join(' · ') || '—', cls: hit.free_video_remaining > 0 ? 'ok' : '' };
+    }
+
+    async function rbRemoveAcc(row) {
+      const r = await callApi('rb_remove', row.platform, row.account_name);
+      if (r && r.ok) { toast('已删除', 'success'); loadRbAccounts(); }
+      else toast((r && r.msg) || '删除失败', 'error');
+    }
+
+    async function rbSyncAcc(row) {
+      // 2026-12-15: 账号密码框已下线, 「刷新」不能再走 rb_login(它要账号密码 →
+      // 报「请输入账号和密码」)。改成用**已存的登录态**重读一次 RH 的额度与健康。
+      state.rb.loading = true;
+      try {
+        const r = await callApi('rb_account_refresh', row.platform, row.account_name);
+        if (r && r.ok) {
+          const probe = (r.data && r.data.probe) || {};
+          const gift = (r.data && r.data.gift) || {};
+          const amount = gift.daily_gift_amount || '?';
+          toast('已刷新: ' + (probe.health === 'ok' ? '正常' : (probe.note || probe.health || '-'))
+            + ' · 积分 ' + (probe.balance === null || probe.balance === undefined ? '?' : probe.balance)
+            + ' · 赠送桶 ' + (probe.activity === null || probe.activity === undefined ? '?' : probe.activity)
+            + ' · 每日赠送 ' + (gift.daily_gift_granted ? ('已领 ' + amount + ' 分') : ('未领 ' + amount + ' 分')),
+            'success');
+          loadRbAccounts();
+          rbPoolStatus();
+          rbHealthCheck();
+        } else {
+          toast((r && r.msg) || '刷新失败', 'error');
+        }
+      } finally {
+        state.rb.loading = false;
+      }
+    }
+
+    // 一键领积分: 把本机 RH 账号的每日赠送全领一遍(逐个领)
+    async function rbClaimAllGifts() {
+      state.rb.claiming = true;
+      try {
+        const r = await callApi('rb_claim_all_gifts', state.rb.platform || '');
+        const d = (r && r.ok && r.data) || {};
+        const list = d.list || [];
+        const okCount = Number(d.claimed || 0);
+        const total = Number(d.total || 0);
+        const failed = list.filter(x => x.message && /失败|没有登录态/.test(x.message));
+        toast('领完 ' + list.length + ' 个账号: 新领 ' + okCount + ' 个, 合计 ' + total + ' 分'
+          + (failed.length ? '(' + failed.length + ' 个没领到)' : ''), failed.length ? 'warn' : 'success');
+        loadRbAccounts();
+        rbPoolStatus();
+      } catch (e) {
+        toast('一键领积分失败: ' + e, 'error');
+      } finally {
+        state.rb.claiming = false;
+      }
+    }
+
     async function loadXcdhPresets(force) {
       if (state.xcdhPresetsLoaded && !force) return;
       const r = await callApi('xcdh_presets');
@@ -1856,10 +2973,10 @@ const app = createApp({
       if (!force && state.xcdhSubAt && Date.now() - state.xcdhSubAt < 60000) return;
       const r = await callApi('xcdh_sub_info');
       state.xcdhSubAt = Date.now();
-      if (!r.ok) { state.xcdhSub = { active: false, expire_at: 0, expire_at_txt: '', days_left: 0, plans: [], balance: '0.00', account_mode: 'shared', account_mask: '' }; return; }
+      if (!r.ok) { state.xcdhSub = { active: false, loaded: false, expire_at: 0, expire_at_txt: '', days_left: 0, plans: [], balance: '0.00', account_mode: 'shared', account_mask: '' }; return; }
       const d = r.data || {};
       state.xcdhSub = {
-        active: !!d.active, expire_at: d.expire_at || 0,
+        active: !!d.active, loaded: true, expire_at: d.expire_at || 0,
         expire_at_txt: d.expire_at_txt || '', days_left: d.days_left || 0,
         plans: d.plans || [], balance: d.balance || '0.00',
         account_mode: d.account_mode || 'shared', account_mask: d.account_mask || '',
@@ -2294,6 +3411,9 @@ const app = createApp({
           if (document.hidden) return;
           if (state.view === 'work' && !state.kicked) {
             if (isTypePage(state.page)) loadTypeTasks(state.page);
+            // RB 的页面(rb_free / rb_tasks)不是 typePage → 以前从不刷新,
+            // 任务跑完/失败了列表状态要切菜单才更新(客户 2026-12-16 报的)
+            if (state.page === 'rb_free' || state.page === 'rb_tasks') loadRbTasks();
             loadPaused();
             // 2026-11-19 账号健康管理: 账号页停留时健康态/冷却倒计时随轮询自动刷新
             if (state.page === 'accs') loadAccounts();
@@ -2303,6 +3423,8 @@ const app = createApp({
             if (state.page === 'sb') sbTick();
             // 短剧/漫剧兜底轮询(2026-11-19): nv_event 推送丢失时也能刷出章节/大纲状态
             if (state.page === 'manga') mnTick();
+            // RB国内版任务画布: 节点状态/成片回填(2026-12-14)
+            if (state.page === 'rb_free') rbCanvasTick();
           }
         }, 3000);
       }
@@ -3012,9 +4134,32 @@ const app = createApp({
       if (p === 'drama') drEnter();
       // 剧本资产库: 跳到短剧/漫剧页的「全局素材库」子页(独立菜单 → 同页不同 tab)
       if (p === 'manga_lib') { state.manga.tab = 'lib'; state.page = 'manga'; return; }
+      // 2026-12-13: RB工作流 —— 平台页带入该平台, 拉账号/模型/开关
+      if (p && p.indexOf('rb_') === 0) {
+        const plat = RB_PLATFORM_PAGE[p] || '';
+        if (plat) state.rb.platform = plat;
+        loadRbConfig();
+        loadRbAccounts();
+        if (p === 'rb_flows') loadRbAllModels();
+        if (p === 'rb_tasks') loadRbTasks();
+        // 2026-12-14: RB国内版任务(画布) —— 进页拉一次额度快照 + 本地 H3 预设档位
+        if (p === 'rb_free') {
+          state.rb.platform = 'rh_cn';
+          loadRbFree();
+          loadRbPresets();
+          loadRbTasks();
+          rbCanvasLoad();
+        }
+        // RB 平台页进页体检一次(登录态/额度), 不健康的在账号池里显示「重新登录」
+        if (plat) rbHealthCheck();
+      }
       if (p === 'ai_xcdh') loadXcdhPresets(true);
       if (p === 'ai_xcdh' || p === 'ai_xcdh_img' || p === 'ai_agnes') {
         loadXcdhSub(true).then(() => {
+          // 2026-12-12(用户要求): 无限量专区下面这三个菜单不卡卡密激活, 只看套餐 ——
+          // 买过套餐直接进页面, 没买过就弹出套餐让他选一个买(算力付款)。
+          // 状态没拉到(网络/服务异常)不弹: 那会让客户以为"没套餐可买"。
+          if (state.xcdhSub.loaded && !state.xcdhSub.active) { xcdhSubOpen(); return; }
           // 2026-12-07: 共享账号进视频专区提示升级独立账号(可关闭)
           if (p === 'ai_xcdh') xcdhSharedCheck();
         });
@@ -3061,6 +4206,7 @@ const app = createApp({
       else if (p === 'manga') { mnEnter(); }
       // 2026-11-25(短剧向导): 带货短剧/探店短剧 3 步向导(切换 kind 时重置流程)
       else if (p === 'dsd' || p === 'tds') { dsdEnter(p); }
+      if (p === 'bv') bvEnter();
     }
 
     // ── 爆品复刻(2026-11-04): 全流程交互 ──
@@ -4711,7 +5857,7 @@ const app = createApp({
       image: ['prompt', 'ratio', 'mode', 'refImages', 'account_key'],
       video: ['prompt', 'ratio', 'resolution', 'sound', 'subtitle', 'lang', 'speed', 'bgm', 'tone',
               'sfx', 'soundExtra', 'subLang', 'subStyle', 'script', 'subExtra', 'noText', 'refImages',
-              'account_key'],
+              'portrait_stylize', 'account_key'],
       ai_image: ['prompt', 'mode', 'ratio', 'refImages'],
       ai_dh: ['prompt', 'image', 'sound'],
       ai_music: ['prompt', 'lyrics', 'mv', 'instr', 'gender'],
@@ -6050,6 +7196,7 @@ const app = createApp({
       if (state.page === 'ai_h3') return 8;
       if (state.page === 'ai_agnes') return 5;
       if (state.page === 'ai_xcdh') return xcdhMaxImg.value;
+      if (state.page && state.page.indexOf('rb_') === 0) return 9;  // RH 多参考模型最多 9 张
       return 9;   // 视频专区-豆包: 豆包VIP通道参考图上限 9
     }
     async function pickRefImages() {
@@ -9796,6 +10943,9 @@ const app = createApp({
       } else if (t === 'ai_xcdh_img') {
         // 2026-12-06(无限量图片专区): 提示词必填; 比例固定 5 档
         if (!f.prompt.trim()) return toast('请输入画面描述', 'warn');
+        // 同一套开通状态(无限量专区套餐): 没开通直接弹购买框
+        // (状态超过 60s 就先刷新一次 —— 刚续费完或刚过期, 本地缓存不能当准)
+        await loadXcdhSub();
         if (!state.xcdhSub.active) { xcdhSubOpen(); return toast('请先开通无限量专区', 'warn'); }
         if (!['1:1', '4:3', '3:4', '16:9', '9:16'].includes(f.ratio)) f.ratio = '1:1';
       } else if (t === 'ai_db_guest') {
@@ -9860,10 +11010,13 @@ const app = createApp({
         // @素材引用校验: 豆包视频页只有参考图, @视频N/@音频N 一律视为无效引用
         const badVidRef = promptRefValidate(f.prompt, { image: f.refImages.length });
         if (badVidRef) return toast('提示词引用了 ' + badVidRef + ', 请删除该引用或补传素材', 'warn');
+        // 真人照处理(素绘): 档位兜底, 脏值不能让引擎跳过人脸转换
+        if (!['auto', 'on', 'off'].includes(f.portrait_stylize)) f.portrait_stylize = 'auto';
         finalPrompt = composeVideoPrompt(f.prompt, f);
         // 原始稿另存一份: 「编辑重试」回填要的是用户自己写的画面描述,
         // 不是这坨拼装后的机器指令(参考图用途声明/画面比例/配音字幕/成片质量块)
         params = { ratio: f.ratio || '16:9', resolution: f.resolution || '720p',
+                   portrait_stylize: f.portrait_stylize || 'auto',
                    _raw_prompt: f.prompt };
         // 参考图: 选中即带本地绝对路径, 引擎发送时逐张挂载
         if (f.refImages.length) params.ref_images = f.refImages.map(x => x.path);
@@ -9961,6 +11114,16 @@ const app = createApp({
                    title: f.prompt.trim().slice(0, 36),
                    agent_continue: 0 };
       }
+      // 2026-12-12(用户要求): 豆包视频排队 —— 单豆包号必须等前一个对话成功或失败
+      // 再发下一条; 多账号才并发(两个浏览器发起, 互不干扰)。单号时把号钉在这条任务上
+      // (队列按号串行), 多号留空给队列 LRU 轮换并发 —— 排队期间又登录了第二个号,
+      // 也不会把原来的单号任务打散到两个浏览器。
+      // 只影响本次提交(不写回表单): 客户后来加了第二个号, 下一次提交自动回到并发。
+      let accKey = f.account_key || '';
+      if (t === 'video' && !accKey) {
+        const usable = (state.accounts || []).filter(a => accUsable(a.key));
+        if (usable.length === 1) accKey = usable[0].key;
+      }
       // 2026-11-27(编辑重试): 表单状态快照存进 params._form(本机 sqlite, 不上服务器)。
       // 「编辑重试」按这份快照 1:1 回填上方表单 —— 少了字段就是回填后跟原任务不是一回事。
       params._form = edFormSnapshot(t);
@@ -9971,7 +11134,7 @@ const app = createApp({
         ? state.edRetry : null;
       try {
         const r = await callApi(erCtx ? 'task_edit_retry' : 'task_add', t, finalPrompt,
-                                f.account_key || '', params, erCtx ? erCtx.src.id : 0);
+                                accKey, params, erCtx ? erCtx.src.id : 0);
         if (!r.ok) return toast(r.msg || '提交失败', 'error');
         if (erCtx) {
           const n = (r.data && r.data.edit_retries) || 0;
@@ -10422,6 +11585,10 @@ const app = createApp({
       } else if (ev.event === 'sb_event') {
         // 分镜工作台推送(2026-11-18): ai_applied/shot_queued/jy_export/jy_export_done
         sbOnEvent(ev.payload);
+      } else if (ev.event === 'bv_event') {
+        // 豆包批量视频推送(2026-12-15): card_done/batch_started/task_finished → 清单立即刷新
+        // (不靠 2.5s 轮询等, 卡片状态/成片路径当场更新)
+        if (state.page === 'bv') bvRefresh(true);
       } else if (ev.event === 'drama_event') {
         // 短剧二创推送(2026-12-11): progress/analyzed/done/failed
         drOnEvent(ev.payload || ev);
@@ -10498,6 +11665,137 @@ const app = createApp({
     const fsgFields = computed(() => (FSG_CUSTOM_PAGES.indexOf(state.page) >= 0
       ? [] : (FSG_FIELDS[state.page] || [])));
 
+    // ══════════ 豆包批量视频(2026-12-15) ══════════
+    let bvTimer = null;
+    function bvApply(res) {
+      if (!res) return false;
+      if (!res.ok) { toast(res.msg || '操作失败', 'error'); return false; }
+      const d = res.data || {};
+      if (d.summary) {
+        const s = d.summary;
+        Object.assign(state.bv, {
+          root: s.root || '', promptsDir: s.prompts_dir || '', assetsDir: s.assets_dir || '',
+          promptCount: s.prompt_count || 0, assetCount: s.asset_count || 0,
+          episodes: s.episodes || [], skippedDirs: s.skipped_dirs || [], warnings: s.warnings || [],
+          assetProblems: s.asset_problems || 0, errorCount: s.error_count || 0,
+        });
+      }
+      if (d.batch) {
+        state.bv.batch = d.batch;
+      }
+      if (d.cards) state.bv.cards = d.cards;
+      if (d.counts) state.bv.counts = d.counts;
+      state.bv.pendingAll = d.pending_all || '';
+      state.bv.pendingRound = d.pending_round || '';
+      state.bv.reworkList = d.rework || '';
+      state.bv.pendingMerge = d.pending_merge || '';
+      state.bv.scanned = !!(state.bv.promptsDir || state.bv.assetsDir || state.bv.root);
+      if (typeof res.msg === 'string' && res.msg && res.msg !== '操作成功') state.bv.notice = res.msg;
+      return true;
+    }
+    async function bvRefresh(silent) {
+      const r = await callApi('bv_status');
+      if (r && r.ok) bvApply(r);
+      else if (!silent) toast((r && r.msg) || '读取批量视频状态失败', 'error');
+    }
+    function bvEnter() {
+      state.bv.inited = true;
+      bvRefresh(true);
+      if (!bvTimer) bvTimer = setInterval(() => {
+        if (state.page === 'bv') bvRefresh(true);
+      }, 2500);
+    }
+    async function bvPickProject() {
+      const r = await callApi('bv_pick_project');
+      if (!r.ok) { if (r.msg && r.msg !== '已取消') toast(r.msg, 'error'); return; }
+      if (r.msg === '已取消') return;
+      if (bvApply(r)) {
+        const s = state.bv;
+        if (!s.promptCount && !s.assetCount) toast('已选择文件夹，但未识别到编号提示词或资产图，请查看下方提示', 'warn');
+        else toast('已读取项目：' + s.promptCount + ' 条提示词，' + s.assetCount + ' 个编号资产', 'success');
+      }
+    }
+    async function bvPickPrompts() {
+      const r = await callApi('bv_pick_prompts');
+      if (r.msg === '已取消') return;
+      if (r.ok) { if (bvApply(r)) toast('已读取提示词文件夹', 'success'); }
+      else if (r.msg) toast(r.msg, 'error');
+    }
+    async function bvPickAssets() {
+      const r = await callApi('bv_pick_assets');
+      if (r.msg === '已取消') return;
+      if (r.ok) { if (bvApply(r)) toast('已读取资产文件夹', 'success'); }
+      else if (r.msg) toast(r.msg, 'error');
+    }
+    async function bvBuild() {
+      if (state.bv.busy) return;
+      state.bv.busy = 'build';
+      try {
+        const r = await callApi('bv_build_plan', {
+          mode: state.bv.mode, range: state.bv.range, rework: state.bv.rework,
+          start_no: state.bv.startNo, count: Number(state.bv.count) || 20,
+          episode: state.bv.episode || '', ratio: state.bv.ratio,
+          retry_mode: state.bv.retryMode, max_rounds: Number(state.bv.maxRounds) || 3,
+        });
+        if (bvApply(r) && r.data && r.data.cards) {
+          toast('分镜清单已生成：共 ' + r.data.cards.length + ' 张，请核对后选择「单独跑」或「批量全部跑」', 'success');
+        }
+      } finally { state.bv.busy = ''; }
+    }
+    async function bvStart(cardId) {
+      if (state.bv.busy) return;
+      state.bv.busy = cardId ? ('one-' + cardId) : 'all';
+      try {
+        const payload = cardId ? { card_id: Number(cardId) } : {};
+        const r = await callApi('bv_start', payload);
+        if (bvApply(r)) toast(r.msg || '已提交', 'success');
+      } finally { state.bv.busy = ''; }
+    }
+    async function bvStop() {
+      const r = await callApi('bv_stop');
+      if (bvApply(r)) toast(r.msg || '已停止自动重试', 'success');
+    }
+    async function bvRetryPrepare() {
+      if (state.bv.busy) return;
+      state.bv.busy = 'retry';
+      try {
+        const r = await callApi('bv_retry_prepare');
+        if (bvApply(r)) toast(r.msg || '已重新解析错误卡', 'success');
+      } finally { state.bv.busy = ''; }
+    }
+    async function bvMarkRework() {
+      if (!String(state.bv.rejectInput || '').trim()) return toast('请先填写不合格编号，例如 01-03,02-01', 'warn');
+      const r = await callApi('bv_mark_rework', state.bv.rejectInput);
+      if (bvApply(r)) { state.bv.rejectInput = ''; toast(r.msg || '已标记重出', 'success'); }
+    }
+    async function bvOpenFolder() {
+      const r = await callApi('bv_open_folder');
+      if (!r.ok) toast(r.msg || '打开失败', 'warn');
+    }
+
+    async function bvCreateSample() {
+      const r = await callApi('bv_create_sample');
+      if (r.msg === '已取消') return;
+      if (r.ok) { if (bvApply(r)) toast(r.msg || '示例文件夹已生成', 'success'); }
+      else if (r.msg) toast(r.msg, 'error');
+    }
+    function bvChip(c) {
+      return { ready: 'info', error: 'bad', queued: 'warn', running: 'run', done: 'ok', failed: 'bad' }[c && c.status] || '';
+    }
+    function bvBatchLabel(b) {
+      const m = { none: '尚未生成清单', ready: '清单已生成（待运行）', running: '批量运行中（失败自动重试）',
+        single: '单条运行中', stopping: '正在停止自动重试（等待在跑任务收片）', stopped: '已停止自动重试',
+        done: '本批运行结束' };
+      return m[(b && b.status) || 'none'] || (b && b.status) || '尚未生成清单';
+    }
+    function bvCopy(text) {
+      const t = String(text || '');
+      if (!t) return;
+      try {
+        navigator.clipboard.writeText(t).then(() => toast('已复制', 'success'), () => toast('复制失败，请手动全选复制', 'warn'));
+      } catch (e) { toast('复制失败，请手动全选复制', 'warn'); }
+    }
+
     return { ...toRefs(state), memberActive, memberLockOn, memberPerm, dlEta, greeting, freeFeatures, accountOptions, imageRatioOptions, videoRatioOptions, aiRatioOptions,
              xcdhPresetOptions, loadXcdhPresets, loadXcdhSub, xcdhSubOpen, xcdhSubBuy, navLabel,
              xcdhMaxImg, xcdhOptRun, xcdhOptGoAcc, xcdhOptDone,
@@ -10509,6 +11807,8 @@ const app = createApp({
              xcdhTplList: (typeof XCDH_TEMPLATES !== 'undefined' ? XCDH_TEMPLATES : []),
              fsgActs, fsgFields, FSG_ACTIONS, FSG_FIELDS, fsgAct, fsgCustomPage,
              engAccOptions, engHealthyAccCount, engSelAccWarn,
+             // 豆包批量视频(2026-12-15)
+             bvRefresh, bvPickProject, bvPickPrompts, bvPickAssets, bvBuild, bvStart, bvStop, bvRetryPrepare, bvMarkRework, bvOpenFolder, bvCreateSample, bvChip, bvBatchLabel, bvCopy,
              aiBatchCount,
              prodNowmFiles, prodWmFiles, prodText,
              toast, toastIcon, toastIcoName, doLogin, doRegister, doLogout, doRedeem, doChangePwd, refreshMe,
@@ -10548,6 +11848,26 @@ const app = createApp({
              assetAtItems, assetPickAt,
              cvTaSet,
              h3PickMedia, h3RemoveMedia, h3Size,
+             // ── RB工作流(2026-12-13): 模板要用到的必须从 setup() return 暴露, 否则渲染报错白屏
+             rbPlatformOf, rbPlatformHint, rbNeedsPaste, rbHasBrowser, rbRunsLeft, rbStatusOf, rbClaimGift,
+            loadRbFree, rbFreeClaimGift, rbFreeTotal, rbFreeGiftText,
+             rbPoolStatus, rbBrowserLogin, rbLogin, rbRemoveAcc, rbSyncAcc,
+             rbHealthCheck, rbHealthOf, rbHealthChip, rbRelogin,
+             loadRbAccounts, loadRbConfig,
+             // RB国内版任务画布(2026-12-14) rbSelfcheck, loadRbPresets, rbPreset, rbOptRun, rbCanvasSubmit, rbCanvasTick,
+             loadRbPresets,
+             // 2026-12-17 修: 模板用到的这些必须在 setup() return 里暴露, 否则渲染报错白屏
+             accName, accStatus, assetAtItems, assetCtxCanvas, assetCtxForm, assetItems, assetLibFiltered, assetLibLoad, bvBatchLabel, failDoubaoReply, failSummary, fmtResult, fsgLoadProxies, fsgLoadStudio, fsgTaskStatus, fsgWebCancel, fsgWebLogin, groupHasOn, h3Size, loadRbConfig, navLabel, rbFreeGiftText, rbFreeTotal, rbHealthChip, rbHealthOf, rbPlatformHint, rbPreset, rbRunsLeft, rbStatusOf, resultOf, statusChip, tutNext,
+             rbClaimAllGifts, rbProjects, rbSelectProject, rbNewProject, rbRemoveProject,
+             rbQualities, rbTaskPreset, rbFormPickImages, rbFormPickVideos, rbFormPickAudios,
+             rbFormTemplate, rbFormSmartPrompt, rbFormSubmit,
+             rbCanvasLoad, rbCanvasSave, rbNewList, rbNewGroup, rbRemoveGroup, rbAssetToGroup,
+             rbWs, rbProject, rbItems, rbAssets, rbGroups,
+             rbLists, rbGroupsOf, rbFilesOf, rbAddAsset, rbAssetToCanvas, rbNewShot, rbRemoveNode,
+             rbSelect, rbNode, rbAsset, rbNodeAssets, rbToggleRef, rbNodeDragStart, rbStageDragStart,
+             rbZoom, rbZoomFit, rbSetView, rbPreview, rbPreviewClose, rbPromptTemplate, rbDirectorSend,
+             rbDirectorApply,
+             RB_RATIOS, RB_RESOLUTIONS, RB_PLATFORM_NAME,
              askConfirm, confirmResolve, fmtTime, fmtDur,
              loadPowerSummary, loadPowerLogs, powerLogReset, powerBizText, powerAiText, powerPrice,
              rkxLoading, rkxStageText, rkxFramePct, rkxElapsedText, rkxHistRows, rkxHistPages,

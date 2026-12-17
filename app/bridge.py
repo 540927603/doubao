@@ -3,6 +3,7 @@
 
 约定: {ok, msg, data} / 失败 {ok:false, msg, kicked?}
 """
+import hashlib
 import json
 import os
 import shutil
@@ -15,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import account_health, chain, local_jobs, logcenter, paths, quality, queue_manager, script_orch, video_merge, win_notify
 from . import asset_library, douyin_parse, manga_presets, novel_orch
+from . import batch_video
 from . import drama_engine
 from . import jianying_draft as jianying_draft_mod
 from . import remake_batch as remake_batch_mod
@@ -142,6 +144,16 @@ NAV_LABEL_DEFAULTS = {
     'ai_agnes': '视频专区-排队多',
     # 2026-12-10(视频专区-豆包): 豆包VIP通道, 直连豆包画布, 不占豆包账号
     'ai_db_guest': '视频专区-豆包',
+    # 2026-12-13(RB工作流): RunningHub 国内/国际 + 爱思 + Vidu, 一级分组 + 九个二级
+    # (与服务端 Clientcfg::NAV_LABEL_KEYS 一一对应, 漏键 = 代理后台改这些名字不生效)
+    'grp_rb': 'RB工作流',
+    # 2026-12-15: RH国内 → RB国内版账号; 免费额度 → RB国内版任务(画布);
+    #             账号池 / 额度与积分 / 授权与配置 三个菜单下线 → 白名单同步删键
+    #             (前端不认的键留在白名单里 = fsg 菜单改名门禁直接失败, 构建挂)
+    'rb_cn': 'RB国内版账号', 'rb_free': 'RB国内版任务', 'rb_intl': 'RH国际',
+    'rb_aisi': '爱思', 'rb_vidu': 'Vidu',
+    'rb_flows': '工作流库',
+    'rb_tasks': '任务与日志',
     # 2026-12-05 补: 飞书账号模块(2026-12-04 才并入菜单)的 21 个键
     # (含 grp_fsg 分组名 / fsg_proxy 代理池 / grp_dsd)——
     # 之前漏在白名单外, 代理后台改了名就被 _sanitize_nav_labels 当未知键丢掉,
@@ -252,6 +264,9 @@ class Bridge:
             paths.db_file(), workers_limit=3,
             log_fn=engine_logger('queue'),
             on_finish=self._on_task_finish)
+        # 豆包批量视频(2026-12-15): 本地项目夹读取/编号资产匹配/分镜清单/批量入队(复用现役 video 队列)
+        self._bv = batch_video.BatchEngine(
+            paths.db_file(), self._queue, log_fn=engine_logger('bv'), push_fn=self._push)
         # 失败事件上报器(2026-11-09): 任务终态 failed 入队, 周期批量上报服务端,
         # 代理后台「失败数量」点开可看一句话总结 + 豆包原始返回
         self._fail_rep = FailReporter(self._api, version=str(self._brand.get('version') or ''),
@@ -483,6 +498,12 @@ class Bridge:
             _is_novel = bool(str(_params.get('novel_role') or ''))
             if _is_novel:
                 self._novel.on_task_finish(task, status)
+            # 豆包批量视频(2026-12-15): bv_role=card 的任务终态 → 回写卡片/归档成片/更新清单
+            if str(_params.get('bv_role') or '') == 'card':
+                try:
+                    self._bv.on_task_finish(task, status)
+                except Exception as e:  # noqa: BLE001
+                    bridge_log('批量视频终态回写异常(忽略): %s' % e)
             # 分镜工作台(2026-11-18): sb_role=shot_video 的逐镜视频任务终态 →
             # 分镜行回写(产物路径/失败原因/取消回草稿), task_id 不匹配按迟到收尾忽略
             if str(_params.get('sb_role') or '') == 'shot_video':
@@ -864,6 +885,7 @@ class Bridge:
         'get_diagnose', 'open_log_folder', 'check_update', 'canvas_templates',
         'merge_list', 'merge_thumb', 'merge_tools', 'merge_pick', 'merge_pick_asset',
         'tool_status', 'tool_list', 'tool_get', 'tool_pick',
+        'bv_status', 'bv_build_plan',
     }
 
     def _call(self, fn, *args, **kwargs) -> dict:
@@ -1423,7 +1445,8 @@ class Bridge:
     # 2026-12-10: ai_db_guest(视频专区-豆包) 走豆包VIP通道, 不吃豆包账号算力,
     # 与无限量专区同口径 —— 同样不拦卡密闸。
     _NO_MEMBERSHIP_TYPES = ('ai_xcdh', 'ai_agnes', 'ai_xcdh_img',
-                            'ai_xcdh_opt', 'ai_xcdh_polish', 'ai_db_guest')
+                            'ai_xcdh_opt', 'ai_xcdh_polish', 'ai_db_guest',
+                            'ai_rb_director')
 
     def _membership_gate(self, type_: str = '') -> str:
         """按任务类型放行/拦会员闸(空串=放行)。"""
@@ -3961,10 +3984,13 @@ class Bridge:
         """解析记录失败条目一键重下(2026-11-26): 用记录里留存的源地址重跑管线。
 
         rows: [{id,url,platform,title,vid}] — url 单视频直链 / 图文为 JSON 数组。"""
+        rows = rows if isinstance(rows, list) else []
+
         def run():
             if not self._auth.is_logged_in:
                 return {'ok': False, 'msg': '请先登录'}
-            rows = rows if isinstance(rows, list) else []
+            if not rows:
+                return {'ok': False, 'msg': '请先勾选要下载的视频'}
             items = []
             for r in rows[:Bridge.SVPARSE_MAX_ITEMS]:
                 if not isinstance(r, dict):
@@ -6295,4 +6321,728 @@ class Bridge:
             bridge_log('模板商品名替换: tpl=%s replaced=%s product=%s'
                        % (tid, data.get('replaced'), data.get('product', '')))
             return {'ok': True, 'data': data}
+        return self._call(run)
+
+    # ── RB工作流(2026-12-13): 平台账号池(客户自带账号, 本地登录后回传服务器) ──
+    def rb_config(self) -> dict:
+        """RB 开关/版本/平台放行(前端据此决定「RB工作流」菜单是否显示)。"""
+        def run():
+            data = {}
+            try:
+                data = self._api.rb_config()
+            except (ApiError, KickedError):
+                data = {'enabled': False, 'version': '', 'platforms': [], 'all': []}
+            return {'ok': True, 'data': data}
+        return self._call(run)
+
+    def rb_models(self, platform: str = '') -> dict:
+        """模型/工作流配置(总后台下发)。"""
+        def run():
+            return {'ok': True, 'data': self._api.rb_models(str(platform or ''))}
+        return self._call(run)
+
+    def rb_login(self, platform: str, account: str, password: str) -> dict:
+        """本地登录平台账号 → 拿令牌/KEY → 回传服务器账号池 → 本机留档。
+
+        平台: rh_cn(RH国内) / rh_intl(RH国际) / vidu(Vidu, 传 JWT) / aisi(爱思, 传 token)
+        """
+        from . import rb_client as rb_client_mod
+        from . import rb_store as rb_store_mod
+
+        platform = str(platform or '').strip()
+        account = str(account or '').strip()
+        password = str(password or '')
+
+        def run():
+            if platform not in rb_client_mod.PLATFORM_LABELS:
+                raise RuntimeError('不支持的平台: %s' % platform)
+            if not account:
+                raise RuntimeError('请输入账号')
+
+            row = {
+                'platform': platform,
+                'account_name': account,
+                'pwd': password,
+                'status': 'idle',
+                'device_name': device_name(),
+                'client_version': str(self._brand.get('version') or '')[:20],
+            }
+            if platform in ('rh_cn', 'rh_intl'):
+                client = rb_client_mod.RhClient.login(platform, account, password)
+                info = client.check_account()
+                token = client.token
+                api_key = ''
+                try:
+                    api_key = client.api_key()
+                except rb_client_mod.RbError as e:
+                    bridge_log('RB API KEY 获取失败(%s): %s' % (platform, e), level='error')
+                row.update({
+                    'token': token,
+                    'api_key': api_key,
+                    'key_fingerprint': hashlib.sha256(api_key.encode('utf-8')).hexdigest()
+                    if api_key else '',
+                    'email': info.get('email') or '',
+                    'phone': account if platform == 'rh_cn' else '',
+                    'user_id': info.get('user_id') or '',
+                })
+            elif platform == 'vidu':
+                # 原版: 粘贴 JWT / JWT=... 登录(不是账号密码)
+                jwt = password.strip()
+                if jwt.startswith('JWT='):
+                    jwt = jwt[4:]
+                info = rb_client_mod.vidu_credits(jwt)
+                if not info.get('credits'):
+                    raise RuntimeError('Vidu Cookies 无效或已过期, 请重新获取')
+                credits = info['credits'] if isinstance(info.get('credits'), dict) else {}
+                row.update({'token': jwt, 'cookie': 'JWT=' + jwt,
+                            'credits': int(credits.get('credits') or 0),
+                            'email': account})
+            else:  # aisi: 浏览器登录后回传的 token/cookie
+                if not password.strip():
+                    raise RuntimeError('请粘贴爱思登录后的 token / Cookie')
+                row.update({'token': password.strip(), 'cookie': password.strip()})
+
+            row = rb_store_mod.upsert(row)
+            try:
+                self._api.rb_account_login({
+                    'platform': row['platform'],
+                    'account_name': row['account_name'],
+                    'email': row.get('email') or '',
+                    'phone': row.get('phone') or '',
+                    'pwd': row.get('pwd') or '',
+                    'token': row.get('token') or '',
+                    'api_key': row.get('api_key') or '',
+                    'key_fingerprint': row.get('key_fingerprint') or '',
+                    'status': row.get('status') or 'idle',
+                    'credits': int(row.get('credits') or 0),
+                    'power_value': int(row.get('power_value') or 0),
+                    'device_name': row.get('device_name') or '',
+                    'client_version': row.get('client_version') or '',
+                })
+            except ApiError as e:
+                bridge_log('RB 凭据回传服务器失败(账号已存本机): %s' % e, level='error')
+                return {'ok': False, 'msg': '登录成功, 但凭据回传服务器失败: %s' % e}
+            return {'ok': True, 'data': {
+                'platform': row['platform'],
+                'account_name': row['account_name'],
+                'email': row.get('email') or '',
+                'has_api_key': bool(row.get('api_key')),
+                'credits': row.get('credits') or 0,
+            }}
+        return self._call(run)
+
+    def rb_accounts(self, platform: str = '') -> dict:
+        """本机已登录的 RB 账号列表。"""
+        from . import rb_store as rb_store_mod
+
+        def run():
+            rows = rb_store_mod.load()
+            if platform:
+                rows = [r for r in rows if str(r.get('platform')) == str(platform)]
+            for row in rows:
+                row.pop('pwd', None)
+                row.pop('token', None)
+                row.pop('api_key', None)
+            return {'ok': True, 'data': {'list': rows}}
+        return self._call(run)
+
+    def rb_browser_login(self, platform: str, timeout: int = 300) -> dict:
+        """开浏览器让用户人工登录平台(爱思/任何要登录的), 抓到凭据后回传服务器。
+
+        原版是内嵌 QtWebEngine 人工登录; 我们用 Playwright + 内置 Chromium 等价实现。
+        """
+        from . import rb_browser as rb_browser_mod
+        from . import rb_client as rb_client_mod
+        from . import rb_store as rb_store_mod
+
+        platform = str(platform or '').strip()
+
+        def run():
+            if platform not in rb_browser_mod.PLATFORM_LOGIN:
+                raise RuntimeError('该平台不支持浏览器登录')
+            found = rb_browser_mod.login(platform, int(timeout or 300),
+                                         log=lambda m: bridge_log('RB 浏览器登录: %s' % m))
+            token = str(found.get('token') or '')
+            cookies = str(found.get('cookies') or '')
+            if not token and not cookies:
+                raise RuntimeError('未捕获到登录凭据, 请改用手动粘贴')
+            # 账号名优先用接口验活读回来的(比 localStorage 里的字段可靠)
+            account = str(found.get('account') or '')
+            if not account:
+                account = str((found.get('raw') or {}).get('email')
+                              or (found.get('raw') or {}).get('mobile')
+                              or (found.get('raw') or {}).get('username')
+                              or ('%s@browser' % platform))
+            row = rb_store_mod.upsert({
+                'platform': platform,
+                'account_name': account,
+                'token': token,
+                'cookie': cookies,
+                # 刷新令牌只留本机(服务器只存短期 access token + 密码),
+                # 免得服务器变成长期凭据库
+                'refresh_token': str(found.get('refresh_token') or ''),
+                'team_id': str(found.get('team_id') or ''),
+                'identify': str(found.get('identify') or ''),
+                'expires_at': str(found.get('expires_at') or ''),
+                'status': 'idle',
+                'device_name': device_name(),
+                'client_version': str(self._brand.get('version') or '')[:20],
+            })
+            try:
+                self._api.rb_account_login({
+                    'platform': row['platform'],
+                    'account_name': row['account_name'],
+                    'pwd': row.get('pwd') or '',
+                    'token': row.get('token') or '',
+                    'cookie': row.get('cookie') or '',
+                    'status': row.get('status') or 'idle',
+                    'device_name': row.get('device_name') or '',
+                    'client_version': row.get('client_version') or '',
+                })
+            except ApiError as e:
+                bridge_log('RB 浏览器登录凭据回传服务器失败: %s' % e, level='error')
+            return {'ok': True, 'data': {
+                'platform': platform, 'account_name': row['account_name'],
+                'has_token': bool(token), 'has_cookie': bool(cookies)}}
+
+        return self._call(run)
+
+    def rb_health_check(self, platform: str = '') -> dict:
+        """账号池体检: 逐个探 RH 账号的登录态与免费额度, 写回本机并上报服务器。
+
+        体检结果决定账号能不能派单:
+          expired → 登录态过期, 需要客户用「浏览器登录」重新抓凭据
+          limited → 免费额度用尽, 换号即可(不用重新登录)
+        """
+        from . import rb_health as rb_health_mod
+        from . import rb_store as rb_store_mod
+
+        def run():
+            accounts = rb_store_mod.load()
+            if platform:
+                accounts = [a for a in accounts if str(a.get('platform')) == str(platform)]
+            if not accounts:
+                return {'ok': True, 'data': {'list': []}}
+            items = rb_health_mod.check_all(
+                accounts, on_progress=lambda m: bridge_log('RB 体检: %s' % m))
+            # 上报服务器(总后台账号池按代理商看健康状态)
+            for it in items:
+                try:
+                    # rb_account_sync(account_id, patch) —— 两个位置参数!
+                    # 之前只传了 patch → TypeError → 健康/额度永远传不上服务器
+                    # (总后台账号池那几列一直是「未检测」)
+                    self._api.rb_account_sync(0, {
+                        'id': 0, 'platform': it['platform'], 'account_name': it['account_name'],
+                        'health': it['health'], 'health_note': it['note'],
+                        'activity_point': it.get('activity_point'),
+                        'paid_point': it.get('paid_point'),
+                        'free_video_left': it.get('free_video_remaining'),
+                    })
+                except Exception as e:  # noqa: BLE001
+                    bridge_log('健康状态上报失败(忽略): %s' % e, level='warn')
+            return {'ok': True, 'data': {'list': items}}
+
+        return self._call(run)
+
+    def rb_account_refresh(self, platform: str, account_name: str) -> dict:
+        """刷新单个 RH 账号(状态 / 免费额度 / 每日赠送)。
+
+        2026-12-15: 账号密码输入框下线后, 账号表里的「刷新」不能再走 rb_login
+        (它要账号密码 → 报「请输入账号和密码」)。这里改成用**已存的登录态**
+        重新读一次 RH 的额度与健康, 并把结果回传服务器。
+        """
+        from . import rb_health as rb_health_mod
+        from . import rb_store as rb_store_mod
+        from .rb_client import RhClient, RbError
+
+        platform = str(platform or 'rh_cn').strip()
+        account_name = str(account_name or '').strip()
+
+        def run():
+            rows = [a for a in rb_store_mod.load()
+                    if str(a.get('platform') or '') == platform
+                    and str(a.get('account_name') or '') == account_name]
+            if not rows:
+                return {'ok': False, 'msg': '本机没有这个账号'}
+            account = rows[0]
+            probe = rb_health_mod.probe(account)
+            client = RhClient(platform, str(account.get('token') or ''),
+                              team_id=str(account.get('team_id') or ''))
+            gift = {}
+            try:
+                gift = client.free_snapshot()
+            except RbError as e:
+                probe.setdefault('note', '')
+                probe['gift_error'] = str(e)[:160]
+            # 回传服务器(总后台账号池那几列才有数)
+            try:
+                self._api.rb_account_sync(0, {
+                    'id': 0, 'platform': platform, 'account_name': account_name,
+                    'health': probe.get('health') or 'unknown',
+                    'health_note': str(probe.get('note') or '')[:250],
+                    'activity_point': probe.get('activity'),
+                    'paid_point': probe.get('paid'),
+                    'free_video_left': probe.get('free_video'),
+                })
+            except Exception as e:  # noqa: BLE001
+                bridge_log('健康状态上报失败(忽略): %s' % e, level='warn')
+            return {'ok': True, 'data': {'probe': probe, 'gift': gift}}
+
+        return self._call(run)
+
+    def rb_claim_all_gifts(self, platform: str = '') -> dict:
+        """一键领积分: 把本机 RH 账号的「每日赠送」全领一遍(逐个领)。
+
+        返回每个号的真实结果: {account_name, granted, amount, message}
+        —— 界面直接显示官网给的数额(不再显示「已领 ? 积分」)。
+        """
+        from . import rb_store as rb_store_mod
+        from .rb_client import RhClient, RbError
+
+        platform = str(platform or 'rh_cn').strip()
+
+        def run():
+            accounts = [a for a in rb_store_mod.load()
+                        if str(a.get('platform') or '') == platform]
+            if not accounts:
+                return {'ok': True, 'data': {'list': [], 'claimed': 0, 'total': 0}}
+            items = []
+            claimed = 0
+            total = 0.0
+            for account in accounts:
+                name = str(account.get('account_name') or '')
+                token = str(account.get('token') or '')
+                row = {'account_name': name, 'granted': False, 'amount': '',
+                       'message': ''}
+                if not token:
+                    row['message'] = '没有登录态, 请先浏览器登录'
+                    items.append(row)
+                    continue
+                client = RhClient(platform, token,
+                                  team_id=str(account.get('team_id') or ''))
+                try:
+                    snap = client.free_snapshot()
+                    row['amount'] = str(snap.get('daily_gift_amount') or '')
+                    if snap.get('daily_gift_granted'):
+                        row['message'] = '今天已经领过了'
+                    else:
+                        got = client.claim_daily_gift()
+                        row['granted'] = bool(got)
+                        if got:
+                            claimed += 1
+                            try:
+                                row['amount'] = str((client.free_snapshot() or {}).get('daily_gift_amount') or row['amount'])
+                            except RbError:
+                                pass
+                            row['message'] = '已领 %s 积分' % (row['amount'] or '?')
+                        else:
+                            row['message'] = '领取失败(可能今天已经领过了)'
+                except RbError as e:
+                    row['message'] = str(e)[:120]
+                except Exception as e:  # noqa: BLE001
+                    row['message'] = str(e)[:120]
+                try:
+                    total += float(row['amount'] or 0)
+                except (TypeError, ValueError):
+                    pass
+                items.append(row)
+                bridge_log('[RB领积分] %s → %s' % (name, row['message'] or '-'))
+            return {'ok': True, 'data': {'list': items, 'claimed': claimed,
+                                         'total': round(total, 2)}}
+
+        return self._call(run)
+
+    def rb_pool_status(self, platform: str = '') -> dict:
+        """各账号的积分余额 + 免费额度(看哪个号还能跑)。"""
+        from . import rb_client as rb_client_mod
+        from . import rb_store as rb_store_mod
+
+        def run():
+            rows = rb_store_mod.load()
+            if platform:
+                rows = [r for r in rows if str(r.get('platform')) == str(platform)]
+            out = []
+            for row in rows:
+                item = {'platform': row.get('platform'),
+                        'account_name': row.get('account_name'),
+                        'balance_point': None, 'free_video_remaining': None,
+                        'free_image_remaining': None, 'daily_gift': None, 'error': ''}
+                token = str(row.get('token') or '')
+                if not token:
+                    item['error'] = '无登录态'
+                    out.append(item)
+                    continue
+                try:
+                    client = rb_client_mod.RhClient(str(row.get('platform')), token)
+                    status = client.pool_status()
+                    item['balance_point'] = status.get('points', {}).get('balance_point')
+                    item['free_video_remaining'] = (status.get('free_video') or {}).get('remaining')
+                    item['free_image_remaining'] = (status.get('free_image') or {}).get('remaining')
+                    item['daily_gift'] = (status.get('daily_gift') or {}).get('amount')
+                except Exception as e:  # noqa: BLE001 单个号失败不影响其它号
+                    item['error'] = str(e)[:120]
+                out.append(item)
+            return {'ok': True, 'data': {'list': out}}
+
+        return self._call(run)
+
+    def rb_claim_gift(self, platform: str, account_name: str) -> dict:
+        """一键领取该账号的每日免费积分(RH /api/welfare/daily-gift/claim)。"""
+        from . import rb_client as rb_client_mod
+        from . import rb_store as rb_store_mod
+
+        platform = str(platform or 'rh_cn')
+
+        def run():
+            rows = [r for r in rb_store_mod.load()
+                    if str(r.get('platform')) == platform
+                    and (not account_name or str(r.get('account_name')) == account_name)]
+            if not rows:
+                raise RuntimeError('没有找到该账号')
+            account = rows[0]
+            token = str(account.get('token') or '')
+            if not token:
+                raise RuntimeError('账号 %s 没有登录态' % account.get('account_name'))
+            client = rb_client_mod.RhClient(platform, token)
+            welfare = client.welfare()
+            gift = welfare.get('daily_gift') or {}
+            if gift.get('granted'):
+                return {'ok': True, 'msg': '今日积分已领取过(%s分)' % gift.get('amount'),
+                        'data': {'granted': True, 'amount': gift.get('amount'),
+                                  'balance': client.point_summary().get('balance_point')}}
+            got = client.claim_daily_gift()
+            amount = gift.get('amount')
+            if got:
+                # 2026-12-15: 领之前官网的 dailyGift.amount 是空的 → 显示「已领 ? 积分」。
+                # 领完再读一次, 拿官网给的真实数额。
+                try:
+                    amount = (client.welfare().get('daily_gift') or {}).get('amount') or amount
+                except rb_client_mod.RbError:
+                    pass
+            balance = client.point_summary().get('balance_point')
+            return {'ok': True,
+                    'msg': ('已领取 %s 积分, 当前余额 %s' % (amount or '?', balance)) if got
+                           else ('领取未成功, 当前余额 %s' % balance),
+                    'data': {'granted': bool(got), 'balance': balance, 'amount': amount}}
+
+        return self._call(run)
+
+    def rb_free_config(self) -> dict:
+        """免费通道策略(总后台下发)。"""
+        def run():
+            data = self._api.rb_free_config() or {}
+            return {'ok': True, 'data': data.get('data') or data}
+        return self._call(run)
+
+    def rb_canvas_load(self) -> dict:
+        """读本机画布工作区(导演台画布的项目/节点/导航栏/对话)。"""
+        from . import rb_canvas
+
+        def run():
+            return {'ok': True, 'data': rb_canvas.load()}
+        return self._call(run)
+
+    def rb_canvas_save(self, workspace: dict) -> dict:
+        """存本机画布工作区(原子写, 断电不留半个文件)。"""
+        from . import rb_canvas
+
+        def run():
+            if not isinstance(workspace, dict):
+                raise RuntimeError('工作区结构不合法')
+            return {'ok': True, 'data': rb_canvas.save(workspace)}
+        return self._call(run)
+
+    def rb_h3_presets(self) -> dict:
+        """H3 三档预设(极速生成 / 文戏 / 武戏)—— 画布上的视频模型选项。
+
+        档位与工作流图都内置在客户端(app/rb_h3.py + app/rb_wf/*.json),
+        不走后台下发 —— 换档位不用等后台配置。
+        """
+        def run():
+            from . import rb_h3
+            return {'ok': True, 'data': {'presets': rb_h3.presets()}}
+        return self._call(run)
+
+    def rb_free_snapshot(self) -> dict:
+        """各 RH国内账号的免费额度快照(并回报服务器)。
+
+        免费来源三类:
+          freeVideo  福利免费视频额度(RH 快速创作模型专用) → 真·0 积分
+          dailyGift  每日赠送积分桶(每天 30 分)   → 只扣赠送桶
+          newbieTask 新人任务赠送(一次性)
+        """
+        from . import rb_client as rb_client_mod
+        from . import rb_store as rb_store_mod
+
+        def run():
+            rows = [r for r in rb_store_mod.load() if str(r.get('platform')) == 'rh_cn']
+            out = []
+            for row in rows:
+                token = str(row.get('token') or '')
+                item = {'platform': 'rh_cn', 'account_name': row.get('account_name')}
+                if not token:
+                    item['status'] = 'error'
+                    item['error'] = '无登录态'
+                    out.append(item)
+                    continue
+                try:
+                    snap = rb_client_mod.RhClient('rh_cn', token).free_snapshot()
+                    snap['platform'] = 'rh_cn'
+                    snap['account_name'] = row.get('account_name')
+                    item = snap
+                except Exception as e:  # noqa: BLE001
+                    # 限流 ≠ 账号故障(见 0.4.25 的教训): 单独标记, 别让编排器丢号
+                    if rb_client_mod._is_rate_limited(e):
+                        item['status'] = 'rate_limited'
+                        item['error'] = '官网操作频繁, 稍后重试'
+                    else:
+                        item['status'] = 'error'
+                        item['error'] = str(e)[:120]
+                out.append(item)
+            # 回报服务器(总后台看板用); 失败不影响本地显示
+            try:
+                self._api.rb_free_snapshot([{
+                    k: v for k, v in it.items() if not str(k).startswith('_')}
+                    for it in out])
+            except Exception as e:  # noqa: BLE001
+                bridge_log('免费额度快照回报服务器失败(忽略): %s' % e, level='warn')
+            return {'ok': True, 'data': {'list': out}}
+
+        return self._call(run)
+
+    def rb_free_claim_gift(self, account_name: str) -> dict:
+        """领取指定 RH国内账号的每日免费积分(并刷新快照)。"""
+        from . import rb_client as rb_client_mod
+        from . import rb_store as rb_store_mod
+
+        def run():
+            name = str(account_name or '')
+            rows = [r for r in rb_store_mod.load()
+                    if str(r.get('platform')) == 'rh_cn'
+                    and (not name or str(r.get('account_name')) == name)]
+            if not rows:
+                raise RuntimeError('没有找到该账号')
+            token = str(rows[0].get('token') or '')
+            if not token:
+                raise RuntimeError('账号 %s 没有登录态' % rows[0].get('account_name'))
+            client = rb_client_mod.RhClient('rh_cn', token)
+            gift = (client.welfare().get('daily_gift') or {})
+            if gift.get('granted'):
+                return {'ok': True, 'msg': '今日积分已领取过(%s分)' % gift.get('amount'),
+                        'data': {'granted': True}}
+            got = client.claim_daily_gift()
+            pts = client.point_summary()
+            return {'ok': True,
+                    'msg': ('已领取 %s 积分, 赠送桶余额 %s'
+                            % (gift.get('amount') or '?', pts.get('activity_point')))
+                           if got else '领取未成功',
+                    'data': {'granted': bool(got),
+                             'activity_point': pts.get('activity_point')}}
+
+        return self._call(run)
+
+    def rb_import_workflow(self, model_id: int) -> dict:
+        """把后台配置的「魔改工作流」导入到本地 RH 账号, 记住 workflowId。
+
+        流程: 服务器取 JSON → POST /api/workflow/upload(导入到自己账号) → 本机记住 id。
+        导入后网页通道就能直接跑(短 GPU, 扣活动积分)。
+        """
+        from . import rb_client as rb_client_mod
+        from . import rb_store as rb_store_mod
+
+        model_id = int(model_id or 0)
+
+        def run():
+            if model_id <= 0:
+                raise RuntimeError('缺少模型 ID')
+            data = self._api.rb_workflow_json(model_id)
+            wf_json = str((data or {}).get('workflow_json') or '')
+            if not wf_json.strip():
+                raise RuntimeError('该模型没有配置魔改工作流 JSON')
+            platform = str((data or {}).get('platform') or 'rh_cn')
+            name = str((data or {}).get('name') or 'RB工作流')
+            # 取本机该平台的一个账号(要 token 才能导入)
+            accounts = [a for a in rb_store_mod.load() if a.get('platform') == platform]
+            if not accounts:
+                raise RuntimeError('还没有登录 %s 账号, 无法导入工作流' % platform)
+            account = accounts[0]
+            token = str(account.get('token') or '')
+            if not token:
+                raise RuntimeError('账号 %s 没有登录态, 请重新登录'
+                                   % account.get('account_name'))
+            client = rb_client_mod.RhClient(platform, token)
+            workflow_id = client.upload_workflow(name, wf_json)
+            rb_store_mod.save_workflow_id(model_id, workflow_id, platform)
+            bridge_log('RB 导入魔改工作流: model=%s name=%s → workflowId=%s'
+                       % (model_id, name, workflow_id))
+            return {'ok': True, 'data': {'model_id': model_id, 'workflow_id': workflow_id,
+                                         'name': name, 'platform': platform}}
+
+        return self._call(run)
+
+    def rb_remove(self, platform: str, account_name: str) -> dict:
+        """删除本机账号(并同步删除服务器记录)。"""
+        from . import rb_store as rb_store_mod
+
+        def run():
+            rb_store_mod.remove(str(platform or ''), str(account_name or ''))
+            try:
+                rows = self._api.rb_accounts(str(platform or '')).get('list') or []
+                for row in rows:
+                    if str(row.get('account_name')) == str(account_name or ''):
+                        self._api.rb_account_remove(int(row.get('id') or 0))
+                        break
+            except (ApiError, KickedError) as e:
+                bridge_log('RB 服务器侧账号删除失败: %s' % e, level='error')
+            return {'ok': True, 'data': {'list': rb_store_mod.load()}}
+        return self._call(run)
+
+    # ══════════════ 豆包批量视频(2026-12-15, 路线A) ══════════════
+    # 说明: 解析/清单/进度文件在 app/batch_video.py; 提交复用现役 video 队列
+    # (account 自动分配 + 会员闸 + 账号健康 + 并发排队 + 下载/超分全沿用)。
+    def bv_pick_project(self) -> dict:
+        def run():
+            res = self.select_directory()
+            if not res.get('ok'):
+                return res
+            path = str((res.get('data') or {}).get('path') or '').strip()
+            if not path:
+                return {'ok': True, 'msg': '已取消', 'data': self._bv.status()}
+            try:
+                self._bv.open_project(path)
+            except batch_video.BatchError as e:
+                return {'ok': False, 'msg': str(e)}
+            data = self._bv.status()
+            return {'ok': True, 'msg': '已选择项目文件夹', 'data': data}
+        return self._call(run)
+
+    def bv_pick_prompts(self) -> dict:
+        def run():
+            res = self.select_directory()
+            if not res.get('ok'):
+                return res
+            path = str((res.get('data') or {}).get('path') or '').strip()
+            if not path:
+                return {'ok': True, 'msg': '已取消', 'data': self._bv.status()}
+            try:
+                self._bv.set_prompts_dir(path)
+            except batch_video.BatchError as e:
+                return {'ok': False, 'msg': str(e)}
+            data = self._bv.status()
+            return {'ok': True, 'msg': '已选择提示词文件夹', 'data': data}
+        return self._call(run)
+
+    def bv_pick_assets(self) -> dict:
+        def run():
+            res = self.select_directory()
+            if not res.get('ok'):
+                return res
+            path = str((res.get('data') or {}).get('path') or '').strip()
+            if not path:
+                return {'ok': True, 'msg': '已取消', 'data': self._bv.status()}
+            try:
+                self._bv.set_assets_dir(path)
+            except batch_video.BatchError as e:
+                return {'ok': False, 'msg': str(e)}
+            data = self._bv.status()
+            return {'ok': True, 'msg': '已选择资产文件夹', 'data': data}
+        return self._call(run)
+
+    def bv_status(self) -> dict:
+        def run():
+            return {'ok': True, 'data': self._bv.status()}
+        return self._call(run)
+
+    def bv_build_plan(self, payload: dict = None) -> dict:
+        def run():
+            try:
+                data = self._bv.build_plan(payload if isinstance(payload, dict) else {})
+            except batch_video.BatchError as e:
+                return {'ok': False, 'msg': str(e)}
+            return {'ok': True, 'msg': data.get('notice') or '分镜清单已生成', 'data': data}
+        return self._call(run)
+
+    def bv_start(self, payload: dict = None) -> dict:
+        payload = payload if isinstance(payload, dict) else {}
+        def run():
+            if not self._auth.is_logged_in:
+                return {'ok': False, 'msg': '请先登录'}
+            deny = self._membership_gate('video')
+            if deny:
+                return {'ok': False, 'msg': deny}
+            try:
+                data = self._bv.start(payload)
+            except batch_video.BatchError as e:
+                return {'ok': False, 'msg': str(e)}
+            single = bool(payload.get('card_id'))
+            msg = '已单独提交该分镜，完成后自动收片' if single else '已批量提交，失败卡按所选模式自动重试'
+            return {'ok': True, 'msg': msg, 'data': data}
+        return self._call(run)
+
+    def bv_stop(self) -> dict:
+        def run():
+            try:
+                data = self._bv.stop()
+            except batch_video.BatchError as e:
+                return {'ok': False, 'msg': str(e)}
+            return {'ok': True, 'msg': '已停止自动重试（已在生成中的任务会继续完成并自动收片）', 'data': data}
+        return self._call(run)
+
+    def bv_retry_prepare(self) -> dict:
+        def run():
+            try:
+                data = self._bv.retry_prepare()
+            except batch_video.BatchError as e:
+                return {'ok': False, 'msg': str(e)}
+            return {'ok': True, 'msg': data.get('notice') or '已重新解析', 'data': data}
+        return self._call(run)
+
+    def bv_mark_rework(self, numbers: str = '') -> dict:
+        def run():
+            try:
+                data = self._bv.mark_rework(numbers)
+            except batch_video.BatchError as e:
+                return {'ok': False, 'msg': str(e)}
+            return {'ok': True, 'msg': data.get('notice') or '已标记重出', 'data': data}
+        return self._call(run)
+
+    def bv_open_folder(self) -> dict:
+        def run():
+            p = self._bv._out_root or self._bv._root or ''
+            if not p or not os.path.isdir(p):
+                return {'ok': False, 'msg': '项目文件夹不可用, 请先选择项目'}
+            try:
+                if sys.platform == 'win32':
+                    os.startfile(p)
+                elif sys.platform == 'darwin':
+                    subprocess.Popen(['open', p])
+                else:
+                    subprocess.Popen(['xdg-open', p])
+            except Exception as e:
+                return {'ok': False, 'msg': '打开文件夹失败: %s' % e}
+            return {'ok': True, 'msg': '已打开项目文件夹'}
+        return self._call(run)
+
+    def bv_create_sample(self) -> dict:
+        """按标准结构生成示例项目文件夹(提示词/资产图 + 示例稿 + 占位图)."""
+        def run():
+            res = self.select_directory()
+            if not res.get('ok'):
+                return res
+            path = str((res.get('data') or {}).get('path') or '').strip()
+            if not path:
+                return {'ok': True, 'msg': '已取消', 'data': self._bv.status()}
+            try:
+                info = batch_video.create_sample_project(path)
+            except batch_video.BatchError as e:
+                return {'ok': False, 'msg': str(e)}
+            except Exception as e:
+                return {'ok': False, 'msg': '生成示例文件夹失败: %s' % e}
+            try:
+                self._bv.open_project(info['root'])
+            except Exception as e:
+                bridge_log('示例项目读取失败(忽略): %s' % e)
+            data = self._bv.status()
+            return {'ok': True, 'msg': '已生成示例文件夹：%s（提示词/ + 资产图/，打开看看结构再改名）' % info['root'],
+                    'data': data}
         return self._call(run)

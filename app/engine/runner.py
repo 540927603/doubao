@@ -50,9 +50,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import tempfile
 import time
 
-from .. import chain, paths
+from .. import chain, paths, queue_manager
 from . import ai_agnes as ai_agnes_mod
 from . import ai_dh as ai_dh_mod
 from . import ai_h3 as ai_h3_mod
@@ -60,10 +62,12 @@ from . import ai_h3s as ai_h3s_mod
 from . import ai_h3s25 as ai_h3s25_mod
 from . import ai_image as ai_image_mod
 from . import ai_music as ai_music_mod
+from . import ai_rb as ai_rb_mod
 from . import ai_xcdh as ai_xcdh_mod
 from . import captcha as captcha_mod
 from . import collector, doubao_auth, selectors
 from . import db_guest as db_guest_mod
+from . import image_sketch
 from . import wm_repair as wm_repair_mod
 
 CHAT_TIMEOUT_S = 180
@@ -507,7 +511,7 @@ def set_log(fn):
     """
     global log_fn
     log_fn = fn or _fallback_log
-    for _m in (ai_h3_mod, ai_image_mod, ai_music_mod, ai_dh_mod, ai_xcdh_mod, ai_agnes_mod,
+    for _m in (ai_rb_mod, ai_h3_mod, ai_image_mod, ai_music_mod, ai_dh_mod, ai_xcdh_mod, ai_agnes_mod,
                db_guest_mod):
         try:
             _m.set_log(log_fn)
@@ -616,6 +620,9 @@ class Runner:
         # 2026-11-30: 云端Seedance 2.5 同 H3 中转链路(4~15 秒可选, 按秒计费, 不占豆包账号)
         if type_ == 'ai_h3s25':
             return self._run_ai_h3s25(task, on_progress)
+        # 2026-12-13: RB工作流(RunningHub 国内/国际) —— 客户自带账号, 本机登录后回传服务器
+        if type_ == 'ai_rb':
+            return self._run_ai_rb(task, on_progress)
         # 2026-12-06: 无限量视频/图片专区(中转通道; 账号密码在 test11, 滑块自动破解)
         if type_ == 'ai_xcdh':
             return self._run_ai_xcdh(task, on_progress)
@@ -669,6 +676,22 @@ class Runner:
         # 采集回来的正文直接填回提示词框。
         # 与上面几个智能体同链路(归一 chat, 复用同一套验证码/确认/流式判完护栏)。
         # ⚠️ 必须放在 prompt 取值之后 —— 这里的 prompt 要拿原稿去拼指令。
+        # 2026-12-15: RB国内版任务 · 智能导演(看图写六段式)
+        #   参考图随 params.ref_images 一起挂成豆包消息附件 → 豆包真的"看得到图";
+        #   走 chat 通道(普通豆包对话), 不占视频生成链路。
+        if type_ == 'ai_rb_director':
+            try:
+                _dir_params = json.loads(task.get('params') or '{}') or {}
+            except ValueError:
+                _dir_params = {}
+            prompt = ai_xcdh_mod.build_director_prompt(
+                prompt, int(_dir_params.get('seconds') or 15),
+                str(_dir_params.get('preset_label') or ''),
+                _dir_params.get('mats') or None,
+                str(_dir_params.get('shot_prompt') or ''),
+                str(_dir_params.get('canvas_assets') or ''))
+            task['params'] = json.dumps(_dir_params, ensure_ascii=False)
+            type_ = 'chat'
         if type_ in ('ai_xcdh_opt', 'ai_xcdh_polish'):
             try:
                 _opt_params = json.loads(task.get('params') or '{}') or {}
@@ -711,10 +734,14 @@ class Runner:
         # 引擎日志经 bridge 的 tee 包装自动入链; finally 解锚防属主线程串链
         def _worker_job(w):
             chain.begin(task['id'])
+            # 真人照处理(素绘)把参考图转成临时 PNG, 挂图用完即弃, 任务结束统一清掉
+            sketch_dir = tempfile.mkdtemp(prefix='t15_sketch_')
             try:
-                return self._run_on_worker(w, task, type_, prompt, rec, on_progress)
+                return self._run_on_worker(w, task, type_, prompt, rec, on_progress,
+                                           sketch_dir=sketch_dir)
             finally:
                 chain.end()
+                shutil.rmtree(sketch_dir, ignore_errors=True)
         try:
             result = self.manager.dispatch(account_key, _worker_job)
         except Exception as e:
@@ -916,6 +943,77 @@ class Runner:
                 log_fn('统计上报失败(忽略): %s' % e)
         return result
 
+    # ── RB工作流(2026-12-13): RunningHub 快速创作 SKU(免积分通道) ──
+    def _run_ai_rb(self, task: dict, on_progress) -> dict:
+        _t0 = time.time()
+        prompt = (task.get('prompt') or '').strip()
+        _label = 'RB工作流'
+        # 2026-12-14: params.rb_free=1 → 走「免费通道」编排器
+        #   (优先福利免费视频额度 0 分, 其次每日赠送桶; 付费积分桶全程不动)
+        _free = False
+        try:
+            _raw = task.get('params') or {}
+            if isinstance(_raw, str):
+                _raw = json.loads(_raw or '{}')
+            _free = bool(isinstance(_raw, dict) and int(_raw.get('rb_free') or 0))
+        except Exception:  # noqa: BLE001
+            _free = False
+        if _free:
+            _label = 'RB免费额度'
+            log_fn('任务 #%s 开始: type=%s prompt=%d字 (%s · 只吃免费额度)'
+                   % (task['id'], task.get('type') or 'ai_rb', len(prompt), _label))
+            try:
+                result = ai_rb_mod.run_free(task, self._api, on_progress,
+                                            save_params=self._save_params)
+            except Exception as e:
+                log_fn('任务 #%s 执行异常: %s' % (task['id'], e))
+                if self.report_fn:
+                    try:
+                        self.report_fn(0, 1)
+                    except Exception:  # noqa: BLE001
+                        pass
+                raise
+            log_fn('════ 任务 #%s 终局 ════\n'
+                   '  结果: 成功 | 类型=%s | 总耗时=%.1fs\n'
+                   '  产物: 本机%s\n'
+                   '  通道: %s(扣分 %s)'
+                   % (task['id'], _label, time.time() - _t0,
+                      result.get('files') and result['files'][0] or '-',
+                      result.get('free_channel') or '-',
+                      result.get('points_used') or 0))
+            if self.report_fn:
+                try:
+                    self.report_fn(1, 0)
+                except Exception as e:  # noqa: BLE001
+                    log_fn('统计上报失败(忽略): %s' % e)
+            return result
+        log_fn('任务 #%s 开始: type=%s prompt=%d字 (%s · 客户自带 RH 账号, 免积分)'
+               % (task['id'], task.get('type') or 'ai_rb', len(prompt), _label))
+        try:
+            result = ai_rb_mod.run(task, self._api, on_progress,
+                                   save_params=self._save_params)
+        except Exception as e:
+            log_fn('任务 #%s 执行异常: %s' % (task['id'], e))
+            if self.report_fn:
+                try:
+                    self.report_fn(0, 1)
+                except Exception:  # noqa: BLE001 统计上报失败不影响任务
+                    pass
+            raise
+        log_fn('════ 任务 #%s 终局 ════\n'
+               '  结果: 成功 | 类型=%s | 总耗时=%.1fs\n'
+               '  产物: 本机%s\n'
+               '  模型: %s'
+               % (task['id'], _label, time.time() - _t0,
+                  result.get('files') and result['files'][0] or '-',
+                  result.get('model') or '-'))
+        if self.report_fn:
+            try:
+                self.report_fn(1, 0)
+            except Exception as e:  # noqa: BLE001 统计上报失败不影响任务
+                log_fn('统计上报失败(忽略): %s' % e)
+        return result
+
     # ── 云端Seedance 2.0 fast(2026-11-27, 与 H3 同中转链路, 5/10/15 秒可选) ──
     def _run_ai_h3s(self, task: dict, on_progress) -> dict:
         _t0 = time.time()
@@ -1107,7 +1205,8 @@ class Runner:
                 log_fn('统计上报失败(忽略): %s' % e)
         return result
 
-    def _run_on_worker(self, w, task: dict, type_: str, prompt: str, rec: dict, on_progress) -> dict:
+    def _run_on_worker(self, w, task: dict, type_: str, prompt: str, rec: dict, on_progress,
+                       sketch_dir: str = None) -> dict:
         # 1.0.38 严重回归修复: 本方法引用了 account_key 却从未定义(参数表没有、
         # 局部也没有), 任务一进来就在 _send(account_key=account_key) 处炸
         # NameError → 所有任务 0.1s 内必失败。这里显式定义: 任务指定 > worker key。
@@ -1173,6 +1272,11 @@ class Runner:
             legacy = str(params.get('ref_image') or '').strip()
             if legacy and os.path.isfile(legacy):
                 attach_pairs = [(-1, legacy)]
+        # 2026-12-12(用户要求): 素绘搬到豆包视频 —— 参考图里的真人转铅笔素描过人脸。
+        # 只换字节/临时路径, 顺序和编号不变, 后面的 @图片N 重排逻辑完全不受影响。
+        if type_ == 'video':
+            attach_pairs = _sketch_video_refs(attach_pairs, params, sketch_dir,
+                                              task['id'], on_progress)
         # 丢了图 → 提示词里的 @图片N 重排(编号 = 实际挂上去的顺序; 丢掉的直接删掉引用)
         keep_nums = [n for (n, _) in attach_pairs if n > 0]
         if len(keep_nums) != len(orig_refs):
@@ -1301,6 +1405,10 @@ class Runner:
                 result['conv_id'] = cid
                 return result
         except Exception as e:
+            # 用户取消: 不走终局收割(收割要回访历史会话, 最多再拖 90s/个, 点了取消
+            # 还干等很久等于没取消), 直接把取消抛回队列(任务立刻判 canceled)。
+            if e.__class__.__name__ == '_TaskCanceled':
+                raise
             # 2026-11-19(ren123 事故): 一切非成功出口(超时/额度/拒单额度用尽/页面异常)
             # 判死宣告前都先做终局产物收割 —— ren123 第 1 个会话的视频实际已生成,
             # 老版直接按失败上报, 白白丢掉已生成产物。
@@ -1317,6 +1425,17 @@ class Runner:
         实发提示词供 _wait_and_collect 做回显识别(_is_prompt_echo)比对基准。
         attach_num: 与 attach 对齐的每张图的**原编号**(@图片N 的号, 尾帧/旧单图用 -1);
         挂载失败时按实际挂上的顺序重排提示词里的 @图片N(见 renumber_at_images)。"""
+        # 2026-12-12: 发送阶段被取消也真点一次「停止生成」(豆包可能已开始受理)
+        _orig_progress = on_progress
+
+        def on_progress(_msg):
+            try:
+                return _orig_progress(_msg)
+            except Exception as _e:
+                if _e.__class__.__name__ == '_TaskCanceled':
+                    _click_stop_generation(page)
+                raise
+
         # attach: 单张路径(str, 旧)或路径 list(2026-10-31 问题3 多参考图); 统一成 list
         if isinstance(attach, str):
             attach = [attach] if attach else []
@@ -1491,6 +1610,8 @@ class Runner:
                         except _CaptchaBlocked:
                             raise
                         except Exception as e2:  # noqa: BLE001
+                            if e2.__class__.__name__ == '_TaskCanceled':
+                                raise          # 用户取消: 别吞, 吞了会重发一遍
                             log_fn('发送重试前整备失败(继续): %s' % e2)
             if not sent:
                 raise RuntimeError('消息发送失败(重试后仍未发出): %s' % last_send_err)
@@ -1614,6 +1735,8 @@ class Runner:
         poll_no = 0
         while time.time() - t0 < timeout_s:
             poll_no += 1
+            # 2026-12-12(用户要求): 点「取消」不只是打标记 —— 真去豆包页面点停止生成
+            _check_cancel(page, tid)
             page_ok = _alive(page)
             if not page_ok:
                 raise RuntimeError('浏览器页面已崩溃, 任务中止')
@@ -2416,6 +2539,76 @@ def _stall_has_product(dom: dict, type_: str) -> bool:
         # cards 也算: 生成中的视频卡片可能尚未渲染出 <video> 元素, 有卡片=受理生成中
         return bool(dom.get('videos') or dom.get('nowmBtnSelector') or dom.get('cards'))
     return bool(dom.get('images'))    # image: 与成功判据一致(任意图即走下载)
+
+
+def _sketch_video_refs(pairs, params, tmpdir, tid, on_progress):
+    """真人照处理(素绘): 豆包视频参考图里的真人转铅笔素描过人脸。
+
+    从「视频专区-豆包」搬来的 image_sketch 策略: 只改字节, 不改图片顺序与
+    @图片N 编号; 非人像 / 失败一律用原图。set_input_files 只收路径, 所以
+    转换结果落到临时目录, 任务结束由 run() 统一清掉。
+    """
+    if not tmpdir or not pairs:
+        return pairs
+    mode = str((params or {}).get('portrait_stylize') or 'auto')
+    if mode == 'off':
+        return pairs
+    out = []
+    for i, (num, path) in enumerate(pairs):
+        try:
+            with open(path, 'rb') as fh:
+                raw = fh.read()
+            data, note = image_sketch.maybe_sketch(raw, mode, guest=True,
+                                                   name=os.path.basename(path))
+            if note:
+                sketch_path = os.path.join(tmpdir, 'sketch_%d.png' % i)
+                with open(sketch_path, 'wb') as fh:
+                    fh.write(data)
+                log_fn('任务 #%s %s' % (tid, note))
+                if on_progress:
+                    on_progress(note)
+                out.append((num, sketch_path))
+                continue
+        except Exception as e:  # noqa: BLE001 风格化失败退回原图, 绝不毙单
+            if e.__class__.__name__ == '_TaskCanceled':
+                raise          # 用户取消: 别吞, 吞了取消就不生效了
+            log_fn('任务 #%s 参考图真人照处理失败(用原图): %s' % (tid, str(e)[:120]))
+        out.append((num, path))
+    return out
+
+
+def _click_stop_generation(page):
+    """用户取消时真去豆包页面点「停止回答 / 停止生成」(能点就点, 点不到不拖累取消)。"""
+    try:
+        clicked = page.evaluate("""() => {
+            const els = document.querySelectorAll('button, span, div, [role="button"]');
+            for (const el of els) {
+                if (el.childElementCount) continue;
+                const t = ((el.innerText || '') + '').trim();
+                if (t && t.length <= 12 && /^(停止回答|停止生成)$/.test(t)) {
+                    el.click(); return 1;
+                }
+            }
+            return 0;
+        }""")
+        if clicked:
+            log_fn('用户取消: 已点击豆包「停止生成」')
+            return True
+    except Exception as e:  # noqa: BLE001 页面正在导航/崩溃时按没点到处理
+        log_fn('用户取消: 点击停止生成失败(忽略): %s' % str(e)[:100])
+    return False
+
+
+def _check_cancel(page, tid):
+    """在账号属主线程里检查取消标记并停掉豆包正在生成的对话。"""
+    try:
+        if queue_manager.is_canceled(tid):
+            _click_stop_generation(page)
+            raise queue_manager.TaskCanceled()
+    except queue_manager.TaskCanceled:
+        raise
+    except Exception:  # noqa: BLE001 查标记失败不影响生成
+        pass
 
 
 def _attach_ref_image(page, path: str) -> bool:

@@ -476,6 +476,188 @@
   }
   .xcdh-fix-item.ok { color: var(--ok-t); background: var(--ok-b); border-color: var(--ok-s); }
   .xcdh-fix-item.warn { color: var(--warn-t); background: var(--warn-b); border-color: var(--warn-s); }
+
+  /* ── RB国内版任务 · 导演台画布(2026-12-14) ── */
+  .rb-stage {
+    position: relative; flex: 1; height: 560px; overflow: auto;
+    border-radius: 12px; border: 1px solid var(--line);
+    background:
+      radial-gradient(circle at 1px 1px, rgba(255,255,255,.05) 1px, transparent 0) 0 0 / 22px 22px,
+      rgba(0,0,0,.22);
+  }
+  .rb-node {
+    position: absolute; width: 300px; border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--line); background: var(--panel, #1b1f27);
+    box-shadow: 0 12px 30px -18px rgba(0,0,0,.9);
+  }
+  .rb-node.on { border-color: rgba(124,92,240,.75); box-shadow: 0 0 0 2px rgba(124,92,240,.22); }
+  .rb-nd-hd {
+    display: flex; align-items: center; gap: 6px; cursor: move; user-select: none;
+    padding: 7px 10px; background: rgba(255,255,255,.04); border-bottom: 1px solid var(--line);
+    font-size: 12px; font-weight: 700;
+  }
+  .rb-nd-bd { padding: 9px 10px 10px; }
+  .rb-thumbs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .rb-thumb {
+    width: 46px; height: 46px; border-radius: 8px; overflow: hidden; cursor: pointer;
+    border: 1px solid var(--line); background: rgba(255,255,255,.05);
+    display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted);
+  }
+  .rb-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .rb-thumb:hover { border-color: var(--bad, #ef4444); }
+  .rb-asset {
+    position: relative; display: flex; align-items: center; gap: 8px; cursor: pointer;
+    padding: 6px 8px; margin-bottom: 6px; border-radius: 9px;
+    border: 1px solid var(--line-soft); background: rgba(255,255,255,.03);
+  }
+  .rb-asset:hover { border-color: rgba(124,92,240,.5); }
+  .rb-asset.on { border-color: rgba(0,229,192,.6); background: rgba(0,229,192,.08); }
+  .rb-asset img { width: 38px; height: 38px; object-fit: cover; border-radius: 6px; flex: none; }
+  .rb-asset-ic {
+    width: 38px; height: 38px; flex: none; border-radius: 6px; display: flex;
+    align-items: center; justify-content: center; background: rgba(255,255,255,.07);
+    font-size: 12px; color: var(--muted);
+  }
+  .rb-asset .nm {
+    flex: 1; min-width: 0; font-size: 11.5px; color: var(--text2);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .rb-x { cursor: pointer; color: var(--muted2); font-size: 12px; padding: 0 3px; }
+  .rb-x:hover { color: var(--bad, #ef4444); }
+
+  /* ── 导演台三栏(导航栏 / 画布 / 智能导演) ── */
+  .rb-studio { display: flex; gap: 10px; align-items: stretch; height: calc(100vh - 210px); min-height: 520px; }
+  .rb-nav, .rb-director {
+    width: 250px; flex: none; display: flex; flex-direction: column;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--panel, #1b1f27); overflow: hidden;
+  }
+  .rb-director { width: 320px; }
+  .rb-nav-hd {
+    display: flex; align-items: center; gap: 6px; padding: 9px 12px;
+    border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 700;
+  }
+  .rb-nav-hd .right { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+  .rb-ib {
+    width: 22px; height: 22px; border-radius: 6px; cursor: pointer; font-size: 12px; line-height: 1;
+    border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--text2);
+  }
+  .rb-ib:hover { border-color: rgba(124,92,240,.6); color: #fff; }
+  .rb-tree { flex: 1; overflow: auto; padding: 6px 6px 10px; }
+  .rb-tree-list { margin-bottom: 4px; }
+  .rb-tree-hd, .rb-tree-hd2 {
+    display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
+    padding: 5px 8px; border-radius: 8px; font-size: 12px;
+  }
+  .rb-tree-hd:hover, .rb-tree-hd2:hover { background: rgba(255,255,255,.05); }
+  .rb-tree-hd .right { margin-left: auto; display: flex; gap: 2px; }
+  .rb-tree-hd2 { font-size: 11.5px; color: var(--muted2); padding-left: 18px; }
+  .rb-tree-file {
+    display: flex; align-items: center; gap: 7px; cursor: pointer; padding: 4px 8px 4px 26px;
+    border-radius: 8px; font-size: 11.5px; color: var(--text2);
+  }
+  .rb-tree-file:hover { background: rgba(124,92,240,.14); color: #fff; }
+  .rb-tree-file img { width: 24px; height: 24px; object-fit: cover; border-radius: 5px; flex: none; }
+  .rb-tree-file .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rb-fic {
+    width: 24px; height: 24px; flex: none; border-radius: 5px; display: flex; align-items: center;
+    justify-content: center; font-size: 11px; background: rgba(255,255,255,.07); color: var(--muted);
+  }
+  .rb-nav-ft { padding: 8px 10px; border-top: 1px solid var(--line); display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .rb-canvas { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .rb-canvas-hd {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--panel, #1b1f27);
+  }
+  .rb-canvas-hd .right { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .rb-stage {
+    position: relative; flex: 1; overflow: hidden; border-radius: 12px; border: 1px solid var(--line);
+    background:
+      radial-gradient(circle at 1px 1px, rgba(255,255,255,.05) 1px, transparent 0) 0 0 / 22px 22px,
+      rgba(0,0,0,.24);
+    cursor: grab;
+  }
+  .rb-stage:active { cursor: grabbing; }
+  .rb-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .rb-node-files { width: 340px; }
+  .rb-node-asset { width: 190px; }
+  .rb-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .rb-cell { aspect-ratio: 1 / 1; border-radius: 7px; overflow: hidden; cursor: pointer; background: rgba(255,255,255,.05); }
+  .rb-cell img { width: 100%; height: 100%; object-fit: cover; }
+  .rb-cell:hover { outline: 1px solid rgba(124,92,240,.8); }
+  .rb-zoom {
+    position: absolute; left: 10px; bottom: 10px; display: flex; align-items: center; gap: 6px;
+    padding: 5px 8px; border-radius: 9px; font-size: 11.5px;
+    background: rgba(20,23,30,.86); border: 1px solid var(--line);
+  }
+  .rb-mini {
+    position: absolute; right: 10px; bottom: 10px; width: 148px; height: 96px; overflow: hidden;
+    border-radius: 9px; border: 1px solid var(--line); background: rgba(20,23,30,.86);
+  }
+  .rb-mini-dot { position: absolute; width: 16px; height: 12px; border-radius: 3px; background: rgba(124,92,240,.65); }
+  .rb-mini-dot.shot { background: rgba(0,229,192,.7); }
+  .rb-mini-dot.asset { background: rgba(255,176,32,.7); }
+  .rb-mini-dot.files { background: rgba(255,255,255,.35); }
+
+  .rb-dir-msgs { flex: 1; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .rb-msg {
+    max-width: 92%; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.6;
+    white-space: pre-wrap; word-break: break-word;
+    background: rgba(255,255,255,.05); border: 1px solid var(--line-soft);
+  }
+  .rb-msg.user { align-self: flex-end; background: rgba(124,92,240,.18); }
+  .rb-msg.assistant { align-self: flex-start; }
+  .rb-dir-ft { padding: 10px; border-top: 1px solid var(--line); }
+  .rb-pick {
+    display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; padding: 7px;
+    border-radius: 9px; border: 1px solid var(--line-soft); background: rgba(0,0,0,.18);
+    max-height: 132px; overflow: auto;
+  }
+  .rb-pick-item {
+    display: flex; align-items: center; gap: 5px; cursor: pointer; padding: 3px 7px 3px 3px;
+    border-radius: 7px; border: 1px solid var(--line-soft); font-size: 11px; color: var(--text2);
+  }
+  .rb-pick-item.on { border-color: rgba(0,229,192,.6); background: rgba(0,229,192,.1); color: #fff; }
+  .rb-pick-item img { width: 22px; height: 22px; object-fit: cover; border-radius: 5px; }
+  .rb-pick-item .nm { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rb-views { display: inline-flex; gap: 3px; margin-left: 4px; }
+  .rb-views .rb-ib.on { border-color: rgba(124,92,240,.85); background: rgba(124,92,240,.22); color: #fff; }
+  .rb-steps {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 8px 12px; border-radius: 10px; font-size: 12px; color: var(--text2);
+    border: 1px solid var(--line-soft); background: rgba(124,92,240,.08);
+  }
+  .rb-steps b { color: var(--violet, #a78bfa); margin-right: 3px; }
+  .rb-list {
+    flex: 1; overflow: auto; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel, #1b1f27); padding: 6px;
+  }
+  .rb-list-row {
+    display: grid; grid-template-columns: 1.1fr .7fr 2fr .8fr .9fr; gap: 10px;
+    align-items: center; padding: 7px 10px; border-radius: 8px; font-size: 12px;
+  }
+  .rb-list-row:nth-child(even) { background: rgba(255,255,255,.03); }
+  .rb-list-hd { font-weight: 700; color: var(--muted2); font-size: 11.5px; }
+  .rb-gallery {
+    flex: 1; overflow: auto; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel, #1b1f27); padding: 12px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;
+    align-content: start;
+  }
+  .rb-gal-item { cursor: pointer; }
+  .rb-gal-item img, .rb-gal-ph {
+    width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 9px;
+    background: rgba(255,255,255,.06); display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 12px;
+  }
+  .rb-gal-item .nm { font-size: 11.5px; color: var(--text2); margin-top: 4px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rb-prev {
+    width: 720px; max-width: 92vw; border-radius: 14px; overflow: hidden;
+    border: 1px solid var(--line); background: var(--panel, #1b1f27);
+  }
+  .rb-prev-bd { padding: 14px; }
 </style>
 </head>
 <body>
@@ -865,6 +1047,7 @@
               </div>
             </template>
 
+
             <!-- 豆包视频页三模式(2026-11-18, 移植 test10 剧本模式):
                  video=视频模式(现状) / auto=自动剧本 / manual=剧本模式, 全链路本机豆包引擎 -->
             <template v-if="page==='video'">
@@ -897,6 +1080,12 @@
                     {value:'1080p',label:'1080P 高清'},
                     {value:'2k',label:'2K 超清'},
                     {value:'4k',label:'4K 极清'}]"></x-select>
+                </div>
+                <div class="vf"><span class="lb hud">真人照处理</span>
+                  <x-select v-model="typeForms.video.portrait_stylize" :options="[
+                    {value:'auto',label:'自动转素描(过人脸)'},
+                    {value:'on',label:'全部转素描'},
+                    {value:'off',label:'不处理'}]"></x-select>
                 </div>
                 <div class="vf wide" style="align-self:flex-end">
                   <div class="vhint" style="margin:0">选 1080P 以上时: 豆包直出后本机自动超分到目标档位, 耗时与文件体积相应增加, 高档位消耗任务秒数更多</div>
@@ -2141,6 +2330,213 @@
 
         <!-- 页: 爆品复刻(2026-11-04): 选视频 → 自动(上传→AI拆解→截帧→AI重绘) → 记录进下方列表;
              「使用」弹窗看提示词+成功重绘图, 点发起视频才带数据去豆包视频页; 计费按次在服务端 -->
+        <!-- 页: 豆包批量视频(2026-12-15) -->
+        <div v-else-if="page==='bv'" class="page">
+            <!-- 豆包批量视频(2026-12-15): 批量读取项目夹 → 自动识别编号资产 → 分镜清单 → 单条/批量入队现役豆包视频队列 -->
+              <div class="vpanel">
+                <div class="vpanel-t" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                  <span><x-ico n="film" :s="14"></x-ico> 豆包批量视频 <span class="chip info" style="margin-left:8px">复用豆包视频队列</span></span>
+                  <span class="row" style="gap:8px">
+                    <button class="btn sm" type="button" @click="bv.tutOpen=true"><x-ico n="book" :s="13"></x-ico> 使用教程</button>
+                    <button class="btn sm" type="button" :disabled="!bv.root && !bv.promptsDir" @click="bvOpenFolder">打开项目目录</button>
+                  </span>
+                </div>
+                <div class="vhint">1) 选择项目文件夹（默认读取 提示词/ 与 资产图/，自动按编号匹配参考图，原稿不改）→ 2) 点「开始准备」在下方生成分镜清单 → 3) 核对后选择「单独跑」或「批量全部跑」。成片自动保存到 项目/视频/第XX集/XX-XX_V1.mp4。</div>
+                <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+                  <button class="btn primary sm" type="button" @click="bvPickProject">选择项目文件夹</button>
+                  <button class="btn sm" type="button" @click="bvPickPrompts">选择提示词文件夹</button>
+                  <button class="btn sm" type="button" @click="bvPickAssets">选择资产文件夹</button>
+                  <button class="btn sm" type="button" @click="bvCreateSample">生成示例文件夹</button>
+                </div>
+                <div class="vhint" style="margin-top:8px" v-if="bv.root || bv.promptsDir">
+                  项目目录：<b>{{ bv.root || '（未选择项目根目录）' }}</b><br>
+                  提示词：{{ bv.promptsDir || '未选择' }}（识别 {{ bv.promptCount }} 条）<br>
+                  资产图：{{ bv.assetsDir || '未选择' }}（识别 {{ bv.assetCount }} 个编号资产）
+                  <span v-if="bv.skippedDirs.length">；已跳过目录：{{ bv.skippedDirs.join('、') }}</span>
+                  <span v-if="bv.assetProblems" style="color:var(--bad-t)">；资产异常 {{ bv.assetProblems }} 处</span>
+                </div>
+                <div class="vhint" v-for="(w,i) in bv.warnings" :key="'bvw'+i" style="color:var(--warn-t)">⚠ {{ w }}</div>
+              </div>
+
+              <div class="vpanel mt12">
+                <div class="vpanel-t"><x-ico n="grid" :s="14"></x-ico> 选取范围与参数</div>
+                <div class="v-attr-row">
+                  <div class="vf"><span class="lb hud">集数</span>
+                    <select class="inp" v-model="bv.episode">
+                      <option value="">全部集数</option>
+                      <option v-for="ep in bv.episodes" :key="ep.ep" :value="String(ep.ep)">{{ ep.label }}（{{ ep.count }} 条）</option>
+                    </select></div>
+                  <div class="vf"><span class="lb hud">选取方式</span>
+                    <select class="inp" v-model="bv.mode">
+                      <option value="range">范围 / 补出编号</option>
+                      <option value="count">起始编号 + 片段数量</option>
+                    </select></div>
+                  <div class="vf"><span class="lb hud">视频比例</span>
+                    <select class="inp" v-model="bv.ratio">
+                      <option value="16:9">16:9 横屏</option>
+                      <option value="9:16">9:16 竖屏</option>
+                    </select></div>
+                </div>
+                <template v-if="bv.mode==='range'">
+                  <div class="mt12"><span class="lb hud">准备范围（可选，如：01-01 至 01-10，可跨集；留空=当前集数全选）</span>
+                    <textarea class="inp" rows="2" v-model="bv.range" placeholder="示例：01-01 至 01-10 或 01-01,01-03"></textarea></div>
+                  <div class="mt12"><span class="lb hud">补出编号（可选，逗号或空格分隔，如 02-05,03-01）</span>
+                    <textarea class="inp" rows="2" v-model="bv.rework" placeholder="不填则只按范围"></textarea></div>
+                </template>
+                <template v-else>
+                  <div class="v-attr-row mt12">
+                    <div class="vf"><span class="lb hud">起始编号</span>
+                      <input class="inp" v-model="bv.startNo" placeholder="如 01-01"></div>
+                    <div class="vf"><span class="lb hud">片段数量（1–500）</span>
+                      <input class="inp" type="number" min="1" max="500" v-model="bv.count"></div>
+                  </div>
+                </template>
+                <div class="v-attr-row mt12">
+                  <div class="vf"><span class="lb hud">失败自动重试模式</span>
+                    <select class="inp" v-model="bv.retryMode">
+                      <option value="manual">无限循环，手动停止（默认）</option>
+                      <option value="until_quota">无限重试，额度不足停止</option>
+                      <option value="until_success">直到首条视频成功</option>
+                      <option value="limited">限定重试轮数</option>
+                    </select></div>
+                  <div class="vf" v-if="bv.retryMode==='limited'"><span class="lb hud">最多尝试轮数（含首次）</span>
+                    <input class="inp" type="number" min="1" max="100" v-model="bv.maxRounds"></div>
+                </div>
+                <div class="row" style="gap:8px;margin-top:12px;align-items:center">
+                  <button class="btn primary sm" type="button" :disabled="!!bv.busy || !bv.promptCount" @click="bvBuild">{{ bv.busy==='build' ? '生成中…' : '开始准备（生成分镜清单）' }}</button>
+                  <span class="vhint" style="margin:0">只读取本机文件并解析，不扣费、不提交生成</span>
+                </div>
+                <div class="vhint" v-if="bv.notice" style="color:var(--text2)">{{ bv.notice }}</div>
+              </div>
+
+              <div class="vpanel mt12">
+                <div class="vpanel-t" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                  <span><x-ico n="layers" :s="14"></x-ico> 分镜清单
+                    <span class="muted" style="font-weight:400;margin-left:6px">共 {{ bv.counts.total }} 张 · 待提交 {{ bv.counts.ready }} · 失败 {{ bv.counts.failed }} · 排队/生成中 {{ bv.counts.queued + bv.counts.running }} · 成功 {{ bv.counts.done }} · 准备失败 {{ bv.counts.error }}</span></span>
+                  <span class="row" style="gap:8px;flex-wrap:wrap">
+                    <button class="btn primary sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvStart()">{{ bv.busy==='all' ? '提交中…' : '批量全部跑' }}</button>
+                    <button class="btn sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvStop">停止自动重试</button>
+                    <button class="btn sm" type="button" :disabled="!!bv.busy || !bv.counts.error" @click="bvRetryPrepare">重试准备失败卡</button>
+                  </span>
+                </div>
+                <div class="vhint">当前批次状态：<b>{{ bvBatchLabel(bv.batch) }}</b><span v-if="bv.batch.stop_reason">（{{ bv.batch.stop_reason }}）</span>
+                  · 视频比例 {{ bv.ratio }}
+                  · 单条生成点每张卡右侧「单独跑」；批量生成点右上「批量全部跑」</div>
+                <div v-if="!bv.cards.length" class="tbl-empty" style="margin-top:8px">还没有分镜清单：先选择项目文件夹，再点上方「开始准备（生成分镜清单）」。</div>
+                <div v-for="c in bv.cards" :key="c.id" style="border:1px solid var(--line, rgba(120,140,180,.18));border-radius:10px;padding:10px 12px;margin-top:8px">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                    <b style="font-size:13.5px">{{ c.card_no }}</b>
+                    <span class="chip" :class="bvChip(c)">{{ c.status_text }}</span>
+                    <span class="muted" style="font-size:12px">时长 {{ c.duration }}s</span>
+                    <span class="muted" style="font-size:12px" v-if="c.attempt">已尝试 {{ c.attempt }} 次</span>
+                    <span class="muted" style="font-size:12px" v-if="c.task_id">任务 #{{ c.task_id }}</span>
+                    <span class="muted" style="font-size:12px" v-if="c.progress">· {{ c.progress }}</span>
+                    <span style="flex:1"></span>
+                    <button class="btn sm" type="button"
+                            v-if="c.status==='ready' || c.status==='failed'"
+                            :disabled="!!bv.busy" @click="bvStart(c.id)">{{ bv.busy===('one-'+c.id) ? '提交中…' : (c.status==='failed' ? '单独重跑' : '单独跑') }}</button>
+                  </div>
+                  <div class="vhint" style="margin-top:6px;white-space:pre-wrap">{{ c.preview }}</div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px" v-if="c.refs && c.refs.length">
+                    <span v-for="r in c.refs" :key="r.index" class="chip" :class="r.ok ? 'info' : 'bad'" style="font-size:11.5px" :title="r.name || r.asset_id">图片{{ r.index }}：{{ r.asset_id }}{{ r.desc ? '｜' + r.desc : '' }}{{ r.ok ? '' : '（缺失/异常）' }}</span>
+                  </div>
+                  <div class="vhint" v-if="c.error" style="color:var(--bad-t);margin-top:6px">✕ {{ c.error }}</div>
+                  <div class="vhint" v-if="c.video_path" style="margin-top:6px">成片：<span role="button" style="cursor:pointer;color:#7fdcff;word-break:break-all" @click="revealFile(c.video_path)" :title="'点击在资源管理器中定位: ' + c.video_path">{{ c.video_path }}</span></div>
+                </div>
+              </div>
+
+              <div class="vpanel mt12">
+                <div class="vpanel-t"><x-ico n="receipt" :s="14"></x-ico> 项目进度清单（写入项目根目录，跨账号继承）</div>
+                <div class="v-attr-row">
+                  <div class="vf wide"><span class="lb hud">未成功编号（项目累计） <button class="lnk" type="button" @click="bvCopy(bv.pendingAll)">复制</button></span>
+                    <textarea class="inp" rows="2" readonly :value="bv.pendingAll" placeholder="（空）"></textarea></div>
+                  <div class="vf wide"><span class="lb hud">待重出合并编号 <button class="lnk" type="button" @click="bvCopy(bv.pendingMerge)">复制</button></span>
+                    <textarea class="inp" rows="2" readonly :value="bv.pendingMerge" placeholder="（空）"></textarea></div>
+                </div>
+                <div class="v-attr-row mt12">
+                  <div class="vf wide"><span class="lb hud">已标记重出编号 <button class="lnk" type="button" @click="bvCopy(bv.reworkList)">复制</button></span>
+                    <textarea class="inp" rows="2" readonly :value="bv.reworkList" placeholder="（空 · 在下面填编号点「标记重出」后出现）"></textarea></div>
+                  <div class="vf wide"><span class="lb hud">本轮未成功编号 <button class="lnk" type="button" @click="bvCopy(bv.pendingRound)">复制</button></span>
+                    <textarea class="inp" rows="2" readonly :value="bv.pendingRound" placeholder="（空）"></textarea></div>
+                </div>
+                <div class="mt12"><span class="lb hud">不合格编号（仅你明确指出的，逗号分隔，如 01-03,02-01）</span>
+                  <textarea class="inp" rows="2" v-model="bv.rejectInput" placeholder="点击标记重出后写入项目根目录 重出视频编号.txt；该编号新成片成功后自动移除"></textarea></div>
+                <div class="row" style="gap:8px;margin-top:8px">
+                  <button class="btn sm" type="button" @click="bvMarkRework">标记重出</button>
+                </div>
+                <div class="vhint" style="margin-top:8px">同时写出：视频生成进度.json、本轮视频进度.json、未成功视频编号.txt、本轮未成功视频编号.txt、重出视频编号.txt、待重出合并编号.txt、.海枫视频进度/</div>
+              </div>
+
+              <x-modal v-model="bv.tutOpen" width="720" top-vh="6">
+                <template #title><span class="grad-text" style="font-size:16px;font-weight:900">豆包批量视频 · 使用教程</span></template>
+                                <div style="max-height:62vh;overflow:auto;font-size:13px;line-height:1.9;color:var(--text2)">
+                  <p><b style="color:var(--text1)">一、在电脑上把文件放对位置（Windows 一步一步来）</b><br>
+                  ① 在桌面或任意磁盘（例如 D 盘）<b>右键 → 新建 → 文件夹</b>，命名为 <code>我的漫剧项目</code>；<br>
+                  ② 进入这个文件夹，再次<b>右键 → 新建 → 文件夹</b>，建两个子文件夹：<code>提示词</code> 和 <code>资产图</code>；<br>
+                  ③ 把分镜提示词的 <b>.txt 稿</b> 全部放进 <code>提示词</code> 文件夹；把角色/场景/道具参考图（PNG/JPG/WebP）全部放进 <code>资产图</code> 文件夹；<br>
+                  ④ 目录最终长这样（照着建就行）：<br>
+                  <code>我的漫剧项目/</code><br>
+                  <code>├─ 提示词/　01-01.txt　01-02.txt　02-01.txt</code><br>
+                  <code>└─ 资产图/　P-01_人物.png　S-01_院子.png　D-01_道具.png　图05_角色四格.png</code><br>
+                  ⑤ 也可以按集分文件夹（每集一个，各含 提示词/ 和 资产图/），程序会自动识别：<br>
+                  <code>EP01/提示词/01-01.txt　EP01/资产图/P-01_人物.png</code><br>
+                  ⑥ 点本页「<b>选择项目文件夹</b>」时，要选中<b>最外层的「我的漫剧项目」这一层</b>（不是提示词那一层），程序会自动往下读两级；<br>
+                  ⑦ 不想手工建？点「<b>生成示例文件夹</b>」，程序会按标准结构生成一套示例（含示例提示词稿和占位参考图），打开看看长什么样，再照着改成自己的内容即可。</p>
+
+                  <p><b style="color:var(--text1)">二、提示词 TXT 怎么命名（文件名里的数字 = 分镜编号）</b><br>
+                  <code>01-01.txt</code>　→　第 01 集 第 01 镜（推荐这种写法）<br>
+                  <code>17-005.txt</code>　→　第 17 集 第 05 镜<br>
+                  <code>第17集-第05条.txt</code>　→　中文写法，同样能识别<br>
+                  <code>第01集第01镜.txt</code>　→　「集+镜」写法也能识别<br>
+                  <code>EP01-05.txt</code>　→　EP 前缀写法也能识别<br>
+                  要求：必须是 <b>.txt</b>；<b>没有编号的文件名会被忽略</b>（例如「备注.txt」），并在页面顶部提示「N 个 txt 未识别到分镜编号」，避免漏稿不知情。编号决定排序、成片命名和未成功清单，所以同一集里不要重号。</p>
+
+                  <p><b style="color:var(--text1)">三、参考图怎么命名（同一编号只能有一张）</b><br>
+                  <code>P-01_人物.png</code>　→　编号 P-01（描述可省略）<br>
+                  <code>S-01_院子.png</code>　→　编号 S-01<br>
+                  <code>D-01_道具.png</code>　→　编号 D-01<br>
+                  <code>图05_角色四格.png</code>　→　编号 图05<br>
+                  还支持 <code>P-01-10</code>、<code>P-01_v1</code>、<code>图05-v1</code> 这类编号；<br>
+                  <b>同一个完整编号只能有一张图</b>（P-01_人物.png 与 P-01_场景.png 并存会判定"重名"报错）；要多个版本请写 <code>P-01_v1</code>、<code>P-01_v2</code>；<br>
+                  单张 ≤20MB，支持 PNG/JPG/WebP；<code>_底图</code>、<code>_弃用</code>、<code>_缓存</code>、缩略图等目录会被自动跳过。</p>
+
+                  <p><b style="color:var(--text1)">四、提示词正文怎么写（可直接照抄这段）</b><br>
+                  <code>图片1=P-01｜陈观（主角，黑色风衣）</code><br>
+                  <code>图片2=S-01｜陈家院子（傍晚，老宅门前）</code><br>
+                  <code>【镜头1】00:00-00:04  镜头缓慢推近，陈观站在老宅门前，抬头看向门匾。</code><br>
+                  <code>【镜头2】00:04-00:15  镜头横移跟拍，陈观推开院门走进院子，落叶被风卷起。</code><br>
+                  <code>请求时长15秒</code><br>
+                  要点：参考图用「<b>图片N=编号</b>」一一对应，且编号从图片1连续（最多 9 张）；时长写「<b>请求时长N秒</b>」或写连续时间轴（二选一，范围 4–30 秒）；<br>
+                  【素材指代】里只写「图片1 是人物陈观」也能用，但系统要靠文件名描述去猜，猜不中会明确报错，建议直接写编号。</p>
+
+                  <p><b style="color:var(--text1)">五、操作步骤</b><br>
+                  1) 点「选择项目文件夹」，本页立即显示识别到的提示词条数、编号资产数与集数；<br>
+                  2) 选集数、选取方式（范围/补出编号 或 起始编号+片段数量 1–500）、视频比例（16:9/9:16）、失败重试模式；<br>
+                  <span style="opacity:.85">「范围/补出编号」模式下两项都可留空 —— 留空 = 按上面选的集数全部分镜（一次最多 500 张）。</span><br>
+                  3) 点「开始准备（生成分镜清单）」，下方逐条展示分镜：编号、提示词、自动匹配的参考图（图片1…）、时长、状态；<b>此步只读本地文件，不扣费、不提交</b>；<br>
+                  4) 核对清单：准备失败的卡看红字原因（缺资产、编号重名、缺少声明、时长问题等），修正文件后点「重试准备失败卡」；<br>
+                  5) 单条生成：点某张卡右侧「单独跑」；全部生成：点上方「批量全部跑」。提交后走现有豆包视频队列与账号，自动排队、自动重试；点「停止自动重试」只停止继续提交，已在生成的任务仍会完成并自动收片。</p>
+
+                  <p><b style="color:var(--text1)">六、成片与进度文件</b><br>
+                  成功视频自动归档到 <code>项目/视频/第XX集/XX-XX_V1.mp4</code>，同分镜再出片递增 _V2、_V3 不覆盖。项目根目录同步写出 <code>视频生成进度.json</code>、<code>未成功视频编号.txt</code>、<code>本轮未成功视频编号.txt</code>、<code>重出视频编号.txt</code>、<code>待重出合并编号.txt</code> 与 <code>.海枫视频进度/</code>；换账号继续做同一项目会继承成功记录。<br>
+                  在「不合格编号」里填写并点「标记重出」可把需要重出的编号加入 重出视频编号.txt；该编号新成片成功后自动移除。<br>
+                  页面底部「项目进度清单」直接显示这四份清单并可一键复制：未成功编号（项目累计）/ 已标记重出编号 / 本轮未成功编号 / 待重出合并编号；
+                  分镜卡右侧的成片路径是<b>可点的</b>，点一下在资源管理器里选中该 mp4。</p>
+
+                  <p><b style="color:var(--text1)">七、常见错误对照</b><br>
+                  · 缺少资产: P-99 → 资产图里没有这个编号文件，补齐图片或改稿；<br>
+                  · 资产编号重名 → 同一完整编号出现多张，保留一张或改成独立编号（如 P-01_v1）；<br>
+                  · 提示词提到了 图片N 但没有声明 → 写 图片N=资产编号；<br>
+                  · 参考图编号需从 图片1 连续编号 → 补齐图片1…N；<br>
+                  · 参考图超过 9 张 → 精简本卡引用；<br>
+                  · 时长超过 30 秒 / 不足 4 秒 / 时间轴缺口 → 按范围修改原稿。</p>
+
+                  <p><b style="color:var(--text1)">注意</b>：本页复用你当前登录的豆包账号与现有豆包视频队列，会员权限、账号健康、排队并发与后台统计和「豆包视频」页一致；原稿 TXT 不会被修改，只生成投喂副本。</p>
+                </div>
+                <template #footer><button class="btn primary" type="button" @click="bv.tutOpen=false">我知道了</button></template>
+              </x-modal>
+        </div>
+
         <div v-else-if="page==='remake'" class="page">
           <!-- 隐藏截帧 video: 离屏定位(不能 display:none, 否则部分帧不可绘制), 源=本站直链保证 canvas 不被污染 -->
           <video id="rkxVideo" crossorigin="anonymous" muted preload="auto"
@@ -6143,6 +6539,361 @@
               <div style="margin-top:10px;display:flex;gap:8px">
                 <button class="btn" @click="goPage('subtitle')">去「智能字幕 / 文案提取」</button>
               </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- ══ RB工作流(2026-12-13) ══
+             1:1 复刻「AI视频助手」: 平台页 = 账号管理(登录/检测/刷新/删除);
+             账号登录成功 → 凭据回传服务器 → 总后台「Rb工作流」按代理商分页查看。
+             九个二级菜单共用本页, 按 page 切内容(与 fsg_* 同款做法)。 -->
+        <div v-else-if="page && page.indexOf('rb_') === 0" class="page">
+          <div class="panel panel-pad mb12">
+            <div class="panel-hd">
+              <span class="t">{{ pageNames[page] || 'RB工作流' }}</span>
+              <span class="sub">RB 工作流 v{{ rb.cfg.version || '—' }} · 客户自带账号(本机登录, 凭据回传服务器)</span>
+              <span class="right">
+                <button class="btn sm" @click="loadRbAccounts(); loadRbConfig()"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
+              </span>
+            </div>
+            <div class="banner" v-if="rb.cfg.enabled === false" style="margin-top:12px;margin-bottom:0">
+              <span class="bmsg"><x-ico n="lock" :s="14"></x-ico>RB 工作流已被总后台停用, 请联系管理员</span>
+            </div>
+          </div>
+
+          <!-- 平台页: RH国内 / RH国际 / 爱思 / Vidu —— 账号登录管理 -->
+          <template v-if="rbPlatformOf(page)">
+            <div class="panel panel-pad mb12">
+              <div class="panel-hd"><span class="t">{{ RB_PLATFORM_NAME[rb.platform] }}账号</span>
+                <span class="sub">{{ rbPlatformHint(rb.platform) }}</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
+                <template v-if="rbNeedsPaste(rb.platform)">
+                  <input class="inp" style="flex:1;min-width:200px" v-model="rb.account" placeholder="账号 / 邮箱">
+                  <input class="inp" style="flex:1;min-width:200px" type="password" v-model="rb.password" placeholder="token / JWT / Cookie">
+                  <button class="btn primary" :disabled="rb.busy" @click="rbLogin"><x-ico n="key" :s="14"></x-ico>{{ rb.busy ? '登录中…' : '登录 / 检测' }}</button>
+                </template>
+                <button class="btn primary" v-if="rbHasBrowser(rb.platform)" :disabled="rb.busy" @click="rbBrowserLogin"><x-ico n="eye" :s="14"></x-ico>{{ rb.busy ? '登录中…' : '浏览器登录' }}</button>
+                <button class="btn" :disabled="rb.loading" @click="rbPoolStatus">
+                  <x-ico n="coin" :s="14"></x-ico>{{ rb.loading ? '刷新中…' : '刷新额度' }}
+                </button>
+                <button class="btn" :disabled="rb.health.loading" @click="rbHealthCheck">
+                  <x-ico n="key" :s="14"></x-ico>{{ rb.health.loading ? '体检中…' : '账号体检' }}
+                </button>
+                <button class="btn" :disabled="rb.claiming" @click="rbClaimAllGifts">
+                  <x-ico n="zap" :s="14"></x-ico>{{ rb.claiming ? '领取中…' : '一键领积分' }}
+                </button>
+              </div>
+              <div class="vhint mt8" v-if="rbHasBrowser(rb.platform)">「浏览器登录」会弹出内置 Chromium 窗口, 在里面人工登录(平台自己的验证码/扫码), 登录成功自动抓取凭据并回传服务器。</div>
+              <div class="vhint mt8" v-else>把登录后的 JWT / Cookie 粘到上面的框里点「登录 / 检测」, 成功后会回传服务器。</div>
+              <div class="banner" v-if="rb.msg" style="margin-top:12px;margin-bottom:0">
+                <span class="bmsg">{{ rb.msg }}</span>
+              </div>
+              <div class="tbl" v-if="rb.accounts.length" style="margin-top:12px">
+                <div class="tbl-row tbl-hd" style="grid-template-columns: 1.3fr .8fr .8fr 1.5fr 1fr 1.9fr">
+                  <span>账号</span><span>状态</span><span>健康</span><span>额度</span><span>最后登录</span><span style="text-align:right">操作</span>
+                </div>
+                <div v-for="a in rb.accounts" :key="a.platform + a.account_name" class="tbl-row" style="grid-template-columns: 1.3fr .8fr .8fr 1.5fr 1fr 1.9fr">
+                  <span class="c strong">{{ a.account_name }}</span>
+                  <span><span class="chip" :class="a.status==='idle' ? 'ok' : 'warn'"><span class="d"></span>{{ a.status || 'idle' }}</span></span>
+                  <span>
+                    <span class="chip" :class="rbHealthChip(a.account_name).cls"><span class="d"></span>{{ rbHealthChip(a.account_name).text }}</span>
+                  </span>
+                  <span class="c dim">
+                    <template v-if="rbStatusOf(a.account_name)">
+                      <span class="chip" :class="rbStatusOf(a.account_name).cls"><span class="d"></span>{{ rbStatusOf(a.account_name).text }}</span>
+                      <span class="c dim" v-if="rbRunsLeft(a)" style="margin-left:6px">{{ rbRunsLeft(a) }}</span>
+                    </template>
+                    <template v-else>—</template>
+                  </span>
+                  <span class="c dim">{{ fmtTime(a.last_login_at) }}</span>
+                  <span class="c acts" style="text-align:right">
+                    <button class="lnk" v-if="rbHealthOf(a.account_name) && rbHealthOf(a.account_name).health==='expired'"
+                            @click="rbRelogin(a)">重新登录</button>
+                    <button class="lnk" @click="rbClaimGift(a)">领积分</button>
+                    <button class="lnk" :disabled="rb.loading" @click="rbSyncAcc(a)">{{ rb.loading ? '刷新中…' : '刷新' }}</button>
+                    <button class="lnk danger" @click="rbRemoveAcc(a)">删除</button>
+                  </span>
+                </div>
+              </div>
+              <div class="vhint mt8" v-else>还没有账号。点「浏览器登录」, 在弹出的窗口里人工登录, 登录成功后凭据会自动回传服务器(总后台「Rb工作流」可按代理商查看)。</div>
+            </div>
+          </template>
+
+          <!-- RB国内版任务(2026-12-15): 表单式提交(跟「视频专区-H3」同款) + 任务列表
+               画布(多镜头编排)收进下面的「进阶」折叠区, 默认不展开。 -->
+          <template v-else-if="page === 'rb_free'">
+            <div class="panel panel-pad mb12">
+              <div class="panel-hd"><span class="t">额度概览</span>
+                <span class="sub">只吃 RunningHub 免费额度(每日赠送桶 + 福利免费视频次数) · 付费积分桶全程不动</span>
+                <span class="right">
+                  <button class="btn" :disabled="rb.free.loading" @click="loadRbFree">
+                    <x-ico n="coin" :s="14"></x-ico>{{ rb.free.loading ? '刷新中…' : '刷新额度' }}
+                  </button>
+                </span>
+              </div>
+              <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+                <span class="chip ok"><span class="d"></span>账号 {{ rbFreeTotal().accounts }}</span>
+                <span class="chip violet"><span class="d"></span>免费视频次数 {{ rbFreeTotal().freeVideo }}</span>
+                <span class="chip"><span class="d"></span>赠送桶合计 {{ rbFreeTotal().gift }} 分</span>
+                <span class="chip" :class="rbFreeTotal().paid > 0 ? 'warn' : 'ok'"><span class="d"></span>付费桶 {{ rbFreeTotal().paid }} 分</span>
+                <span class="chip"><span class="d"></span>今日已领 {{ rbFreeTotal().claimed }} 个号</span>
+              </div>
+              <div class="banner" v-if="rb.free.msg" style="margin-top:12px;margin-bottom:0">
+                <span class="bmsg">{{ rb.free.msg }}</span>
+              </div>
+            </div>
+
+            <!-- 生成表单 -->
+            <div class="panel panel-pad mb12">
+              <div class="panel-hd"><span class="t">发起生成</span>
+                <span class="sub">选档位 → 传参考素材 → 写提示词 → 生成视频</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
+                <select class="inp rb-preset" style="width:200px" v-model="rb.form.preset" @change="loadRbPresets">
+                  <option v-for="p in rb.canvas.presets" :key="p.key" :value="p.key">{{ p.name }}</option>
+                </select>
+                <select class="inp" style="width:150px" v-model="rb.form.ratio">
+                  <option v-for="r in RB_RATIOS" :key="r.value" :value="r.value">{{ r.label }}</option>
+                </select>
+                <select class="inp" style="width:110px" v-model="rb.form.quality">
+                  <option v-for="q in rbQualities()" :key="q" :value="q">{{ q }}</option>
+                </select>
+                <select class="inp" style="width:86px" v-model.number="rb.form.duration">
+                  <option :value="5">5 秒</option>
+                  <option :value="10">10 秒</option>
+                  <option :value="15">15 秒</option>
+                </select>
+                <span class="vhint">{{ (rbPreset() || {}).desc || '' }}</span>
+              </div>
+
+              <textarea class="inp" style="width:100%;min-height:110px;margin-top:12px"
+                        v-model="rb.form.prompt"
+                        placeholder="提示词(建议按 H3 六段式: 主体定义 / 概述 / 保留分析 / 详细描述 / 声音 / 音乐)"></textarea>
+              <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+                <button class="btn sm" :disabled="rb.form.smarting" @click="rbFormSmartPrompt">
+                  <x-ico n="zap" :s="13"></x-ico>{{ rb.form.smarting ? '豆包写提示词中…' : '智能写提示词' }}
+                </button>
+                <button class="btn sm" @click="rbFormTemplate">
+                  <x-ico n="film" :s="13"></x-ico>套用六段式模板
+                </button>
+                <span class="vhint">参考图最多 9 张 · 参考视频 3 段 · 参考音频 3 段(有参考图才能出片)</span>
+              </div>
+
+              <!-- 参考素材 -->
+              <div class="ref-col" style="margin-top:10px">
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                  <button class="btn sm" @click="rbFormPickImages"><x-ico n="plus" :s="13"></x-ico>参考图({{ rb.form.refImages.length }}/9)</button>
+                  <button class="btn sm" @click="rbFormPickVideos">参考视频({{ rb.form.refVideos.length }}/3)</button>
+                  <button class="btn sm" @click="rbFormPickAudios">参考音频({{ rb.form.refAudios.length }}/3)</button>
+                </div>
+                <div class="ref-strip" style="margin-top:8px">
+                  <div class="ref-item" v-for="(it, i) in rb.form.refImages" :key="'i'+i">
+                    <img v-if="it.url" :src="it.url" alt="">
+                    <div v-else class="ref-ph"><span class="spin"></span></div>
+                    <button class="ref-x" @click="rb.form.refImages.splice(i, 1)" title="移除">✕</button>
+                    <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                  </div>
+                  <div class="ref-item" v-for="(it, i) in rb.form.refVideos" :key="'v'+i">
+                    <div class="ref-ph"><span class="rb-fic">视</span></div>
+                    <button class="ref-x" @click="rb.form.refVideos.splice(i, 1)" title="移除">✕</button>
+                    <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                  </div>
+                  <div class="ref-item" v-for="(it, i) in rb.form.refAudios" :key="'a'+i">
+                    <div class="ref-ph"><span class="rb-fic">音</span></div>
+                    <button class="ref-x" @click="rb.form.refAudios.splice(i, 1)" title="移除">✕</button>
+                    <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap">
+                <button class="btn primary" style="height:38px;font-weight:700" :disabled="rb.form.busy"
+                        @click="rbFormSubmit"><x-ico n="film" :s="16"></x-ico>{{ rb.form.busy ? '提交中…' : '生成视频' }}</button>
+                <label class="vhint" style="display:flex;align-items:center;gap:5px;cursor:pointer"
+                       title="默认退积分(厂商同款): 任务故意失败 → 积分原样退回(0 消耗), 成片由浏览器通道从 RH 实例取回。勾上则改普通模式: 扣积分, 成片直接下载(不用浏览器)">
+                  <input type="checkbox" v-model="rb.form.plain"> 改普通模式(扣积分直下)
+                </label>
+                
+                <span class="vhint">提交后走 RunningHub 网页通道: 工作流自动存到你的 RH 账号并建单,
+                  成片自动下载到本机下载目录, 下面任务列表看进度。</span>
+              </div>
+            </div>
+
+            <!-- 任务列表 -->
+            <div class="panel panel-pad mb12">
+              <div class="panel-hd"><span class="t">RB国内版任务列表</span>
+                <span class="right">
+                  <button class="lnk" @click="revealDownloads">打开下载目录</button>
+                  <button class="lnk" @click="loadRbTasks">刷新</button>
+                </span>
+              </div>
+              <div class="tbl" v-if="rbTasks.length" style="margin-top:10px">
+                <div class="tbl-row tbl-hd" style="grid-template-columns: 44px 150px 1.6fr 90px 1.1fr 1.2fr 80px 190px">
+                  <span>#</span><span>档位</span><span>提示词</span><span>状态</span><span>进度</span>
+                  <span>结果</span><span>耗时</span><span style="text-align:right">操作</span>
+                </div>
+                <div v-for="row in rbTasks" :key="row.id" class="tbl-row"
+                     style="grid-template-columns: 44px 150px 1.6fr 90px 1.1fr 1.2fr 80px 190px">
+                  <span class="c dim mono">{{ row.id }}</span>
+                  <span class="c dim">{{ rbTaskPreset(row) }}</span>
+                  <span class="c strong" :title="row.prompt">{{ row.prompt }}</span>
+                  <span class="c"><span class="chip" :class="statusChip(row.status).cls"><span class="d"></span>{{ statusChip(row.status).txt }}</span></span>
+                  <span class="c dim" :title="row.progress">{{ row.progress || '—' }}</span>
+                  <span class="c dim" :title="fmtResult(row)">{{ fmtResult(row) || '—' }}</span>
+                  <span class="c dim">{{ fmtDur(row) }}</span>
+                  <span class="c acts">
+                    <button v-if="row.status==='done'" class="lnk" @click="openTaskView(row)">查看</button>
+                    <button v-if="row.status==='done' && (resultOf(row).files || []).length" class="lnk ok"
+                            @click="revealTaskFile(row, 'files')">打开文件</button>
+                    <button v-if="row.status==='failed' || row.status==='canceled'" class="lnk" @click="retryTask(row)">重试</button>
+                    <button v-if="row.status==='pending' || row.status==='running'" class="lnk danger" @click="cancelTask(row)">取消</button>
+                    <button v-if="row.status!=='pending' && row.status!=='running'" class="lnk danger" @click="delTask(row)">删除</button>
+                  </span>
+                </div>
+              </div>
+              <div class="tbl-empty" v-else>还没有任务 —— 在上面发起第一个。</div>
+            </div>
+
+            <!-- 进阶: 多镜头画布(默认收起; 单条片子用上面的表单就够) -->
+            <details class="panel panel-pad">
+              <summary style="cursor:pointer;font-size:13px;font-weight:700">进阶：多镜头画布（一条片子拆多个分镜时用）</summary>
+              <div style="display:flex;gap:12px;margin-top:12px;align-items:flex-start">
+                <div style="width:236px;flex:none">
+                  <div class="vhint" style="margin-bottom:8px">素材栏 · 点素材加进当前分镜</div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button class="btn sm" @click="rbAddAsset('image')"><x-ico n="plus" :s="12"></x-ico>参考图</button>
+                    <button class="btn sm" @click="rbAddAsset('video')">视频</button>
+                    <button class="btn sm" @click="rbAddAsset('audio')">音频</button>
+                  </div>
+                  <div style="margin-top:10px;max-height:360px;overflow:auto">
+                    <div v-for="a in rbAssets()" :key="a.id" class="rb-tree-file"
+                         @click="rbAssetToCanvas(a)" :title="'加进当前分镜: ' + a.name">
+                      <img v-if="a.thumb" :src="a.thumb" alt="">
+                      <span v-else class="rb-fic">{{ a.media === 'image' ? '图' : (a.media === 'video' ? '视' : '音') }}</span>
+                      <span class="nm">{{ a.name }}</span>
+                    </div>
+                    <div class="vhint" v-if="!rbAssets().length">素材库是空的 —— 上面先上传。</div>
+                  </div>
+                </div>
+                <div style="flex:1;min-width:0">
+                  <div class="rb-steps">
+                    <span><b>①</b> 左边上传素材</span>
+                    <span><b>②</b> 点素材 → 加进选中的分镜</span>
+                    <span><b>③</b> 写提示词</span>
+                    <span><b>④</b> 点「生成视频」</span>
+                    <span class="right"><button class="btn sm" @click="rbNewShot"><x-ico n="plus" :s="13"></x-ico>新建分镜</button></span>
+                  </div>
+                  <div class="rb-stage" style="margin-top:10px" @mousedown="rbStageDragStart($event)">
+                    <div class="rb-world" :style="{ transform: 'translate(' + rb.canvas.panX + 'px,' + rb.canvas.panY + 'px) scale(' + rb.canvas.zoom + ')' }">
+                      <div v-for="n in rbItems().filter(x => x.kind === 'shot')" :key="n.id" class="rb-node rb-node-shot"
+                           :class="{on: rb.canvas.sel === n.id}" :style="{left: n.x + 'px', top: n.y + 'px'}"
+                           @click="rbSelect(n.id)">
+                        <div class="rb-nd-hd" @mousedown="rbNodeDragStart($event, n)">
+                          <span class="t">{{ n.title || '分镜' }}</span>
+                          <span class="chip violet" style="margin-left:6px"><span class="d"></span>{{ (rbPreset() || {}).name || '' }}</span>
+                          <span style="flex:1"></span>
+                          <span class="rb-x" @click.stop="rbRemoveNode(n.id)">✕</span>
+                        </div>
+                        <div class="rb-nd-bd">
+                          <textarea class="inp" rows="3" style="width:100%;min-height:60px"
+                                    v-model="n.prompt" placeholder="这一镜的提示词"></textarea>
+                          <div class="rb-thumbs" v-if="rbNodeAssets(n).length">
+                            <div v-for="a in rbNodeAssets(n)" :key="a.id" class="rb-thumb"
+                                 @click.stop="rbToggleRef(n, a)" :title="a.name + '(点击移除)'">
+                              <img v-if="a.thumb" :src="a.thumb" alt="">
+                              <span v-else>{{ a.media === 'image' ? '图' : (a.media === 'video' ? '视' : '音') }}</span>
+                            </div>
+                          </div>
+                          <div style="display:flex;gap:6px;align-items:center;margin-top:8px">
+                            <button class="btn primary" style="flex:1" @click.stop="rbCanvasSubmit(n)">
+                              <x-ico n="film" :s="14"></x-ico>生成视频</button>
+                          </div>
+                          <div class="vhint" v-if="n.status" style="margin-top:4px">{{ n.status }}</div>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="rb-zoom">
+                      <button class="rb-ib" @click="rbZoom(-0.1)">−</button>
+                      <span>{{ Math.round((rb.canvas.zoom || 1) * 100) }}%</span>
+                      <button class="rb-ib" @click="rbZoom(0.1)">＋</button>
+                      <button class="btn sm" @click="rbZoomFit">适应</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <!-- 各账号额度(挑号用) -->
+            <div class="panel panel-pad mt12" v-if="rb.free.list.length">
+              <div class="panel-hd"><span class="t">账号额度</span>
+                <span class="sub">提交时自动挑号: 有免费视频次数先吃(0 分), 否则用赠送桶; 不够就领赠送 / 换号</span>
+              </div>
+              <div class="tbl" style="margin-top:12px">
+                <div class="tbl-row tbl-hd" style="grid-template-columns: 1.3fr .9fr .8fr .9fr 1fr 1fr .8fr 1.5fr">
+                  <span>账号</span><span>健康</span><span>免费视频次数</span><span>每日赠送</span><span>赠送桶</span><span>付费桶</span><span>周期</span><span style="text-align:right">操作</span>
+                </div>
+                <div v-for="a in rb.free.list" :key="a.account_name" class="tbl-row" style="grid-template-columns: 1.3fr .9fr .8fr .9fr 1fr 1fr .8fr 1.5fr">
+                  <span class="c strong">{{ a.account_name }}</span>
+                  <span><span class="chip" :class="rbHealthChip(a.account_name).cls"><span class="d"></span>{{ rbHealthChip(a.account_name).text }}</span></span>
+                  <span class="c"><span class="chip" :class="Number(a.free_video_remaining) > 0 ? 'ok' : ''"><span class="d"></span>{{ a.free_video_remaining || 0 }} 次</span></span>
+                  <span class="c dim">{{ rbFreeGiftText(a) }}</span>
+                  <span class="c">{{ a.activity_point || 0 }}</span>
+                  <span class="c" :class="Number(a.paid_point) > 0 ? 'warn' : 'dim'">{{ a.paid_point || 0 }}</span>
+                  <span class="c dim">{{ a.free_period_no || '—' }}</span>
+                  <span class="c acts" style="text-align:right">
+                    <button class="lnk" v-if="rbHealthOf(a.account_name) && rbHealthOf(a.account_name).health==='expired'"
+                            @click="rbRelogin(a)">重新登录</button>
+                    <button class="lnk" @click="rbFreeClaimGift(a)">领赠送</button>
+                    <button class="lnk" @click="loadRbFree">刷新</button>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <!-- 工作流库: 全平台模型 -->
+          <template v-else-if="page === 'rb_flows'">
+            <div class="panel panel-pad">
+              <div class="panel-hd"><span class="t">工作流库</span>
+                <span class="sub">总后台下发 · 客户端按平台取用</span>
+                <span class="right"><span class="chip violet"><span class="d"></span>{{ rb.allModels.length }} 个</span></span>
+              </div>
+              <div class="tbl" v-if="rb.allModels.length">
+                <div class="tbl-row tbl-hd" style="grid-template-columns: .9fr 1.2fr 1.4fr .7fr 1.2fr">
+                  <span>平台</span><span>模型</span><span>工作流编号</span><span>最长秒</span><span>画幅</span>
+                </div>
+                <div v-for="m in rb.allModels" :key="m.id" class="tbl-row" style="grid-template-columns: .9fr 1.2fr 1.4fr .7fr 1.2fr">
+                  <span class="c">{{ m.platform_text || RB_PLATFORM_NAME[m.platform] || m.platform }}</span>
+                  <span class="c strong">{{ m.name }}</span>
+                  <span class="c dim mono">{{ m.workflow_id || '—' }}</span>
+                  <span class="c dim">{{ m.max_duration || '不限' }}</span>
+                  <span class="c dim">{{ (m.ratios || []).join(' / ') || '—' }}</span>
+                </div>
+              </div>
+              <div class="vhint mt8" v-else>总后台还没有配置模型 —— 「Rb工作流 → 模型 / 工作流配置」里添加。</div>
+            </div>
+          </template>
+
+          <!-- 任务与日志 -->
+          <template v-else-if="page === 'rb_tasks'">
+            <div class="panel panel-pad">
+              <div class="panel-hd"><span class="t">任务与日志</span>
+                <span class="sub">RB 工作流生成任务(走本机任务队列)</span>
+              </div>
+              <div class="tbl" v-if="rbTasks.length">
+                <div class="tbl-row tbl-hd" style="grid-template-columns: .5fr 1.4fr .8fr .8fr 1fr">
+                  <span>ID</span><span>提示词</span><span>类型</span><span>状态</span><span>创建时间</span>
+                </div>
+                <div v-for="t in rbTasks" :key="t.id" class="tbl-row" style="grid-template-columns: .5fr 1.4fr .8fr .8fr 1fr">
+                  <span class="c dim">{{ t.id }}</span>
+                  <span class="c">{{ (t.prompt || '').slice(0, 60) }}</span>
+                  <span class="c dim">{{ t.type }}</span>
+                  <span class="c dim">{{ t.status }}</span>
+                  <span class="c dim">{{ fmtTime(t.created_at) }}</span>
+                </div>
+              </div>
+              <div class="vhint mt8" v-else>还没有任务。</div>
             </div>
           </template>
         </div>

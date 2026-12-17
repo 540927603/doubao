@@ -346,6 +346,10 @@ def _poll(api, path: str, body: dict, on_progress, label: str,
         if (ret or {}).get('ok') and str((ret or {}).get('url') or ''):
             log_fn('%s 任务 #%s 出片成功(轮询 %d 次, 约 %d 分钟)'
                    % (label, task_id, beat, mins))
+            # 2026-12-12: 限免时上游把成片搬到了高速存储(阿里云 OSS)——
+            # 这条直链 24 小时内有效, 国内直连比 Cloudflare 快得多
+            if (ret or {}).get('fast'):
+                log_fn('%s 成片走高速直链(24 小时有效)' % label)
             return str(ret['url'])
         log_fn('%s 任务 #%s 失败: %s' % (label, task_id, (ret or {}).get('error') or '上游未返回产物链接'))
         raise RuntimeError('%s 任务失败: %s'
@@ -389,13 +393,19 @@ def submit_with_queue(api, path: str, body: dict, on_progress, label: str) -> di
                 # 满员 → 排队等位(不占服务器队列, 用户点取消即时生效)
                 # 2026-12-09: 服务端会带 wait(它按上游账号维度算了该等多久) →
                 # 有就按它来, 没有才用本地默认值; 再叠抖动(拟人化)。
+                # 2026-12-12: 服务端还会带 ahead(前面还有几单) → 直接显示给客户。
+                _data = getattr(e, 'data', None) or {}
                 _wait_s = SUBMIT_FULL_WAIT_S
                 try:
-                    _w = int((getattr(e, 'data', None) or {}).get('wait') or 0)
+                    _w = int(_data.get('wait') or 0)
                     if _w > 0:
                         _wait_s = _w
                 except Exception:
                     pass
+                try:
+                    _ahead = int(_data.get('ahead') or 0)
+                except Exception:
+                    _ahead = 0
                 _wait_s = _jitter(_wait_s)
                 waited += _wait_s
                 if waited > SUBMIT_QUEUE_MAX_S:
@@ -403,8 +413,9 @@ def submit_with_queue(api, path: str, body: dict, on_progress, label: str) -> di
                                        % (label, SUBMIT_QUEUE_MAX_S // 60))
                 log_fn('%s 提交排队中(已等 %d 分钟): %s' % (label, waited // 60, msg))
                 # 抖动: 固定间隔 → 上游一眼看出是脚本(2026-12-09 对方反馈)
+                _tip = ('前面还有 %d 单, ' % _ahead) if _ahead > 0 else ''
                 _wait(on_progress, _wait_s,
-                      '任务位已满, 排队等待中…(已等 %d 分钟)' % (waited // 60))
+                      '任务位已满, %s排队等待中…(已等 %d 分钟)' % (_tip, waited // 60))
                 continue
             if not any(k in msg for k in SUBMIT_TRANSIENT):
                 raise RuntimeError('%s 提交失败: %s' % (label, e))
@@ -687,6 +698,67 @@ def _mats_line(mats: dict) -> str:
         out.append('- 参考音频 %d 段: %s' % (n_aud, ', '.join(
             '@音频%d' % i for i in range(1, n_aud + 1))))
     return '\n'.join(out)
+
+
+def build_director_prompt(user_text: str, seconds: int = 15, preset_label: str = '',
+                          mats: dict = None, shot_prompt: str = '',
+                          canvas_assets: str = '') -> str:
+    """拼「导演」的指令(1:1 对齐「光影AI」智能导演面板)。
+
+    关键点: **参考图是随这条消息一起发给豆包的**(runner 的 chat 通道会把
+    params.ref_images 挂成附件) —— 豆包是看得到图的, 不是只按编号猜。
+
+    user_text   客户跟导演说的话(要什么片)
+    shot_prompt 当前分镜里已有的提示词(有就带上, 导演在此基础上改)
+    mats        本分镜实际带的图/视频/音频数量
+    """
+    user = (user_text or '').strip()
+    try:
+        sec = int(seconds or 0)
+    except (TypeError, ValueError):
+        sec = 0
+    if sec <= 0:
+        sec = 15
+    words = 350 if sec <= 8 else 450
+    mats = mats or {}
+    n_pic = int(mats.get('image') or 0)
+    n_vid = int(mats.get('video') or 0)
+    n_aud = int(mats.get('audio') or 0)
+    parts = [
+        '你是 MiniMax H3 视频的导演(分镜导演)。客户会跟你说要一条什么片子,',
+        '随这条消息附上的图片/视频就是他的参考素材 —— 你要**看图**来判断画面里有什么,',
+        '然后按 H3 官方六段式写一条能直接出片的提示词。',
+        '',
+        '【客户的要求】',
+        user or '(客户没细说, 你按参考素材自由发挥一条合理的短片)', '',
+    ]
+    if (shot_prompt or '').strip():
+        parts += ['【这一分镜已有的提示词(在此基础上改, 别推翻客户已定的内容)】',
+                  str(shot_prompt).strip(), '']
+    if (canvas_assets or '').strip():
+        parts += ['【画布素材库(只有随本条消息附上的那几张能看到画面, 其余只有名字)】',
+                  str(canvas_assets).strip(), '']
+    if n_pic or n_vid or n_aud:
+        refs = []
+        if n_pic:
+            refs.append('%d 张参考图(按附件顺序, 编号 @图片1…@图片%d)' % (n_pic, n_pic))
+        if n_vid:
+            refs.append('%d 段参考视频(编号 @视频1…@视频%d)' % (n_vid, n_vid))
+        if n_aud:
+            refs.append('%d 段参考音频(编号 @音频1…@音频%d)' % (n_aud, n_aud))
+        parts += ['【随本条消息附上的素材】', '、'.join(refs),
+                  '编号只准用上面这些, 不许多写。图片要按实际画面写, 别猜。', '']
+    else:
+        parts += ['【随本条消息附上的素材】(没有附件, 只能用文字描述)', '']
+    who = ('【本次档位】%s(目标时长 %d 秒)' % (preset_label, sec) if preset_label
+           else ('【本次目标时长】%d 秒' % sec))
+    parts += [
+        H3_SIX_FORMAT.format(sec=sec, words=words), '',
+        H3_HARD_RULES.format(sec=sec), '',
+        who, '',
+        H3_OUTPUT_RULES,
+    ]
+    return '\n'.join(parts)
 
 
 def build_opt_prompt(user_text: str, seconds: int = 15, preset_label: str = '',

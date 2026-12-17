@@ -1,0 +1,173 @@
+# -*- coding: utf-8 -*-
+"""RB 工作流 · 账号池健康状态(2026-12-14)。
+
+RH 账号"不健康"有好几种原因, 处理方式完全不同, 必须分开:
+    ok        正常
+    expired   登录态过期 —— RH 的 access token 是短期 JWT, 过期后所有接口 401。
+              唯一解法是客户自己用「浏览器登录」重新抓凭据(验证码也是客户过)。
+    limited   免费额度用尽(赠送桶 0 且 福利免费视频次数 0) —— 换号就行, 不用重新登录。
+    error     网络/其它异常 —— 稍后重试。
+
+另外盯一个硬约束: 免费通道要求 paidPoint 恒为 0。客户自己充了钱(pay_point>0)时,
+免费通道就不该再跑, 这里单独标出来提醒。
+
+状态直接落在本机账号池(rb_store)的行上, 不另开状态文件 —— 账号池本身就是真相。
+"""
+import time
+
+HEALTH_OK = 'ok'
+HEALTH_EXPIRED = 'expired'
+HEALTH_LIMITED = 'limited'
+HEALTH_ERROR = 'error'
+HEALTH_UNKNOWN = 'unknown'
+
+HEALTH_TEXT = {
+    HEALTH_OK: '正常',
+    HEALTH_EXPIRED: '登录态已过期, 需要重新登录',
+    HEALTH_LIMITED: '免费额度已用尽',
+    HEALTH_ERROR: '异常',
+    HEALTH_UNKNOWN: '未检测',
+}
+
+# 登录态失效的特征(命中任一即判定 expired)
+_EXPIRED_HINTS = ('登录凭据无效', '登录已失效', '请重新登录', 'TOKEN_INVALID',
+                   'UNAUTHORIZED', '未登录', 'UNAUTHENTICATED', '401')
+
+
+def _looks_expired(text: str) -> bool:
+    t = str(text or '')
+    return any(h in t for h in _EXPIRED_HINTS)
+
+
+def probe(account: dict) -> dict:
+    """探一个 RH 账号: 登录态 + 三个额度桶。
+
+    返回 {ok, health, note, balance, activity, paid, free_video, error}
+    """
+    from .rb_client import RhClient, RbError
+
+    platform = str(account.get('platform') or 'rh_cn')
+    token = str(account.get('token') or '')
+    name = str(account.get('account_name') or '')
+    out = {'ok': False, 'health': HEALTH_UNKNOWN, 'note': '', 'balance': None,
+           'activity': None, 'paid': None, 'free_video': None, 'error': ''}
+    if not token:
+        out['health'] = HEALTH_EXPIRED
+        out['note'] = '没有登录态, 需要重新登录'
+        return out
+
+    client = RhClient(platform, token, team_id=str(account.get('team_id') or ''))
+    # ① 登录态
+    try:
+        info = client.check_account()
+    except RbError as e:
+        msg = str(e)
+        out['error'] = ('%s: %s' % (name, msg))[:200]
+        out['health'] = HEALTH_EXPIRED if _looks_expired(msg) else HEALTH_ERROR
+        out['note'] = '登录态已过期, 需要重新登录' if out['health'] == HEALTH_EXPIRED else msg[:120]
+        return out
+    except Exception as e:  # noqa: BLE001
+        out['error'] = str(e)[:200]
+        out['health'] = HEALTH_ERROR
+        out['note'] = str(e)[:120]
+        return out
+
+    # ② 额度
+    balance = activity = paid = None
+    free_video = None
+    try:
+        pts = client.point_summary()
+        balance = pts.get('balance_point')
+        activity = pts.get('activity_point')
+        paid = pts.get('paid_point')
+    except RbError as e:
+        out['error'] = str(e)[:160]
+    try:
+        welfare = client.welfare()
+        free_video = (welfare.get('free_video') or {}).get('remaining')
+    except RbError:
+        pass
+
+    out.update({'ok': True, 'balance': balance, 'activity': activity,
+                'paid': paid, 'free_video': free_video,
+                'health': HEALTH_OK, 'note': HEALTH_TEXT[HEALTH_OK]})
+    # ③ 额度用尽 → limited(但登录态是好的, 不用重新登录)
+    try:
+        gift = float(activity or 0)
+        fv = int(free_video or 0)
+        if gift <= 0 and fv <= 0:
+            out['health'] = HEALTH_LIMITED
+            out['note'] = '赠送桶已空且免费视频次数用尽, 换号或明天再来'
+    except (TypeError, ValueError):
+        pass
+    # ④ 付费桶被占用 → 提示(不是不健康, 但免费通道该停)
+    try:
+        if float(paid or 0) > 0:
+            out['note'] = '付费积分桶有余额(%.2f), 免费通道不再消耗它' % float(paid or 0)
+    except (TypeError, ValueError):
+        pass
+    return out
+
+
+def classify_from_error(text: str) -> str:
+    """接口报错 → 健康状态。"""
+    msg = str(text or '')
+    if _looks_expired(msg):
+        return HEALTH_EXPIRED
+    if '余额不足' in msg or '积分不足' in msg or '额度' in msg or 'NOT_ENOUGH' in msg.upper():
+        return HEALTH_LIMITED
+    return HEALTH_ERROR
+
+
+def apply(account: dict, health: str, note: str = '', snapshot: dict = None) -> dict:
+    """把健康状态写回本机账号池(账号池本身就是真相, 不另开状态文件)。"""
+    from . import rb_store as rb_store_mod
+    row = dict(account or {})
+    row['health'] = health or HEALTH_UNKNOWN
+    row['health_note'] = str(note or '')[:240]
+    row['health_at'] = int(time.time())
+    row['status'] = 'expired' if row['health'] == HEALTH_EXPIRED else 'idle'
+    snap = snapshot or {}
+    if snap.get('activity') is not None:
+        row['activity_point'] = snap.get('activity')
+    if snap.get('paid') is not None:
+        row['paid_point'] = snap.get('paid')
+    if snap.get('free_video') is not None:
+        row['free_video_left'] = snap.get('free_video')
+    try:
+        return rb_store_mod.upsert(row)
+    except Exception:  # noqa: BLE001
+        return row
+
+
+def check_all(accounts=None, on_progress=None) -> list:
+    """体检所有 RH 账号, 写回状态, 返回每个号的体检结果。"""
+    from . import rb_store as rb_store_mod
+    if accounts is None:
+        accounts = rb_store_mod.load()
+    out = []
+    for acc in accounts:
+        name = str(acc.get('account_name') or '')
+        if on_progress:
+            on_progress('体检 %s…' % name)
+        res = probe(acc)
+        row = apply(acc, res['health'], res['note'], res)
+        if on_progress:
+            # 结果也要落日志: 只记"体检 X…"的话, 出问题时看不出哪个号坏了
+            on_progress('体检结果 %s → %s%s'
+                        % (name, res['health'],
+                           ('(%s)' % res['note']) if res.get('note') else ''))
+        out.append({
+            'platform': acc.get('platform'),
+            'account_name': name,
+            'health': res['health'],
+            'health_text': HEALTH_TEXT.get(res['health'], res['health']),
+            'note': res['note'],
+            'balance_point': res.get('balance'),
+            'activity_point': res.get('activity'),
+            'paid_point': res.get('paid'),
+            'free_video_remaining': res.get('free_video'),
+            'error': res.get('error') or '',
+            'need_login': 1 if res['health'] == HEALTH_EXPIRED else 0,
+        })
+    return out

@@ -274,12 +274,53 @@ def two_stage(inp: str, outp: str, templates, w: int, h: int, thresh: float,
             os.unlink(tmp)
 
 
+_TEMPLATE_BOX = None
+
+
+def _template_box():
+    """水印框 (x, y, w, h) —— 在画面左上角, 尺寸取模板图(266x37)。"""
+    try:
+        tpls = _load_templates()
+        if not tpls:
+            return None
+        # 取**最大**的那张(RunningHub 水印模板 266x37 才是我们要遮的那一块)
+        h, w = max((t.shape[:2] for t in tpls), key=lambda hw: hw[0] * hw[1])
+        return (6, 6, int(w), int(h))
+    except Exception:
+        return None
+
+
 def repair(video_path: str, dest_path: str, api=None, log=None) -> dict:
+    global _TEMPLATE_BOX
+    if _TEMPLATE_BOX is None:
+        _TEMPLATE_BOX = _template_box()
     """本地两级去水印入口 → {ok, mode, regions, err}。
     mode: local_delogo / local_crop_zoom; 失败时调用方转服务端兜底。"""
     log = log or (lambda *a, **k: None)
     if cv2 is None:
-        return {'ok': False, 'err': '本地去水印组件(opencv)缺失'}
+        # 打包里没带 opencv(太大) → 改用 **ffmpeg 自带的 delogo 滤镜**(ffmpeg 是自带的 ✓)
+        try:
+            from ..video_merge import _locate as _loc
+            ff = _loc('ffmpeg')
+            ffprobe = _loc('ffprobe')
+            if not ff or not ffprobe:
+                return {'ok': False, 'err': '客户端未内置 ffmpeg 组件'}
+            box = _TEMPLATE_BOX
+            if not box:
+                return {'ok': False, 'err': '水印模板里没有位置信息'}
+            x, y, bw, bh = box
+            import subprocess
+            cmd = [ff, '-y', '-i', video_path,
+                   '-vf', 'delogo=x=%d:y=%d:w=%d:h=%d' % (x, y, bw, bh),
+                   '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+                   '-c:a', 'copy', dest_path]
+            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=900)
+            if os.path.isfile(dest_path) and os.path.getsize(dest_path) > 1024:
+                log('已用 ffmpeg delogo 去水印(%s)' % (dest_path,))
+                return {'ok': True, 'mode': 'ffmpeg_delogo', 'regions': [box], 'err': ''}
+        except Exception as e:  # noqa: BLE001
+            return {'ok': False, 'err': 'ffmpeg 去水印失败: %s' % str(e)[:120]}
     try:
         sync_templates(api, log)
     except Exception as e:  # noqa: BLE001 热更失败不影响本地兜底

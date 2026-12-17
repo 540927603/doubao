@@ -365,6 +365,48 @@ class ApiClient:
         """无限量视频/图片专区: 开通状态 + 可买套餐 + 账号模式"""
         return self.request('ai/xcdh_sub_info', {})
 
+    # ── RB工作流(2026-12-13): 账号池回传 + 模型配置 ──
+    def rb_account_login(self, account: dict):
+        """本地登录成功后回传凭据(账号/密码/令牌) → 服务器账号池。
+
+        服务端按 (user_id, platform, account_name) upsert, 重复回传即更新。
+        """
+        return self.request('rb/account_login', account)
+
+    def rb_account_sync(self, account_id: int, patch: dict):
+        """同步额度/状态(积分、算力、冷却)。"""
+        payload = dict(patch or {})
+        payload['id'] = int(account_id)
+        return self.request('rb/account_sync', payload)
+
+    def rb_accounts(self, platform: str = ''):
+        """本机账号在服务器侧的记录。"""
+        return self.request('rb/accounts', {'platform': str(platform or '')})
+
+    def rb_account_remove(self, account_id: int):
+        """删除服务器侧账号记录。"""
+        return self.request('rb/account_remove', {'id': int(account_id)})
+
+    def rb_models(self, platform: str = ''):
+        """模型/工作流配置(客户端渲染模型下拉)。"""
+        return self.request('rb/models', {'platform': str(platform or '')})
+
+    def rb_workflow_json(self, model_id: int):
+        """取后台配置的魔改工作流 JSON(客户端导入到 RH 账号)。"""
+        return self.request('rb/workflow_json', {'id': int(model_id)})
+
+    def rb_config(self):
+        """RB 开关/版本/平台放行(客户端菜单门禁)。"""
+        return self.request('rb/config', {})
+
+    def rb_free_config(self):
+        """免费通道策略(2026-12-14): 工作流/自动领赠送/换号/只吃免费来源。"""
+        return self.request('rb/free_config', {})
+
+    def rb_free_snapshot(self, items):
+        """上报账号免费额度快照(福利免费视频/每日赠送/两个积分桶)。"""
+        return self.request('rb/free_snapshot', {'items': list(items or [])})
+
     def xcdh_subscribe(self, plan_id: int):
         """购买套餐(扣算力 + 开通): → {expire_at, amount, balance_after}"""
         return self.request('ai/xcdh_subscribe', {'plan_id': int(plan_id or 0)})

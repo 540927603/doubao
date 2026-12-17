@@ -276,6 +276,41 @@ def _fsg_selftest_body() -> int:
     # 绝不碰用户真实数据(打包机/用户机器上都一样)
     sandbox = tempfile.mkdtemp(prefix='fsg-selftest-')
     os.environ['FSG_DATA_DIR'] = sandbox
+    # 2026-12-15: 冻结产物是 windowed exe(没有 stdout) → 自检输出必须自己落文件。
+    # 以前打包机只看到一句「fsg 冒烟自检失败(exit=1)」, 查不出是哪一项挂的
+    # (GH Actions 日志里连 selftest.log 都读不到)。这里 tee 一份到固定路径。
+    try:
+        import atexit
+        _log_dir = os.path.join(os.environ.get('LOCALAPPDATA') or tempfile.gettempdir(),
+                                'doubaoclient', 'fsg', 'logs')
+        os.makedirs(_log_dir, exist_ok=True)
+        _log_fh = open(os.path.join(_log_dir, 'selftest.log'), 'w',
+                        encoding='utf-8', errors='replace')
+        atexit.register(lambda: _log_fh.close())
+
+        class _Tee(object):
+            def __init__(self, old):
+                self.old = old
+
+            def write(self, data):
+                try:
+                    self.old.write(data)
+                except Exception:
+                    pass
+                try:
+                    _log_fh.write(data)
+                    _log_fh.flush()
+                except Exception:
+                    pass
+
+            def flush(self):
+                try:
+                    self.old.flush()
+                except Exception:
+                    pass
+        sys.stdout = _Tee(sys.stdout)
+    except Exception:
+        pass
     try:
         from app.fsg import db as _fsgdb
         _fsgdb._conn = None

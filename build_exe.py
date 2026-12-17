@@ -121,6 +121,8 @@ PYINSTALLER = ['--noconfirm', '--clean',
                '--add-data', os.pathsep.join([os.path.join(HERE, 'site.json'), '.']),
                # 水印模板内置兜底(engine/wm_repair.py 本地两级去水印; 运行期服务端热更覆盖)
                '--add-data', os.pathsep.join([os.path.join(HERE, 'app', 'wm_templates'), 'wm_templates']),
+               # H3 三档工作流图内置(RB国内版任务画布: 极速生成/文戏/武戏)
+               '--add-data', os.pathsep.join([os.path.join(HERE, 'app', 'rb_wf'), 'rb_wf']),
                # playwright 驱动(node + browsers.json)必须进包, 否则运行期起不来
                '--collect-data', 'playwright',
                '--collect-submodules', 'playwright',
@@ -128,6 +130,14 @@ PYINSTALLER = ['--noconfirm', '--clean',
                # importlib.import_module('.xxx') 动态加载, PyInstaller 静态分析抓不到
                # → 这些模块不进包, 运行时 ModuleNotFoundError(所有表驱动 op 全炸)。
                # api.py 顶部已显式 import 一次, 这里再加 --hidden-import 双保险。
+               # 2026-12-13(RB工作流): 桥里是函数内 import, 补 hidden-import 双保险
+               '--hidden-import', 'app.batch_video',
+        '--hidden-import', 'app.bv_store',
+        '--hidden-import', 'app.rb_client',
+               '--hidden-import', 'app.rb_workflow',
+               '--hidden-import', 'app.rb_browser',
+               '--hidden-import', 'app.rb_store',
+               '--hidden-import', 'app.engine.ai_rb',
                '--hidden-import', 'app.fsg.api',
                '--hidden-import', 'app.fsg.batch',
                '--hidden-import', 'app.fsg.canvas',
@@ -485,14 +495,20 @@ def self_test_fsg(exe: str) -> None:
         # windowed 的 exe 没有 stdout, 自检输出落在 selftest.log 里, 这里打出来
         try:
             import tempfile
-            lp = os.path.join(tempfile.gettempdir(), 'doubaoclient', 'fsg', 'logs', 'selftest.log')
-            if not os.path.isfile(lp):
-                lp = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'doubaoclient',
-                                  'fsg', 'logs', 'selftest.log')
-            if os.path.isfile(lp):
+            cands = [
+                os.path.join(tempfile.gettempdir(), 'doubaoclient', 'fsg', 'logs', 'selftest.log'),
+                os.path.join(os.environ.get('LOCALAPPDATA', ''), 'doubaoclient',
+                             'fsg', 'logs', 'selftest.log'),
+                # fsg 模块自己的日志也在同一目录, 一并打出来(门禁失败原因常在那里面)
+                os.path.join(os.environ.get('LOCALAPPDATA', ''), 'doubaoclient',
+                             'fsg', 'logs', 'fsg.log'),
+            ]
+            for lp in cands:
+                if not os.path.isfile(lp):
+                    continue
                 with open(lp, 'r', encoding='utf-8', errors='replace') as f:
                     lines = f.read().splitlines()[-80:]
-                print('[fsg] ---- selftest.log 末尾 80 行 ----', flush=True)
+                print('[fsg] ---- %s 末尾 80 行 ----' % os.path.basename(lp), flush=True)
                 for ln in lines:
                     print('   ' + ln, flush=True)
         except Exception as e:
@@ -547,6 +563,12 @@ def verify_onedir() -> str:
     for f in must:
         if not os.path.isfile(f):
             raise SystemExit('缺少 %s (检查 --add-data ui)' % f)
+    # H3 三档工作流图必须进包(RB国内版任务画布; rb_h3.py 按 _MEIPASS/rb_wf 找)
+    rb_wf_dir = os.path.join(internal, 'rb_wf')
+    for fn in ('default_workflow.json', 'h3-bf16.json', 'h3-quality-civil.json',
+               'h3-quality-combat.json'):
+        if not os.path.isfile(os.path.join(rb_wf_dir, fn)):
+            raise SystemExit('缺少 H3 工作流图 %s (检查 --add-data rb_wf)' % fn)
     # 内置水印模板必须进包(engine/wm_repair.py 本地两级去水印兜底)
     wm_dir = os.path.join(internal, 'wm_templates')
     if not os.path.isdir(wm_dir) or not any(
