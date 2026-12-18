@@ -69,7 +69,10 @@ def original_urls(candidate):
                 want = str(candidate.get('filename') or '')
                 if not want or name != want:
                     return
-                if not re.search(r'/(?:temp|output)/', u.path, re.I):
+                # 厂商 originalUrls 逐行: kind=temp 放行 /temp|output/, 否则只认 /output/
+                kind = str(candidate.get('kind') or '')
+                folder = (r'/(?:temp|output)/' if kind == 'temp' else r'/output/')
+                if not re.search(folder, u.path, re.I):
                     return
                 query = parse_qs(u.query)
                 for key in ('format', 'force_size', 'preview',
@@ -96,14 +99,16 @@ def original_urls(candidate):
 
 
 def view_url(candidate, access_key='', identify=''):
-    """厂商 web-session resolveFiles 同款: /view?filename=..&Rh-Comfy-Auth=..(实例活着的兜底)。"""
+    """厂商 viewUrl 同款(automation.js:2583): 只要原文件。
+
+    厂商注释原文: 「只要原文件: 不带 format / preview / force_size 这些参数
+    (带了服务器可能转码成预览), 拿到的就是输出文件原样的字节。」
+    → **不能**带 format / frame_rate / fullpath, 否则那条路由会转码(=带水印的预览)。
+    """
     from urllib.parse import urlencode
     query = {'filename': str(candidate.get('filename') or ''),
              'subfolder': str(candidate.get('subfolder') or ''),
              'type': str(candidate.get('type') or 'output')}
-    for key in ('format', 'frame_rate', 'fullpath'):
-        if candidate.get(key):
-            query[key] = str(candidate.get(key))
     if access_key:
         query['Rh-Comfy-Auth'] = str(access_key)
     if identify:
@@ -134,7 +139,14 @@ def primary_output_nodes(graph):
 
 
 def pick_primary(files, graph):
-    """从 executed 事件收到的产物里挑出**主成片**(厂商同款: 第一个写出者)。"""
+    """从 executed 事件收到的产物里挑出**主成片**(厂商 strictPrimary 同款)。
+
+    厂商规则(workflow-analyzer.js + workflow-output-policy.js + automation.js):
+      · 交付物 = **第一个写出者**(消费 H3 输出的那个 VideoCombine = 节点 148)
+      · 下游写入者(哨兵 299 / RH 原生保存节点 300)是 tailNodes, **不能替换**交付物
+      · 主写出者 save_output=false → 产物在 ComfyUI 的 **temp/** → **无水印原件**
+      · 同一节点多个地址时 temp(原件)优先于 output
+    """
     nodes = primary_output_nodes(graph)
     videos = []
     for item in files or []:
@@ -144,23 +156,31 @@ def pick_primary(files, graph):
         if name.lower().endswith(('.mp4', '.mov', '.m4v', '.webm', '.mkv')):
             videos.append(item)
     pool = videos or list(files or [])
+
+    def _rank(item):
+        name = str(item.get('filename') or '')
+        node = str(item.get('node') or '')
+        kind = str(item.get('kind') or '')
+        if node and node in nodes:
+            # 主写出者: temp 原件(无水印)优先
+            return (0 if kind == 'temp' else 1,
+                    0 if name.startswith(PRIMARY_PREFIX) else 1)
+        if name.startswith(PRIMARY_PREFIX):
+            return (2, 0)
+        return (3, 0)
+
     ordered = []
     seen = set()
 
     def _push(item):
-        key = (str(item.get('filename') or ''), str(item.get('node') or ''))
+        key = (str(item.get('filename') or ''), str(item.get('node') or ''),
+               str(item.get('kind') or ''))
         if key in seen:
             return
         seen.add(key)
         ordered.append(item)
 
-    for item in pool:
-        if str(item.get('filename') or '').startswith(PRIMARY_PREFIX):
-            _push(item)
-    for item in pool:
-        if str(item.get('node') or '') in nodes:
-            _push(item)
-    for item in pool:
+    for item in sorted(pool, key=_rank):
         _push(item)
     return ordered
 
@@ -298,7 +318,9 @@ def _handle_message(raw, task_id, on_file, on_terminal):
                 if isinstance(one, dict) and one.get('filename'):
                     item = dict(one)
                     item.setdefault('node', str(data.get('node') or ''))
-                    item.setdefault('kind', str(one.get('type') or 'output'))
+                    # 厂商 automation.js:2615 同款: type=='output' -> original, 否则 temp
+                    ftype = str(one.get('type') or 'output')
+                    item.setdefault('kind', 'original' if ftype == 'output' else 'temp')
                     found.append(item)
         if found:
             on_file(found)
@@ -495,8 +517,12 @@ def run_task_ws(client, workflow_id, graph, prompt, instance_type='plus',
                 size = os.path.getsize(target)
                 if size <= 0:
                     continue
-                log('实时事件通道: 原件已下载 %s (%.1fMB)'
-                    % (target, size / 1048576.0))
+                folder = ('temp' if '/temp/' in url
+                          else ('output' if '/output/' in url else '?'))
+                log('实时事件通道: 原件已下载 %s (%.1fMB) 来源目录=%s%s'
+                    % (target, size / 1048576.0, folder,
+                       '(temp = 无水印原件)' if folder == 'temp'
+                       else ('(output = RH 会加水印)' if folder == 'output' else '')))
                 saved.append(target)
                 break
             except Exception as e:  # noqa: BLE001

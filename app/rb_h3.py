@@ -577,18 +577,33 @@ def _normalize_for_rh(graph):
             if isinstance(widgets, dict) and 'select_every_nth' in widgets:
                 widgets['select_every_nth'] = 1
             # 不旁路: 旁路会断类型链(RH 校验 433)
-        # ③ 成片节点必须**真的把文件写进输出目录**(厂商图里是 save_output=false →
-        #    mp4 只在容器临时目录, RH 不登记、我们也从 /view 取不到)。
-        #    改成 true 之后: 成功任务 → 输出历史里有 fileUrl; 失败(哨兵)任务 → 文件也在,
-        #    可以走 ComfyUI 会话按文件名取(退积分那条路)。
+        # ③ 主输出节点**保持厂商的 save_output=false**(厂商源码定论, 2026-12-18):
+        #    ComfyUI 的 VHS_VideoCombine 在 save_output=false 时把 mp4 写进
+        #    **temp/** 目录(而不是 output/)。
+        #    ★ **RH 只给 output/ 目录的产物加「RunningHub AI生成」水印**,
+        #      temp/ 的件是干净原件 —— 这就是厂商「无水印」的真正机制:
+        #      厂商 workflow-analyzer.js 把「第一个写出者」(消费 H3 输出的那个
+        #      VideoCombine = 节点 148)定为唯一交付物(primaryNodeIds=['148']),
+        #      workflow-output-policy.js 再把下游写入者(哨兵 299 / RH 原生保存节点 300)
+        #      划成 tailNodes, strictPrimary 保证它们**不能替换**交付物。
+        #    实测(2026-12-18, 真实像素): 厂商 temp 件 1504x832(1.2MP) 无水印
+        #    (左上角 std=5.8); 厂商 output 件 1664x928(1.5MP) 有水印(std=45.1);
+        #    两者都是**带音轨的完整 mp4**。
+        #    取件路径见 rb_task_ws.pick_primary: 主节点的 temp 原件优先,
+        #    其余(output/)只是兜底。
         if ntype == 'VHS_VideoCombine':
             widgets_dict = widgets if isinstance(widgets, dict) else None
             prefix = str((widgets_dict or {}).get('filename_prefix') or '') if widgets_dict else ''
             if 'INTENTIONAL_ERROR' not in prefix:
                 if isinstance(named, dict):
-                    named['save_output'] = True
+                    named['save_output'] = False
                 if widgets_dict is not None:
-                    widgets_dict['save_output'] = True
+                    widgets_dict['save_output'] = False
+                props = node.get('properties')
+                if isinstance(props, dict):
+                    wuc = props.get('widget_ue_connectable')
+                    if isinstance(wuc, dict) and 'save_output' in wuc:
+                        wuc['save_output'] = False
     return graph
 
 

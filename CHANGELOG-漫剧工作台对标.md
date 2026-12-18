@@ -354,3 +354,53 @@ grep -n "def drama_start" app/bridge.py
 - `websockets` 库路径与**纯标准库**路径各跑通一次
 - 回归自检: `scripts/t15_rb_h3_check.py`(三档工作流 + 退积分链守卫, 全通)
 - 端到端验收: `scripts/t15_rb_refund_check.py`(`rb_ws=1`)
+
+## 2026-12-18 · RB 国内版任务: 无水印视频(还原厂商取原件机制)
+
+**问题**: RB 国内版(minimax h3)虽然「退积分 + 出片」都成立了, 但交付给客户的 mp4
+左上角带「RunningHub AI生成」水印(真实像素验证: 左上角 420x70 区标准差 21.8~45.1)。
+
+**根因(逐行对齐厂商 RunningHub 0.4.60 源码定位, 不是猜)**:
+
+1. **RH 只给 `output/` 目录的产物加「RunningHub AI生成」水印**, `temp/` 目录的件是干净原件。
+   厂商 `lsd/real/0.4.60-src/h3-quality-civil.json` 的主输出节点 148
+   (`VHS_VideoCombine`, prefix `AnimateDiff`) 的 `save_output` 就是 **false**
+   → ComfyUI 把 mp4 写进 **temp/**, 绕开 output/ 的水印。
+   我们 `app/rb_h3.py` 的 `_normalize_for_rh` 却强制把它改成 **true** → 落进 output/ → 带水印。
+2. **厂商只认「第一个写出者」**: `workflow-analyzer.js` 用
+   `outputs = writers.filter(n => !trace(sources(n, /^(images|video)$/), isVideoWriter).found.length)`
+   判定「消费 H3 输出的那个 VideoCombine」= 节点 148, 写进 `primaryNodeIds=['148']`;
+   `workflow-output-policy.js` 再把下游写入者(哨兵 299 / RH 原生保存节点 300)划成 `tailNodes`,
+   并置 `strictPrimary:true` —— 下游产物**不能替换**交付物。
+3. **取件地址**: `output-media.js originalUrls` 只认**不带转码参数**的存储地址
+   (`format`/`force_size`/`preview`/`x-tos-process`/`imageMogr2` 才是加水印的那几个参数),
+   兜底是 `automation.js:2583 viewUrl` 的 `/view?filename&subfolder&type`
+   (厂商注释: 「不带 format / preview / force_size 这些参数, 拿到的就是输出文件原样的字节」)。
+
+**实测(真实像素, 服务器 cv2 + ffmpeg)**:
+
+| 文件 | 分辨率 | 档位 | 码率 | 音轨 | 左上角 std | 结论 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 厂商 temp 件 | 1504x832 | 1.2MP | 8.87 Mbps | 有 | **5.8** | **无水印(完整 mp4, 不是预览)** |
+| 厂商 output 件 | 1664x928 | 1.5MP | 4.00 Mbps | 有 | 45.1 | 有水印 |
+| 我们 output 成片 | 1664x928 | 1.5MP | 3.09 Mbps | 有 | 21.8 | 有水印 |
+
+(分辨率差异只是两次运行的清晰度档位不同, 厂商图里的 megapixels 对照表:
+1.2MP=1504x832 / 1.5MP=1664x928 —— temp/ 是**同档位的完整成片**, 不是降档预览。)
+
+**改动(锚点可直接 grep 核对)**:
+
+| 文件 | 锚点 | 改动 |
+| --- | --- | --- |
+| `app/rb_h3.py` | `_normalize_for_rh` | 主输出节点**恢复厂商的 `save_output=false`**(原来强制 true = 水印的根因); 哨兵 299 仍保持 true |
+| `app/rb_task_ws.py` | `def pick_primary` | 对齐厂商 `strictPrimary`: 只认主写出者(节点 148)的产物, 其余(tailNodes)降级; 主节点多个地址时 **temp 原件优先于 output** |
+| `app/rb_task_ws.py` | `def original_urls` | 厂商逐行: `kind=='temp'` 放行 `/temp|output/`, 否则只认 `/output/` |
+| `app/rb_task_ws.py` | `def view_url` | 厂商 `viewUrl` 同款: 只带 `filename/subfolder/type` + `Rh-Comfy-Auth/Rh-Identify`, **不再带** `format/frame_rate/fullpath`(带了会被转码成带水印的预览) |
+| `app/rb_task_ws.py` | `_handle_message` | 事件里的 `kind` 按厂商 `automation.js:2615` 算: `type=='output'` → `original`, 否则 `temp` |
+| `app/rb_task_ws.py` | 下载日志 | 标出原件来源目录(`temp` = 无水印原件 / `output` = RH 会加水印) |
+| `app/engine/ai_rb.py` | 取件通道 | **去掉本地去水印**(`_maybe_delogo` 调用点与函数一并删除): 无水印必须从 RH 的 temp/ 原件拿, 不在本地压编码 |
+| `scripts/t15_rb_nowm_check.py` | 新增 | 端到端验收: ①prompt 的 save_output=false ②事件里 type=temp 且 cos_url 落 /temp/ ③成片左上角 std<=15 ④净扣分 0.00 |
+
+**验收状态**: 代码与自检已通过(`scripts/t15_rb_h3_check.py` 全绿); 真实成片验收待新账号
+(原账号 18520314905 被 RH 风控限制登录: `code=333 账号违反用户协议，已被限制登录`,
+且服务端已把该账号所有 token 作废: `code=412 TOKEN_INVALID`)。

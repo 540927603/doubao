@@ -785,8 +785,6 @@ def _run_web_workflow(task, api, on_progress, platform, token, params, account,
     else:
         local, size = download_file(url, os.path.join(dest_dir, name))
     log_fn('任务 #%s 成片已下载: %s (%.1fMB)' % (task['id'], local, size / 1048576.0))
-    # 本地去水印: 有水印才补, 没有就原样保留
-    _maybe_delogo(task, local, log_fn)
     is_img = not name.lower().endswith('.mp4')
     return {'ok': True, 'type': 'ai_rb', 'files': [local], 'files_wm': [],
             'videos': [] if is_img else [url], 'images': [url] if is_img else [],
@@ -794,28 +792,6 @@ def _run_web_workflow(task, api, on_progress, platform, token, params, account,
             'rb_task_id': task_id, 'quota': quota,
             'lastText': 'RB工作流(网页版) · %s%s' % (name,
                 (' · 免费额度剩 %s' % quota['free_video_remaining']) if quota.get('free_video_remaining') else '')}
-
-
-def _maybe_delogo(task, path, log_fn):
-    """本地去水印: **检测到水印才补**, 没有就原样保留(不重新编码, 保住原始字节)。
-
-    厂商没有去水印代码 —— 他们是从**实例**里取文件(页面/cos_url), 不取 RH 发布到 TOS 的那份;
-    水印很可能是在"发布到 TOS"那一步加的。所以浏览器通道拿到的文件可能本来就是干净的,
-    这时绝不能再压一遍编码。
-    """
-    try:
-        from . import wm_repair
-        clean = path + '.wm.mp4'
-        res = wm_repair.repair(path, clean, api=None, log=log_fn)
-        if res.get('ok') and os.path.isfile(clean):
-            os.replace(clean, path)
-            log_fn('任务 #%s 已本地去水印(%s)' % (task['id'], res.get('mode')))
-        else:
-            log_fn('任务 #%s 未检测到水印, 原样保留(%s)'
-                   % (task['id'], res.get('err') or '无'))
-    except Exception as e:  # noqa: BLE001 去水印失败不影响出片
-        log_fn('任务 #%s 本地去水印跳过: %s' % (task['id'], e))
-    return path
 
 
 def _run_web_browser(task, api, on_progress, platform, token, params, account,
@@ -1010,7 +986,9 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
                            % (task['id'], ws_result.get('task_id')))
             except Exception as e:  # noqa: BLE001
                 log_fn('任务 #%s 取消 RH 任务失败(%r)(不影响成片)' % (task['id'], e))
-            _maybe_delogo(task, got, log_fn)
+            # ★ **不做本地去水印**(2026-12-18 客户定论): 无水印原件必须从 RH 的
+            #   **temp/** 目录原件拿(厂商同款: 主输出节点 save_output=false),
+            #   不是在本地把已带水印的件压一遍。这里只记日志。
             log_fn('任务 #%s 实时事件通道已取到原件: %s (RH 侧任务 %s 已失败 → 积分已退回)'
                    % (task['id'], got, ws_result.get('task_id') or '-'))
             return {'ok': True, 'type': 'ai_rb', 'files': list(ws_result['files']),
@@ -1050,7 +1028,6 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
                         log_fn('任务 #%s 已取消 RH 上的任务 %s' % (task['id'], web.get('task_id')))
                 except Exception as e:  # noqa: BLE001
                     log_fn('任务 #%s 取消 RH 任务失败(%r)(不影响成片)' % (task['id'], e))
-                _maybe_delogo(task, got, log_fn)
                 log_fn('任务 #%s 浏览器通道已取到原件: %s (RH 侧任务 %s 失败 → 积分已退回)'
                        % (task['id'], got, web.get('task_id') or '-'))
                 return {'ok': True, 'type': 'ai_rb', 'files': list(web['files']),
