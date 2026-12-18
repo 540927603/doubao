@@ -340,9 +340,7 @@ const app = createApp({
             accounts: [], allModels: [],
             cfg: { enabled: true, version: '', platforms: [], all: [] },
             status: [],
-            // 2026-12-14: 免费额度页(真免费通道)
             health: { list: [], loading: false },
-            free: { cfg: {}, list: [], loading: false, msg: '', models: [] },
             // 2026-12-15: RB国内版任务表单(跟「视频专区-H3」同款: 参数+提示词+素材+任务列表)
             form: { preset: 'h3_fast', ratio: '16:9 (Widescreen)', quality: '720P',
                     duration: 15, prompt: '', refImages: [], refVideos: [], refAudios: [],
@@ -1996,58 +1994,9 @@ const app = createApp({
       else toast((r && r.msg) || '领取失败', 'error');
     }
 
-    // ── 免费额度页(2026-12-14): 真免费通道 ──
-    // 三类免费来源(扣分口径不同, 总后台看板按这个分类记账):
-    //   ① 福利免费视频额度 freeVideo  每周期 1 次 → 计费 sumPoint=0, 真·0 积分
-    //   ② 每日赠送积分桶  dailyGift    每天 30 分 → 只扣赠送桶, 付费桶不动
-    //   ③ 新人任务赠送    newbieTask   一次性
-    // 官方 OpenAPI 禁止免费积分用于 API 调用(code 821), 所以:
-    //   想吃免费视频额度 → 走 SKU 快速创作; 想用赠送桶跑长视频 → 走网页通道。
-    async function loadRbFree() {
-      state.rb.free.loading = true;
-      try {
-        const [c, s] = await Promise.all([
-          callApi('rb_free_config'),
-          callApi('rb_free_snapshot'),
-        ]);
-        if (c && c.ok) {
-          state.rb.free.cfg = c.data || {};
-          state.rb.free.models = (c.data && c.data.models) || [];
-        }
-        if (s && s.ok) state.rb.free.list = (s.data && s.data.list) || [];
-        else if (s && s.msg) state.rb.free.msg = s.msg;
-      } finally {
-        state.rb.free.loading = false;
-      }
-    }
-
-    async function rbFreeClaimGift(row) {
-      const r = await callApi('rb_free_claim_gift', (row && row.account_name) || '');
-      if (r && r.ok) { toast(r.msg || '已领取', 'success'); loadRbFree(); }
-      else toast((r && r.msg) || '领取失败', 'error');
-    }
-
-    function rbFreeTotal() {
-      const list = state.rb.free.list || [];
-      return {
-        accounts: list.length,
-        freeVideo: list.reduce((a, x) => a + (Number(x.free_video_remaining) || 0), 0),
-        gift: list.reduce((a, x) => a + (Number(x.activity_point) || 0), 0),
-        paid: list.reduce((a, x) => a + (Number(x.paid_point) || 0), 0),
-        claimed: list.filter(x => Number(x.daily_gift_granted) > 0).length,
-      };
-    }
-
-    function rbFreeGiftText(x) {
-      if (!x) return '—';
-      const amt = x.daily_gift_amount;
-      if (amt) return (Number(x.daily_gift_granted) > 0 ? '已领 ' : '未领 ') + amt + ' 分';
-      // 2026-12-15: 官网有时不给 dailyGift.amount → 以前显示「已领 ? 积分」。
-      // 官网不给数额时就显示**赠送桶余额**(那才是客户关心的"我还有多少分能跑")。
-      const gift = x.activity_point;
-      if (gift !== undefined && gift !== null && gift !== '') return '赠送桶 ' + gift + ' 分';
-      return '—';
-    }
+    // 2026-12-18: RB国内版任务页的「额度概览」面板与「账号额度」表按需求下线。
+    //   免费额度的三类来源与记账口径不变(见 app/bridge.py: rb_free_snapshot),
+    //   领赠送改在「RB工作流-账号池」页用「领积分 / 一键领取」按钮。
 
     // ── RB国内版任务 · 导演台画布(2026-12-14) ──
     // 1:1 对齐「光影AI」导演台: 左侧导航栏(列表/分组/文件树) + 中间画布(可拖拽节点/
@@ -4297,10 +4246,9 @@ const app = createApp({
         loadRbAccounts();
         if (p === 'rb_flows') loadRbAllModels();
         if (p === 'rb_tasks') loadRbTasks();
-        // 2026-12-14: RB国内版任务(画布) —— 进页拉一次额度快照 + 本地 H3 预设档位
+        // 2026-12-18: RB国内版任务(画布) —— 进页拉本地 H3 预设档位 + 任务列表(额度展示已下线)
         if (p === 'rb_free') {
           state.rb.platform = 'rh_cn';
-          loadRbFree();
           loadRbPresets();
           loadRbTasks();
             // 2026-12-18: 下拉里要列出可用的 RH 账号(含今日用量/封号状态)
@@ -12007,14 +11955,13 @@ const app = createApp({
              h3PickMedia, h3RemoveMedia, h3Size,
              // ── RB工作流(2026-12-13): 模板要用到的必须从 setup() return 暴露, 否则渲染报错白屏
              rbPlatformOf, rbPlatformHint, rbNeedsPaste, rbHasBrowser, rbRunsLeft, rbStatusOf, rbClaimGift,
-            loadRbFree, rbFreeClaimGift, rbFreeTotal, rbFreeGiftText,
              rbPoolStatus, rbBrowserLogin, rbLogin, rbRemoveAcc, rbSyncAcc,
              rbHealthCheck, rbHealthOf, rbHealthChip, rbRelogin,
              loadRbAccounts, loadRbConfig, rbTaskAccount, rbUsableAccounts, rbAccUsageText, rbAccDailyText, rbSetAccLimit,
              // RB国内版任务画布(2026-12-14) rbSelfcheck, loadRbPresets, rbPreset, rbOptRun, rbCanvasSubmit, rbCanvasTick,
              loadRbPresets,
              // 2026-12-17 修: 模板用到的这些必须在 setup() return 里暴露, 否则渲染报错白屏
-             accName, accStatus, assetAtItems, assetCtxCanvas, assetCtxForm, assetItems, assetLibFiltered, assetLibLoad, bvBatchLabel, failDoubaoReply, failSummary, fmtResult, fsgLoadProxies, fsgLoadStudio, fsgTaskStatus, fsgWebCancel, fsgWebLogin, groupHasOn, h3Size, loadRbConfig, navLabel, rbFreeGiftText, rbFreeTotal, rbHealthChip, rbHealthOf, rbPlatformHint, rbPreset, rbRunsLeft, rbStatusOf, resultOf, statusChip, tutNext,
+             accName, accStatus, assetAtItems, assetCtxCanvas, assetCtxForm, assetItems, assetLibFiltered, assetLibLoad, bvBatchLabel, failDoubaoReply, failSummary, fmtResult, fsgLoadProxies, fsgLoadStudio, fsgTaskStatus, fsgWebCancel, fsgWebLogin, groupHasOn, h3Size, loadRbConfig, navLabel, rbHealthChip, rbHealthOf, rbPlatformHint, rbPreset, rbRunsLeft, rbStatusOf, resultOf, statusChip, tutNext,
              rbClaimAllGifts, rbProjects, rbSelectProject, rbNewProject, rbRemoveProject,
              rbQualities, rbTaskPreset, rbFormPickImages, rbFormPickVideos, rbFormPickAudios,
              isRbTask, rbFailInfo, failAccName,

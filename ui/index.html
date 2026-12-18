@@ -6630,27 +6630,6 @@
           <!-- RB国内版任务(2026-12-15): 表单式提交(跟「视频专区-H3」同款) + 任务列表
                画布(多镜头编排)收进下面的「进阶」折叠区, 默认不展开。 -->
           <template v-else-if="page === 'rb_free'">
-            <div class="panel panel-pad mb12">
-              <div class="panel-hd"><span class="t">额度概览</span>
-                <span class="sub">只吃 RunningHub 免费额度(每日赠送桶 + 福利免费视频次数) · 付费积分桶全程不动</span>
-                <span class="right">
-                  <button class="btn" :disabled="rb.free.loading" @click="loadRbFree">
-                    <x-ico n="coin" :s="14"></x-ico>{{ rb.free.loading ? '刷新中…' : '刷新额度' }}
-                  </button>
-                </span>
-              </div>
-              <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
-                <span class="chip ok"><span class="d"></span>账号 {{ rbFreeTotal().accounts }}</span>
-                <span class="chip violet"><span class="d"></span>免费视频次数 {{ rbFreeTotal().freeVideo }}</span>
-                <span class="chip"><span class="d"></span>赠送桶合计 {{ rbFreeTotal().gift }} 分</span>
-                <span class="chip" :class="rbFreeTotal().paid > 0 ? 'warn' : 'ok'"><span class="d"></span>付费桶 {{ rbFreeTotal().paid }} 分</span>
-                <span class="chip"><span class="d"></span>今日已领 {{ rbFreeTotal().claimed }} 个号</span>
-              </div>
-              <div class="banner" v-if="rb.free.msg" style="margin-top:12px;margin-bottom:0">
-                <span class="bmsg">{{ rb.free.msg }}</span>
-              </div>
-            </div>
-
             <!-- 生成表单 -->
             <div class="panel panel-pad mb12">
               <div class="panel-hd"><span class="t">发起生成</span>
@@ -6833,33 +6812,6 @@
                 </div>
               </div>
             </details>
-
-            <!-- 各账号额度(挑号用) -->
-            <div class="panel panel-pad mt12" v-if="rb.free.list.length">
-              <div class="panel-hd"><span class="t">账号额度</span>
-                <span class="sub">提交时自动挑号: 有免费视频次数先吃(0 分), 否则用赠送桶; 不够就领赠送 / 换号</span>
-              </div>
-              <div class="tbl" style="margin-top:12px">
-                <div class="tbl-row tbl-hd" style="grid-template-columns: 1.3fr .9fr .8fr .9fr 1fr 1fr .8fr 1.5fr">
-                  <span>账号</span><span>健康</span><span>免费视频次数</span><span>每日赠送</span><span>赠送桶</span><span>付费桶</span><span>周期</span><span style="text-align:right">操作</span>
-                </div>
-                <div v-for="a in rb.free.list" :key="a.account_name" class="tbl-row" style="grid-template-columns: 1.3fr .9fr .8fr .9fr 1fr 1fr .8fr 1.5fr">
-                  <span class="c strong">{{ a.account_name }}</span>
-                  <span><span class="chip" :class="rbHealthChip(a.account_name).cls"><span class="d"></span>{{ rbHealthChip(a.account_name).text }}</span></span>
-                  <span class="c"><span class="chip" :class="Number(a.free_video_remaining) > 0 ? 'ok' : ''"><span class="d"></span>{{ a.free_video_remaining || 0 }} 次</span></span>
-                  <span class="c dim">{{ rbFreeGiftText(a) }}</span>
-                  <span class="c">{{ a.activity_point || 0 }}</span>
-                  <span class="c" :class="Number(a.paid_point) > 0 ? 'warn' : 'dim'">{{ a.paid_point || 0 }}</span>
-                  <span class="c dim">{{ a.free_period_no || '—' }}</span>
-                  <span class="c acts" style="text-align:right">
-                    <button class="lnk" v-if="rbHealthOf(a.account_name) && rbHealthOf(a.account_name).health==='expired'"
-                            @click="rbRelogin(a)">重新登录</button>
-                    <button class="lnk" @click="rbFreeClaimGift(a)">领赠送</button>
-                    <button class="lnk" @click="loadRbFree">刷新</button>
-                  </span>
-                </div>
-              </div>
-            </div>
           </template>
 
           <!-- 工作流库: 全平台模型 -->
