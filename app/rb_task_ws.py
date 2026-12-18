@@ -38,9 +38,12 @@ SENTINEL_MARK = 'H3_INTENTIONAL_ERROR_AFTER_PREVIEW'
 # 只认 RH 自己的对象存储域名(厂商 originalUrls 不限域名, 我们收紧防 SSRF)
 _RH_HOSTS = ('www.runninghub.cn', 'runninghub.cn',
              'www.runninghub.ai', 'runninghub.ai')
-_STORAGE_RE = re.compile(r'^(rh-images\.xiaoyaoyou\.com'
-                         r'|rh-hk-images\.xiaoyaoyou\.com'
-                         r'|rh-comfyui\d+\.tos-[\w-]+\.volces\.com)$')
+# 只认 RH 自己的存储域名(厂商 originalUrls 不限域名, 我们收紧防 SSRF)。
+# temp/ 与 output/ 可能在不同桶(rh-comfyui01 / rh-images / rh-hk-images ...),
+# 所以按 RH 自有域名族放行, 而不是只认某一个固定桶名。
+_STORAGE_RE = re.compile(r'^(?:[\w-]+\.xiaoyaoyou\.com'
+                         r'|rh-[\w-]+\.tos-[\w-]+\.volces\.com'
+                         r'|rh-[\w-]+\.tos-[\w-]+\.volces\.com\.cn)$')
 
 
 # ── 厂商 output-media.js originalUrls 的移植 ────────────────────────
@@ -453,7 +456,16 @@ def run_task_ws(client, workflow_id, graph, prompt, instance_type='plus',
     def on_file(items):
         files_meta.extend(items)
         for item in items:
-            log('实时事件通道: 收到产物 %s' % str(item.get('filename'))[:120])
+            cos = str(item.get('cos_url') or '')
+            folder = ''
+            if '/temp/' in cos:
+                folder = ' /temp/(无水印原件)'
+            elif '/output/' in cos:
+                folder = ' /output/(RH 会加水印)'
+            log('实时事件通道: 收到产物 node=%s type=%s kind=%s %s%s'
+                % (str(item.get('node') or '-'), str(item.get('type') or '-'),
+                   str(item.get('kind') or '-'),
+                   str(item.get('filename'))[:110], folder))
 
     def on_terminal(mtype, data):
         terminal['type'] = mtype
