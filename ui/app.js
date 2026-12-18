@@ -3420,6 +3420,34 @@ const app = createApp({
       const m = s.match(/豆包(?:最后回复|回复|返回|原文)[:：]\s*([\s\S]+)$/);
       return m ? m[1].trim() : '';
     }
+    // ── RB 任务的失败详情(2026-12-18) ───────────────────────────────
+    function isRbTask(row) {
+      return String((row && row.type) || '').indexOf('ai_rb') === 0;
+    }
+    function failAccName(row) {
+      if (isRbTask(row)) return rbTaskAccount(row) || '(RH 账号还没回写)';
+      return accName(row);
+    }
+    function rbFailInfo(row) {
+      if (!row) return '';
+      let p = {};
+      try { p = JSON.parse(row.params || '{}') || {}; } catch (e) { p = {}; }
+      if (typeof p !== 'object') p = {};
+      const res = resultOf(row) || {};
+      const lines = [];
+      lines.push('档位: ' + (rbTaskPreset(row) || '—'));
+      lines.push('RH 账号: ' + (rbTaskAccount(row) || '(还没回写, 任务没跑到选号那步)'));
+      const rhTaskId = String(res.rb_task_id || p._rb_task_id || p.rb_task_id || '');
+      lines.push('RH 任务号: ' + (rhTaskId || '(没建单)'));
+      lines.push('退积分链: ' + (String(p.rb_plain || '1') === '0'
+        ? '已挂哨兵(任务按设计失败 → 积分原样退回)' : '普通模式(不挂哨兵)'));
+      lines.push('通道: ' + (res.free_channel || res.model || '—'));
+      if (res.points_used !== undefined && res.points_used !== null) {
+        lines.push('本次扣分: ' + res.points_used);
+      }
+      lines.push('最后进度: ' + (row.progress || '—'));
+      return lines.join('\n');
+    }
     async function openFailView(row) {
       state.failRow = row;
       state.failChain = [];
@@ -11989,6 +12017,7 @@ const app = createApp({
              accName, accStatus, assetAtItems, assetCtxCanvas, assetCtxForm, assetItems, assetLibFiltered, assetLibLoad, bvBatchLabel, failDoubaoReply, failSummary, fmtResult, fsgLoadProxies, fsgLoadStudio, fsgTaskStatus, fsgWebCancel, fsgWebLogin, groupHasOn, h3Size, loadRbConfig, navLabel, rbFreeGiftText, rbFreeTotal, rbHealthChip, rbHealthOf, rbPlatformHint, rbPreset, rbRunsLeft, rbStatusOf, resultOf, statusChip, tutNext,
              rbClaimAllGifts, rbProjects, rbSelectProject, rbNewProject, rbRemoveProject,
              rbQualities, rbTaskPreset, rbFormPickImages, rbFormPickVideos, rbFormPickAudios,
+             isRbTask, rbFailInfo, failAccName,
              rbFormDurations, rbFormHasAspect, rbFormSyncPreset,
              rbFormTemplate, rbFormSmartPrompt, rbFormSubmit,
              rbCanvasLoad, rbCanvasSave, rbNewList, rbNewGroup, rbRemoveGroup, rbAssetToGroup,

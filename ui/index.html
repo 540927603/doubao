@@ -6747,12 +6747,13 @@
                   <span class="c dim">{{ rbTaskPreset(row) }}</span>
                   <span class="c dim" :title="rbTaskAccount(row)">{{ rbTaskAccount(row) || '—' }}</span>
                   <span class="c strong" :title="row.prompt">{{ row.prompt }}</span>
-                  <span class="c"><span class="chip" :class="statusChip(row.status).cls"><span class="d"></span>{{ statusChip(row.status).txt }}</span></span>
+                  <span class="c"><span class="chip" :class="statusChip(row.status).cls" :title="row.error || ''"><span class="d"></span>{{ statusChip(row.status).txt }}</span></span>
                   <span class="c dim" :title="row.progress">{{ row.progress || '—' }}</span>
                   <span class="c dim" :title="fmtResult(row)">{{ fmtResult(row) || '—' }}</span>
                   <span class="c dim">{{ fmtDur(row) }}</span>
                   <span class="c acts">
                     <button v-if="row.status==='done'" class="lnk" @click="openTaskView(row)">查看</button>
+                    <button v-if="row.status==='failed' || row.status==='canceled'" class="lnk fd-view-lnk" @click="openFailView(row)">看原因</button>
                     <button v-if="row.status==='done' && (resultOf(row).files || []).length" class="lnk ok"
                             @click="revealTaskFile(row, 'files')">打开文件</button>
                     <button v-if="row.status==='failed' || row.status==='canceled'" class="lnk" @click="retryTask(row)">重试</button>
@@ -7281,7 +7282,7 @@
     <template v-if="failRow">
       <div class="fd-head">
         <span class="fd-title">#{{ failRow.id }} · {{ (typePages[failRow.type] || {}).noun || failRow.type }}任务</span>
-        <span class="fd-meta">{{ fmtTime(failRow.created_at) }} · 耗时 {{ fmtDur(failRow) }} · 账号 {{ accName(failRow) }}</span>
+        <span class="fd-meta">{{ fmtTime(failRow.created_at) }} · 耗时 {{ fmtDur(failRow) }} · 账号 {{ failAccName(failRow) }}</span>
       </div>
       <div class="fd-sum">
         <div class="fd-cap bad">一句话总结</div>
@@ -7290,6 +7291,10 @@
       <div v-if="failDoubaoReply(failRow)" class="fd-block">
         <div class="fd-cap warn">豆包最后回复</div>
         <div class="fd-reply">{{ failDoubaoReply(failRow) }}</div>
+      </div>
+      <div v-if="isRbTask(failRow)" class="fd-block">
+        <div class="fd-cap">RB 通道信息</div>
+        <div class="pre-text">{{ rbFailInfo(failRow) }}</div>
       </div>
       <div class="fd-block">
         <div class="fd-cap">错误信息(全文)</div>
