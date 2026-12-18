@@ -913,14 +913,20 @@ def run_task(platform: str, token: str, params: dict, on_progress=None, log=None
                 % (dest, len(data), (res.get('url') or '')[:90]))
             local.append(dest)
             break
-        # 拿到文件后**主动把 RH 上那条任务取消掉**:
+        # 拿到文件后**主动把 RH 上那条任务清掉**(先取消再删除):
         # 否则它在 RH 的任务列表里一直显示"生成中" → 占着账号的"在跑任务"名额
-        # → 后面建单会撞 423 CREATE_MAX_TASKS_LIMIT(客户 2026-12-17 看到的现象)
+        # → 后面建单会撞 423 CREATE_MAX_TASKS_LIMIT(客户 2026-12-17 看到的现象);
+        # 而且 RH 每号只留 ~10 条任务历史, 不删就堆满了(2026-12-18)
         try:
             if client.cancel_task(task_id):
                 log('浏览器通道: 已取消 RH 上那条任务(%s), 不让它占名额' % task_id)
         except Exception as e:  # noqa: BLE001
             log('浏览器通道: 取消 RH 任务失败(%r)(不影响成片)' % (e,))
+        try:
+            if client.delete_task(task_id):
+                log('浏览器通道: 已删除 RH 上那条任务(%s), 不占 10 条历史额度' % task_id)
+        except Exception as e:  # noqa: BLE001
+            log('浏览器通道: 删除 RH 任务失败(%r)(不影响成片)' % (e,))
         return {'task_id': task_id, 'files': local}
     except Exception as e:  # noqa: BLE001
         log('浏览器通道失败(退回 API 通道): %r' % (e,))
