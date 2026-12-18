@@ -2844,19 +2844,31 @@ const app = createApp({
         return toast('「' + (cur.name || '这个档位') + '」要用参考图: 至少给这个分镜加 1 张', 'warn');
       }
       const cp = rbPreset() || {};
+      // 2026-12-18: 素材按当前档位的槽位上限截断(多传的引擎会静默丢掉, 用户看不出来)
+      const imgs = refs.filter(a => a.media === 'image');
+      const vids = refs.filter(a => a.media === 'video');
+      const auds = refs.filter(a => a.media === 'audio');
+      const capI = rbFormMaxImages();
+      const capV = rbFormMaxVideos();
+      const capA = rbFormMaxAudios();
+      if (imgs.length > capI || vids.length > capV || auds.length > capA) {
+        toast('「' + (cp.name || '这个档位') + '」最多 ' + capI + ' 张图 / ' + capV
+              + ' 段视频 / ' + capA + ' 段音频, 多余的这次不生效', 'warn');
+      }
       const params = {
         rb_platform: 'rh_cn',
         rb_free: 1,                      // 走免费额度通道(赠送桶/福利免费视频额度)
         rb_preset: cp.key || c.preset,   // 跟表单选的那个档位走(画布自己没有选择器)
         rb_params: {
           prompt: String(node.prompt),
-          duration: Number(state.rb.form.duration) || Number(c.duration) || 15,
+          duration: (cp.kind || 'video') === 'image' ? 0
+                    : (Number(state.rb.form.duration) || Number(c.duration) || 15),
           aspectRatio: state.rb.form.ratio || c.ratio,
           quality: state.rb.form.quality || c.quality,
         },
-        ref_images: refs.filter(a => a.media === 'image').map(a => a.path),
-        ref_videos: refs.filter(a => a.media === 'video').map(a => a.path),
-        ref_audios: refs.filter(a => a.media === 'audio').map(a => a.path),
+        ref_images: capI ? imgs.slice(0, capI).map(a => a.path) : [],
+        ref_videos: capV ? vids.slice(0, capV).map(a => a.path) : [],
+        ref_audios: capA ? auds.slice(0, capA).map(a => a.path) : [],
       };
       node.status = '排队中';
       node.msg = '';
