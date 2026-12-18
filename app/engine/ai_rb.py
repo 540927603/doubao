@@ -238,7 +238,8 @@ def run(task: dict, api, on_progress, save_params=None) -> dict:
     ok = False
     try:
         res = _run_with_account(task, api, on_progress, save_params,
-                                platform, token, params, account, account_name)
+                                platform, token, params, account, account_name,
+                                accounts)
         ok = True
         return res
     finally:
@@ -260,7 +261,7 @@ def run(task: dict, api, on_progress, save_params=None) -> dict:
 
 
 def _run_with_account(task, api, on_progress, save_params, platform, token,
-                      params, account, account_name):
+                      params, account, account_name, accounts=None):
     # 已选定账号后的执行主体(原来 run() 里选号之后的那段)
     label = 'RB工作流'
     # 2026-12-18: 回写「这条任务实际用了哪个号」→ 任务列表的「账号」列。
@@ -2061,7 +2062,7 @@ def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id, sa
             try:
                 # 连账号一起落库: 看门狗判失败时才知道该删哪个号上的哪条 RH 任务
                 save_params(task['id'], {'_rb_task_id': task_id,
-                                         'rb_account_used': str(acc.get('account_name') or '')})
+                                         'rb_account_used': str((account or {}).get('account_name') or '')})
             except Exception as e:  # noqa: BLE001
                 log_fn('提交状态落库失败(忽略): %s' % e)
         log_fn('免费额度提交成功: task_id=%s isFree=%s 扣算力=%s'
