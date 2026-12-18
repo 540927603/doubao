@@ -347,7 +347,7 @@ const app = createApp({
             form: { preset: 'h3_fast', ratio: '16:9 (Widescreen)', quality: '720P',
                     duration: 15, prompt: '', refImages: [], refVideos: [], refAudios: [],
                     busy: false, smarting: false, smartTask: 0,
-                    browser: false,   // 浏览器通道(退积分模式下自动开)
+                    browser: false,   // 浏览器通道(兜底, 默认不用)
                     },
             // 2026-12-14: RB国内版任务 · 导演台画布(导航栏 + 画布 + 智能导演)
             canvas: { preset: 'h3_fast', ratio: '16:9 (Widescreen)', quality: '720P',
@@ -2618,9 +2618,11 @@ const app = createApp({
           ref_videos: f.refVideos.map(x => x.path),
           ref_audios: f.refAudios.map(x => x.path),
           // 只做退积分(厂商同款): 挂哨兵 → 任务失败 → 积分原样退回(0 消耗),
-          // 成片由浏览器通道从 RH 实例取回(所以浏览器通道恒开 ✓)
+          // 成片由 RH 实时事件 WebSocket 通道从执行事件里的 cos_url 取回(纯网络, 不用浏览器)
           rb_plain: '0',
-          rb_browser: '1',
+          rb_ws: '1',
+          // 浏览器通道降为兜底(默认不开): 它重、会被 V8 堆爆, 需要时再手动传 rb_browser='1'
+          rb_browser: '0',
         };
         const r = await callApi('task_add', 'ai_rb', f.prompt, '', params, 0);
         if (!r || !r.ok) return toast((r && r.msg) || '提交失败', 'error');

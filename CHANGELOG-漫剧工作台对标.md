@@ -316,3 +316,41 @@ grep -n "def drama_start" app/bridge.py
 
 ============================================================
 合计锚点 261 处
+
+
+## 2026-12-18 · RB 国内版任务: 退积分 + 出片同时成立(实时事件通道)
+
+**问题**: RB国内版任务(minimax h3 文戏)跑完是「退积分成立、成片拿不到」,
+最后报 `RuntimeError: 免费通道跑不通: 没有可用账号`。
+
+**根因(逐行对齐厂商 0.4.60 `lsd/asar/web-task-runtime.decoded.js` 定位)**:
+
+1. 厂商取原件走的是 `POST /task/connect` 返回的 `data.netWssSvc` → 连 WebSocket →
+   收 `'executed'` 事件里的 `cos_url`。我们此前只有浏览器通道, 而 ComfyUI iframe
+   的匹配写成了大小写敏感的 `'/comfyui'`(真实 URL 是 `/comfyUI.html`)→
+   浏览器**从来没挂上实例**, 事件一条也收不到。
+2. 任务一失败 RH 立刻回收实例 → 事后 `GET /history/<taskId>` 返回 `{}`、
+   `GET /view?...` 返回 404。**只有建单时就挂上事件流才抓得到原件。**
+
+**改动(锚点可直接 grep 核对)**:
+
+| 文件 | 锚点 | 改动 |
+| --- | --- | --- |
+| `app/rb_task_ws.py` | `def run_task_ws` | 新增: 纯 HTTP + WebSocket 取件通道(网页通道建单 → `/task/connect` 取 `netWssSvc` → 收 `executed` → 按厂商 `originalUrls` 规则取 `cos_url` 原件 → 兜底 `/view`) |
+| `app/rb_task_ws.py` | `class _StdWS` | 纯标准库 WebSocket 客户端(**握手必须 CRLF**, 用 LF 会被 nginx 直接掐断); 装了 `websockets` 就用它, 没装也能跑 → **零新依赖** |
+| `app/rb_task_ws.py` | `def original_urls` | 厂商 `output-media.js originalUrls` 移植: 优先 `storageUrl`/`cos_url`, 要求文件名一致 + 落在 `/output/` + 不带 `format`/`force_size`/`preview`/`x-tos-process`/`imageMogr2` 这些加水印的参数 |
+| `app/rb_client.py` | `def task_progress_connect` | 厂商同款: 建单后再 `/task/connect` 才拿得到 `netWssSvc` |
+| `app/rb_client.py` | `def delete_task` / `def cleanup_tasks` | RH 账号只留约 10 条任务历史, 满了直接 `CREATE_MAX_TASKS_LIMIT` → 建单前先清已终态旧任务 |
+| `app/rb_client.py` | `def submit_workflow` | 支持复用 `client_id` 并回传 `ws_url`; 撞 `CREATE_MAX_TASKS_LIMIT` 自动清理后重试 |
+| `app/rb_client.py` | `def instance_history` | 厂商 `web-session taskHistory` 同款(`/history/<taskId>?Rh-Comfy-Auth=..&Rh-Identify=..&workflowId=..`) |
+| `app/engine/ai_rb.py` | ③·5 取原件通道 | 取件通道改为「实时事件 WebSocket」优先, 浏览器通道降为兜底; **退积分模式下拿不到成片就直接失败, 绝不回落会扣分的 API 通道** |
+| `app/rb_web_run.py` | `DEADLINE_SEC` | 删掉假「点运行」逻辑(原来只 evaluate 了 `#app`, 根节点其实是 `#appVue`, 还写了误导日志); ComfyUI iframe 匹配改大小写不敏感; 超时 420s → 3600s |
+| `ui/app.js` | `rb_ws: '1'` | 前端默认走实时事件通道, 浏览器通道默认关闭 |
+
+**验收**(账号 18520314905, minimax h3 文戏 5 秒, 真任务):
+
+- 退积分成立: 净消耗 **0.00 分**(赠送桶 30.0 → 30.0)
+- 出片成立: **1664x928 / 24fps / 5.17s / 带音轨 / 2.1MB**, 水印相关度 **0.344(无水印)**
+- `websockets` 库路径与**纯标准库**路径各跑通一次
+- 回归自检: `scripts/t15_rb_h3_check.py`(三档工作流 + 退积分链守卫, 全通)
+- 端到端验收: `scripts/t15_rb_refund_check.py`(`rb_ws=1`)
