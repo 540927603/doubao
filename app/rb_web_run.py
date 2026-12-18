@@ -16,11 +16,12 @@
 """
 import base64
 import json
+import re
 import os
 import time
 import uuid
 
-DEADLINE_SEC = 420          # 整条流程最多 7 分钟, 超时退回 API 通道
+DEADLINE_SEC = 3600         # 整条流程最多 60 分钟(厂商 runner.json timeoutMin=60; 15秒文戏实测要跑20分钟)
 HISTORY_EVERY = 4           # 轮询实例历史的间隔
 
 
@@ -191,13 +192,17 @@ _JS_DOWNLOAD = """async (f) => {
   let viewUrl = '/view?' + params.toString();
   try { if (api && typeof api.apiURL === 'function') viewUrl = api.apiURL(viewUrl); } catch (e) {}
   const abs = new URL(viewUrl, location.href).href;
-  const OK_HOSTS = ['rh-images-tos.xiaoyaoyou.com', 'rh-images.xiaoyaoyou.com'];
+  const OK_HOSTS = ['rh-images-tos.xiaoyaoyou.com', 'rh-images.xiaoyaoyou.com',
+                    'rh-hk-images.xiaoyaoyou.com'];
+  // 厂商 output-media.js 接受: rh-images*.xiaoyaoyou.com 与 rh-comfyui<N>.tos-*.volces.com
+  const okHost = (h) => OK_HOSTS.indexOf(h) >= 0
+      || (h.indexOf('rh-comfyui') === 0 && h.indexOf('.volces.com') > 0);
   // 前缀型地址(只有目录, 没有文件名) → 拼上文件名就是成品地址
   const join = (u) => {
     try {
       const url = new URL(u, location.href);
       if (!/^https?:$/.test(url.protocol)) return '';
-      if (OK_HOSTS.indexOf(url.hostname) < 0) return '';
+      if (!okHost(url.hostname)) return '';
       const last = decodeURIComponent(url.pathname.split('/').pop());
       if (last !== f.filename && url.pathname.slice(-1) === '/') {
         url.pathname = url.pathname + f.filename;
@@ -220,10 +225,21 @@ _JS_DOWNLOAD = """async (f) => {
     } catch (e) { return false; }
   };
   const cands = [];
+  // 厂商 originalUrls(): storageUrl 优先(原文件地址, 没有转码参数)
+  if (f.storage_url && clean(f.storage_url)) cands.push(f.storage_url);
   // 厂商的 storageUrl = cos_url → 那是**原文件**地址(没有转码参数)
   if (f.cos_url && clean(f.cos_url)) cands.push(f.cos_url);
   try { const cu = new URL(abs).searchParams.get('cos_url'); if (cu && clean(cu)) cands.push(cu); } catch (e) {}
   cands.push(abs);
+  // 厂商 resolveFiles(): 还带 fullpath / format / frame_rate -- 少了 fullpath 时
+  // RH 的 /view 找不到任务容器里的文件 -> 这条作为兜底再试一次
+  if (f.fullpath) {
+    const p2 = new URLSearchParams(params);
+    p2.set('fullpath', f.fullpath);
+    if (f.format) p2.set('format', f.format);
+    try { const u2 = new URL('/view?' + p2.toString(), location.href).href;
+      if (u2 !== abs) cands.push(u2); } catch (e) {}
+  }
   const tried = [];
   for (const c of cands) {
     try {
@@ -306,7 +322,11 @@ def pick_output(files, primary_ids=()):
         # 厂商规则: kind = type==='output' ? 'original' : 'temp'
         # type='temp' 的是预览(服务器转码版, 带水印) → 只认 output(原件)
         is_original = str(f.get('type') or 'output') == 'output'
-        return (0 if is_original else 1,
+        # ★ 主输出优先(learned_latent_* = 原始字节 = 无水印 ✓);
+        #   AnimateDiff_* 是我们嫁接链的产物(重新编码过 → 带水印 ✗) → 排后面
+        is_main = name.startswith('learned_latent') or name.startswith('latent')
+        return (0 if is_main else 1,
+                0 if is_original else 1,
                 0 if str(f.get('node')) in prim else 1,
                 0 if is_video else 1,
                 0 if is_vhs else 1,
@@ -559,36 +579,28 @@ def run_task(platform: str, token: str, params: dict, on_progress=None, log=None
             log('浏览器通道: 打开工作流页失败(%r)' % (e,))
 
         _seen_tasks = []
-        # ③ 建单: **优先让页面自己提交**(厂商同款: 他们在页面上点"运行", 由网页会话建单 →
-        #    走网页那条路, **不受 OpenAPI 建单上限(423 CREATE_MAX_TASKS_LIMIT)限制** ✓)
-        # ③ 建单: **在页面里用网页会话发**(厂商同款 ——
-        #    他们的 submissionRejection 指向 task/create|task/submit, 但是在**网页会话**里发的 →
-        #    走网页那条额度, **不受 OpenAPI 建单上限(423 CREATE_MAX_TASKS_LIMIT)限制** ✓)
-        step('浏览器通道: 用页面会话建单…')
-        task_id = ''
-        try:
-            res = page.evaluate("""async (args) => {
-                const r = await fetch('/task/create', {
-                    method: 'POST', credentials: 'include',
-                    headers: {'Content-Type': 'application/json',
-                              'x-rh-funnel-scene': 'workflow_run'},
-                    body: JSON.stringify(args.body)});
-                let j = null;
-                try { j = await r.json(); } catch (e) { j = {code: r.status, msg: 'parse error'}; }
-                return j;
-            }""", {'body': _create_body(workflow_id, api_prompt, graph)})
-            if isinstance(res, dict):
-                data = res.get('data') if isinstance(res.get('data'), dict) else {}
-                task_id = str(data.get('taskId') or data.get('task_id') or '')
-                log('浏览器通道: 页面会话建单 code=%s task_id=%s' % (res.get('code'), task_id))
-                if not task_id:
-                    log('浏览器通道: 页面建单没成功 msg=%s' % str(res.get('msg') or '')[:200])
-        except Exception as e:  # noqa: BLE001
-            log('浏览器通道: 页面会话建单失败(%r)' % (e,))
+        # ③ 建单: **网页通道建单**(厂商同款 —— 厂商 runner.json 明写:
+        #    web = 每个账号自己的后台登录页直接调用官网工作台/任务接口(默认, 非会员可用);
+        #    而 OpenAPI 那条**只能花付费积分**(RH 原话: 免费积分不可用于 API 调用)
+        #    → 退积分模式只能走网页通道 ✓, 也不撞 OpenAPI 的 423 次数上限 ✓)
+        #    浏览器这边**只负责挂在实例上等产物**, 不负责建单 ✓
+        #    (厂商的分工: 建单走接口/网页, 取产物走页面 ✓)
+        step('浏览器通道: 网页通道建单…')
+        task_id = str(params.get('rb_task_id') or '').strip()
         if not task_id:
-            step('浏览器通道: 页面会话建单没成, 改用 API 建单…')
-            task_id = _submit(client, workflow_id, api_prompt, graph, log)
+            try:
+                _res = client.submit_workflow(
+                    workflow_id, api_prompt,
+                    instance_type=str(params.get('rb_instance_type') or 'plus'),
+                    graph=graph)
+                task_id = str((_res or {}).get('task_id') or '')
+                log('浏览器通道: 网页通道已建单 task_id=%s ✓(走网页额度)'
+                    % (task_id or '(空)'))
+            except Exception as e:  # noqa: BLE001
+                log('浏览器通道: 网页通道建单失败(%r)' % (e,))
+                task_id = ''
         if not task_id:
+            log('浏览器通道: 没建到单(网页通道建单失败), 本次放弃')
             return None
 
         # 装观察层(厂商 automation.js 同款): 页面的一切通信都会被记录
@@ -613,6 +625,18 @@ def run_task(platform: str, token: str, params: dict, on_progress=None, log=None
                 return
             log('浏览器通道: 页面请求 %s → %s'
                 % (url.replace('https://www.runninghub.cn', '')[:120], resp.status))
+            # ★ 把页面请求的**头**打出来: mission 令牌(建单必需)是页面加的请求头,
+            # 名字我们不知道 → 抓一次就知道(厂商 web-exec.js 是混淆的, 只能这么看)
+            if '/task/' in url or '/api/' in url:
+                try:
+                    hdrs = resp.request.headers or {}
+                    keys = sorted(hdrs.keys())
+                    log('浏览器通道: 该请求的头: %s' % json.dumps(keys, ensure_ascii=False)[:600])
+                    for k in keys:
+                        if re.search(r'mission|task|token|sign|auth|rh-', k, re.I):
+                            log('浏览器通道:   %s = %s' % (k, str(hdrs[k])[:80]))
+                except Exception as e:  # noqa: BLE001
+                    log('浏览器通道: 读请求头失败(%r)' % (e,))
             if '/task/' in url:
                 try:
                     import re as _re
@@ -666,7 +690,12 @@ def run_task(platform: str, token: str, params: dict, on_progress=None, log=None
         while time.time() < deadline:
             alive = False
             for f in page.frames:
-                if '/comfyui' in (f.url or ''):
+                # 厂商 selectors.json editorFramePathPattern: comfyUI.html 或 comfyuiView/comfyui
+                # 实测 RH 的编辑器 iframe 是 https://www.runninghub.cn/comfyUI.html(大写 UI!)
+                # 原来用 '/comfyui' in url 判断(大小写敏感) -> 永远找不到这个 iframe
+                # -> 浏览器通道从来没真正挂上实例(这就是'跑完没成片'的根因)
+                _fu = (f.url or '').lower()
+                if '/comfyui.html' in _fu or '/comfyuiview/comfyui' in _fu:
                     cf = f
                     break
             if cf is not None:
@@ -729,6 +758,10 @@ def run_task(platform: str, token: str, params: dict, on_progress=None, log=None
                                 format: String(f.format || '').slice(0, 40),
                                 fullpath: String(f.fullpath || '').slice(0, 300),
                                 cos_url: String(f.cos_url || f.cosUrl || '').slice(0, 12000),
+                                storage_url: String(f.storageUrl || f.storage_url || '').slice(0, 12000),
+                                tos_url: String(f.tos_url || '').slice(0, 12000),
+                                file_url: String(f.file_url || '').slice(0, 12000),
+                                url: String(f.url || '').slice(0, 12000),
                                 creation_time: f.creation_time || f.createdAt || f.createTime || 0,
                                 node: String(d.node || '')});
                         }
@@ -752,8 +785,41 @@ def run_task(platform: str, token: str, params: dict, on_progress=None, log=None
                     return {'task_id': task_id, 'files': []}
             except Exception:  # noqa: BLE001
                 pass
-            # 产物只来自观察层(网络层, Python 侧捕获) —— 不 evaluate 页面(会卡死)
+            # 产物: ① 观察层(网络层, Python 侧捕获 ✓ 不卡) ② 页面里的 ComfyUI 历史(带超时 ✓)
             files = list(found)
+            # ★ 厂商同款(automation.js captureExecuted): 主输出节点执行完的**那一刻**
+            #   ComfyUI 就把 executed 事件推过来了 —— 里面带 cos_url/storageUrl = **原文件地址**
+            #   (RH 不保留原件, 事件不来就永远拿不到 ✓ 这就是之前"跑完没成片"的根因)
+            if not files:
+                try:
+                    ev = cf.evaluate('() => (window.__rbFiles || [])')
+                    if ev:
+                        for f in ev:
+                            if f not in files:
+                                files.append(f)
+                        log('浏览器通道: 收到 executed 事件产物 %d 个(第一个 %s)'
+                            % (len(ev), (ev[0] or {}).get('filename')))
+                except Exception as e:  # noqa: BLE001
+                    log('浏览器通道: 读 executed 事件异常(%r)' % (e,))
+            if not files:
+                try:
+                    got = cf.evaluate(_JS_HISTORY, task_id)   # 内含 8s 超时竞速 ✓
+                    files = list(got.get('files') or [])
+                except Exception as e:  # noqa: BLE001
+                    log('浏览器通道: 读实例历史异常(%r)' % (e,))
+            if not files:
+                # 厂商同款兜底(web-session.js taskHistory):
+                #   GET /history/<taskId>?Rh-Comfy-Auth=..&Rh-Identify=..&workflowId=..
+                #   失败任务的产物 RH **不登记**(fileUrl=null), 但实例里还有 → 靠这条捞原件
+                #   (实例释放后这条就空了 → 它只是兜底, 主路是上面的实时事件 ✓)
+                try:
+                    hf = client.instance_history(task_id, workflow_id, identify)
+                    if hf:
+                        files = list(hf)
+                        log('浏览器通道: 从实例历史(/history)取到产物 %s'
+                            % (hf[0] or {}).get('filename'))
+                except Exception as e:  # noqa: BLE001
+                    log('浏览器通道: 读实例历史(/history)异常(%r)' % (e,))
             if files:
                 break
             time.sleep(2)
@@ -769,7 +835,8 @@ def run_task(platform: str, token: str, params: dict, on_progress=None, log=None
         # 只认成片: 跳过哨兵/预览那些(文件名带 INTENTIONAL_ERROR 或 PREVIEW 的)
         target = pick_output(files, primary_writer_ids(params.get('rb_graph') or {}))
         for f in ([target] if target else []):
-            direct = str(f.get('file_url') or '') or str(f.get('prefix') or '')
+            direct = (str(f.get('storage_url') or '') or str(f.get('file_url') or '')
+                     or str(f.get('tos_url') or '') or str(f.get('prefix') or ''))
             data = b''
             # 先用 Python 直链下(不碰页面 JS → 不会被页面忙死)
             if direct.startswith('http'):

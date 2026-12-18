@@ -607,6 +607,28 @@ def _run_web_workflow(task, api, on_progress, platform, token, params, account,
         #       ② 积分不足(414) → 领每日积分 → 换下一个号继续
         task_id = str(task_id_override or '').strip()
         quota_msgs = []
+        # ★ 厂商同款建单: POST /task/openapi/create + nodeInfoList
+        #   (参数按节点 id + 控件名写进"已保存的工作流" → 图被剪也不影响参数生效 ✓;
+        #    而且这是**另一套额度池** → 不撞网页那条的 423 建单上限 ✓)
+        # OpenAPI 那条**只能用付费积分**(RH 原话: 免费积分不可用于 API 调用) → 有付费余额才试
+        try:
+            _snap = client.free_snapshot()
+            _paid = float(_snap.get('paid_point') or 0)
+        except Exception:
+            _paid = 0.0
+        if not task_id and graph and _paid > 0:
+            try:
+                from .. import rb_h3 as _rb_h3
+                _slots = _rb_h3.find_slots(graph)
+                _list = _rb_h3.build_node_info_list(graph, '', None, None, None, None, _slots)
+                if _list:
+                    task_id = client.create_task_openapi(resolved, _list)
+                    log_fn('任务 #%s OpenAPI 建单 task_id=%s(参数 %d 项)'
+                           % (task['id'], task_id, len(_list)))
+            except Exception as e:  # noqa: BLE001
+                log_fn('任务 #%s OpenAPI 建单失败(%r), 改用网页建单' % (task['id'], e))
+        elif not task_id and graph:
+            log_fn('任务 #%s 走网页建单(免费积分不能用 OpenAPI: RH 明确免费积分不可用于 API 调用)' % task['id'])
         for attempt in range(1, 7):
             if task_id:
                 break
@@ -886,12 +908,24 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
         #   不挂 → 任务正常成功 → 发布节点把成片传上 TOS → API 通道直接下载 ✓。
         # 退积分是**默认**(厂商同款): 挂哨兵 → 任务判失败 → 积分原样退回(0 消耗),
         # 成片由浏览器通道从 RH 实例里取。只有用户明确选"普通模式"才不挂哨兵。
-        want_refund = str((params or {}).get('rb_plain') or '0') != '1'
+        # **只做退积分**(客户 2026-12-18 明确): 挂哨兵 → 任务失败 → 积分原样退回(0 消耗) ✓
+        want_refund = True
         graph, prompt = rb_h3.build(key, prompt=str(rb_params.get('prompt') or ''),
                                      duration=duration, ratio=ratio, quality=quality,
                                      media=uploaded, with_sentinel=want_refund)
     except Exception as e:  # noqa: BLE001
         raise RuntimeError('%s 工作流拼装失败: %s' % (label, e))
+
+    # ★ 扣分前的守卫: 退积分链不完整就别提交(提交了任务会成功 → 白扣积分)
+    try:
+        _ok, _why = rb_h3.check_refund_contract(graph)
+        if not _ok:
+            raise RuntimeError('%s 退积分链不完整(%s) —— 已放弃提交, 避免白扣积分' % (label, _why))
+        log_fn('任务 #%s 退积分链校验通过: %s' % (task['id'], _why))
+    except RuntimeError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        log_fn('任务 #%s 退积分链校验异常(%r)(忽略)' % (task['id'], e))
 
     log_fn('[RB诊断] 任务 #%s 工作流图已拼好: %d 节点 / %d 连线'
            % (task['id'], len(graph.get('nodes') or []), len(graph.get('links') or [])))
@@ -940,17 +974,63 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
     except Exception as e:  # noqa: BLE001
         log_fn('任务 #%s 清理旧任务失败(%r)(忽略)' % (task['id'], e))
 
-    # ③·5 先试浏览器同构通道(厂商同款): 同一实例里跑 → 取无水印原件
+    # ③·5 取原件通道(厂商同款): 纯 HTTP + RH 实时事件 WebSocket(**不开浏览器**)
+    #   厂商 0.4.60 就是靠 /task/connect 返回的 netWssSvc 收 'executed' 事件拿原件
+    #   (web-task-runtime.decoded.js: /task/create → /task/connect → WebSocket)。
+    #   2026-12-18 实测: 任务一失败 RH 立刻回收实例 → 事后 /history 返回 {}、/view 404,
+    #   浏览器通道也抓不到 → **只有建单时就挂上事件流**才拿得到成片(厂商就是这么干的)。
+    #   好处: 纯网络, 服务器上的 Chromium V8 堆爆不再影响出片。
     web_task_id = ''
-    # 退积分模式(带哨兵)时**必须走浏览器通道**才有成片:
-    #   哨兵链的顺序是 …→发布节点→convertAnything→故意报错的 VideoCombine,
-    #   错误节点在最后 → 任务判失败 → 积分退回 ✓, 但发布节点也不会执行
-    #   → **文件不会上传到 TOS**(产物记录 fileUrl=NULL) → 成片只在 ComfyUI 实例里
-    #   → 只有浏览器通道能从实例里拿到(厂商同款)。所以这里自动开, 不用用户勾。
     _rb = str((params or {}).get('rb_browser') or '0')
-    # 退积分模式默认走浏览器通道(成片只在实例里); 显式给 '0' 时不强制(服务器上验证用)
-    want_browser = (_rb == '1'
-                    or (_rb != '0' and bool(rb_h3._sentinel_ids(rb_h3.template(key)))))
+    _rb_ws = str((params or {}).get('rb_ws') or '1')
+    want_ws = (_rb_ws != '0')
+    # 浏览器通道退成兜底(默认不开): 它重、会被 V8 堆爆, 而且抓到的事件更少。
+    want_browser = (_rb == '1')
+    if want_ws:
+        ws_result = None
+        try:
+            from .. import rb_task_ws
+            ws_result = rb_task_ws.run_task_ws(
+                client, workflow_id, graph, prompt,
+                instance_type=str((params or {}).get('rb_instance_type') or 'plus'),
+                identify=str((account or {}).get('identify') or ''),
+                cookie=str((account or {}).get('cookie') or ''),
+                dest_dir=str((params or {}).get('dest_dir') or ''),
+                log=log_fn)
+        except Exception as e:  # noqa: BLE001
+            log_fn('任务 #%s 实时事件通道失败(%r)' % (task['id'], e))
+            ws_result = None
+        if ws_result and ws_result.get('files'):
+            got = ws_result['files'][0]
+            # 双保险: 把 RH 上那条任务取消掉(不然它在 RH 列表里一直"生成中",
+            # 占着账号的在跑名额 → 后面建单撞 423)
+            try:
+                if client.cancel_task(str(ws_result.get('task_id') or '')):
+                    log_fn('任务 #%s 已取消 RH 上的任务 %s'
+                           % (task['id'], ws_result.get('task_id')))
+            except Exception as e:  # noqa: BLE001
+                log_fn('任务 #%s 取消 RH 任务失败(%r)(不影响成片)' % (task['id'], e))
+            _maybe_delogo(task, got, log_fn)
+            log_fn('任务 #%s 实时事件通道已取到原件: %s (RH 侧任务 %s 已失败 → 积分已退回)'
+                   % (task['id'], got, ws_result.get('task_id') or '-'))
+            return {'ok': True, 'type': 'ai_rb', 'files': list(ws_result['files']),
+                    'files_wm': [], 'model': label,
+                    'rb_task_id': str(ws_result.get('task_id') or ''),
+                    'lastText': 'RB国内版任务 · %s · 无水印原件' % label}
+        if ws_result and ws_result.get('task_id'):
+            web_task_id = str(ws_result.get('task_id'))
+            log_fn('任务 #%s 实时事件通道没拿到原件(task_id=%s)'
+                   % (task['id'], web_task_id))
+        if want_refund and not want_browser:
+            # 退积分模式: 成片只在 ComfyUI 实例里, 实时事件流是**唯一**出路。
+            # 拿不到就立刻失败 —— 绝不往下走到会扣分的 API 通道
+            # (那边既拿不到成片, 还会白等三轮, 每次 6 分钟)。
+            raise RuntimeError(
+                '%s 退积分模式下实时事件通道没拿到成片(task_id=%s)。%s'
+                '任务已按设计失败, 积分已退回; 成片只在 ComfyUI 实例里, '
+                '要靠事件流在任务跑的时候挂着才抓得到。'
+                % (label, web_task_id or '-',
+                   ('原因: %s。' % str(ws_result.get('error'))[:120]) if ws_result else ''))
     if want_browser:
         web_params = dict(params or {})
         web_params['rb_workflow_id'] = workflow_id
@@ -978,13 +1058,15 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
                         'rb_task_id': str(web.get('task_id') or ''),
                         'lastText': 'RB国内版任务 · %s · 无水印原件' % label}
             # 浏览器已经建了单, 但没拿到原件 → 用同一个 task_id 继续等(别重复建单扣分)
-            web_task_id = str(web.get('task_id') or '')
+            web_task_id = str(web.get('task_id') or '') or web_task_id
             if want_refund:
-                # 退积分模式: 成片只在实例里, 浏览器通道是**唯一**出路;
-                # 拿不到就直接失败(别退回 API 通道 —— 那边既拿不到成片还会白折腾)
+                # 退积分模式: 成片只在实例里, 实时事件流是**唯一**出路;
+                # 拿不到就直接失败 —— **绝不退回 API 通道**(那边既拿不到成片, 还会撞次数上限)
                 raise RuntimeError(
-                    '%s 退积分模式下浏览器通道没拿到成片(实例历史/事件里都没产物)。'
-                    '任务已按设计失败, 积分已退回; 请把日志里「浏览器通道:」那几行发我。' % label)
+                    '%s 退积分模式下实时事件通道没拿到成片(task_id=%s)。'
+                    '任务已按设计失败, 积分已退回; 成片只在 ComfyUI 实例里, '
+                    '要靠事件流在任务跑的时候挂着才抓得到。'
+                    % (label, web_task_id or '-'))
 
     # ④ 建单 + 轮询 + 下载(复用网页通道)
     # RH 侧的 H3 链**偶发失败**(实测同一个图成功过、也失败过, 失败点还不同:
@@ -1107,6 +1189,11 @@ def _output_kinds(params):
 
 
 def _wait_output(client, task_id, kinds=('mp4',), attempts=8, gap=4, on_progress=None):
+    """取成片地址(三条路任一成功):
+      ① RH 的产物记录(getOutputs) → TOS 上的成品(任务成功时才有)
+      ② 实例会话(/view + 实例授权) → 实例里的原文件(任务失败/退积分时用这条)
+      ③ 产物登记是异步的 → 轮询等几拍
+    """
     """等 RH 的产物记录出现。
 
     坑(2026-12-16 实测): 任务判失败/成功的那一刻, 输出历史里**可能还没有**那一行

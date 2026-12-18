@@ -17,6 +17,7 @@
 
 import copy
 import json
+import time
 import os
 import re
 import sys
@@ -626,16 +627,15 @@ _SAVE_VIDEO_TPL = {
 
 
 def _add_save_video(graph):
-    """**不再补嫁接链**(2026-12-17)。
+    """**不再补嫁接链**(2026-12-18 客户实看视频定论)。
 
-    原来补 CreateVideo→SaveVideo 是为了让 RH 登记产物; 但它会**抢走 148 的输出连线**
-    → 299(VHS_VideoCombine) 的 images 只能改指 148 的输出0(VHS_FILENAMES)
-    → RH 校验直接 433 "Return type mismatch between linked nodes" → 一条都发不出去。
-    厂商的原图没有这条链, 而且他们的发布节点(ShellAgentPluginSaveVideoVHS)本来就登记产物
-    (实测发布出来的 'learned_latent_*.mp4' 就是它干的) → 不加也够。
+    我们以前补一条 CreateVideo→SaveVideo, 想让 RH 登记产物; 但它有两个害处:
+      ① 它把视频**重新编码**一遍 → RH 的水印就烙进去了(客户看视频确认: AnimateDiff_* 有水印 ✗)
+      ② 它**抢走 148 的输出连线** → 299 的 images 只能改指 VHS_FILENAMES → RH 校验 433 ✗
+    ⇒ 出片直接用**厂商的主输出**(VHS_VideoCombine, save_output=True → learned_latent_*.mp4,
+      原始字节 → **无水印** ✓✓✓), 不加任何东西 ✓
     """
     return graph
-
 
 
 def _drop_sentinel_chain(graph):
@@ -877,7 +877,9 @@ def _apply_media(graph, slots, media):
             if index < len(files):
                 _set_widget(node, widget, files[index])
             else:
-                _prune_loader(graph, loader_id)
+                # **不剪了**(2026-12-18): 厂商保留原图, 参数靠 nodeInfoList 按节点 id 写;
+                # 我们剪掉加载节点会把"参数写在哪"改掉 → RH 拿不到速度滑块/种子 → 发布节点崩 ✗
+                pass
     # 参考视频的原声链(视频 → 参考视频音频)默认不使用, 与厂商画布一致
     for index in sorted(slots.get('video_audios') or {}):
         _prune_loader(graph, slots['video_audios'][index])
@@ -1105,6 +1107,194 @@ def template(key):
 MIN_DURATION = 5
 
 
+def _widget_name(graph, node_id, prefer=()):
+    """取节点上某个控件的名字(厂商 fieldOf 的等价物)。"""
+    node = _nodes(graph).get(str(node_id))
+    if node is None:
+        return ''
+    names = []
+    for item in (node.get('inputs') or []):
+        widget = item.get('widget')
+        if widget is None:
+            continue
+        nm = str(widget.get('name') if isinstance(widget, dict) else item.get('name') or '')
+        if nm:
+            names.append(nm)
+    for want in prefer:
+        if want in names:
+            return want
+    return names[0] if names else ''
+
+
+def _freeze_seed(graph, kind='default', seed=None):
+    """★ 厂商同款(asar/generation-seed-binding.js freezeControl):
+
+        节点: default=id 11 / 满血=id 129, 类型 RandomNoise, 控件 noise_seed
+        把 control_after_generate 设成 **fixed**(默认是 randomize → RH 每次生成都重新随机
+        → H3 链产出多段 → 发布节点拿到 3 个值 → "too many values to unpack (expected 2)" → 没成片)
+        并把 noise_seed 定死。
+    """
+    nid = 129 if kind == 'h3_bf16' else 11
+    node = _nodes(graph).get(str(nid))
+    if node is None or str(node.get('type')) != 'RandomNoise':
+        return False
+    pairs = _node_widget_pairs(graph, nid)
+    idx = None
+    for i, (nm, _v) in enumerate(pairs):
+        if nm == 'noise_seed':
+            idx = i
+            break
+    widgets = node.get('widgets_values')
+    if isinstance(widgets, list) and idx is not None and idx + 1 < len(widgets):
+        if isinstance(widgets[idx + 1], str):
+            widgets[idx + 1] = 'fixed'
+    named = node.get('widgets_values_named')
+    if isinstance(named, dict) and 'control_after_generate' in named:
+        named['control_after_generate'] = 'fixed'
+    if idx is not None:
+        val = None
+        if isinstance(widgets, list) and idx < len(widgets):
+            val = widgets[idx]
+        try:
+            if seed is None:
+                seed = int(time.time() * 1000) % (2 ** 31)
+            widgets[idx] = int(seed)
+        except Exception:
+            pass
+    return True
+
+
+def _node_widget_pairs(graph, node_id):
+    """节点上 (控件名, 值) 的列表(按控件顺序) —— 厂商 fieldOf/inputs 的等价物。"""
+    node = _nodes(graph).get(str(node_id))
+    if node is None:
+        return []
+    w = node.get('widgets_values')
+    pairs = []
+    wi = 0
+    for item in (node.get('inputs') or []):
+        widget = item.get('widget')
+        if widget is None:
+            continue
+        nm = str(widget.get('name') if isinstance(widget, dict) else item.get('name') or '')
+        val = None
+        if isinstance(w, dict):
+            val = w.get(nm)
+        elif isinstance(w, list) and wi < len(w):
+            val = w[wi]
+        wi += 1
+        pairs.append((nm, val))
+    return pairs
+
+
+def _pick(graph, node_id, names):
+    """取节点上第一个命中的控件 (名字, 值)。"""
+    for nm, val in _node_widget_pairs(graph, node_id):
+        if nm in names and val is not None:
+            return nm, val
+    return '', None
+
+
+def check_refund_contract(graph):
+    """**扣分前的守卫**: 退积分链必须完整, 否则任务会成功 → 白扣积分。
+
+    验三件事(厂商原链):
+      ① 哨兵(故意报错)的 VHS_VideoCombine 在 mode=0 且**有输入连线**(没人消费 → 不会被执行 ✗)
+      ② 它下游的发布节点 ShellAgentPluginSaveVideoVHS 在 mode=0(它崩了 → 任务失败 → 退分 ✓)
+      ③ 主输出(VHS_VideoCombine, save_output=True)存在(成片靠它 ✓)
+    返回 (ok, 说明)
+    """
+    nodes = _nodes(graph)
+    err_nodes = [nid for nid, n in nodes.items()
+                 if str(n.get('type')) == 'VHS_VideoCombine'
+                 and 'INTENTIONAL_ERROR' in str(
+                     (n.get('widgets_values') or {}).get('filename_prefix', '')
+                     if isinstance(n.get('widgets_values'), dict) else '')]
+    if not err_nodes:
+        return False, '没有哨兵(故意报错)节点 → 任务会成功 → 白扣分'
+    for nid in err_nodes:
+        node = nodes[nid]
+        if int(node.get('mode', 0) or 0) != 0:
+            return False, '哨兵节点 %s 被旁路(mode=%s)' % (nid, node.get('mode'))
+        has_in = any((i.get('link') is not None) for i in (node.get('inputs') or []))
+        if not has_in:
+            return False, '哨兵节点 %s 没有输入连线 → 不会被执行 → 白扣分' % nid
+    pub = [nid for nid, n in nodes.items()
+           if str(n.get('type')) == 'ShellAgentPluginSaveVideoVHS']
+    if not pub:
+        return False, '没有发布节点(厂商原链的末端) → 哨兵链断了'
+    for nid in pub:
+        if int(nodes[nid].get('mode', 0) or 0) != 0:
+            return False, '发布节点 %s 被旁路 → 哨兵链断了 → 白扣分' % nid
+    main_out = [nid for nid, n in nodes.items()
+                if str(n.get('type')) == 'VHS_VideoCombine'
+                and isinstance(n.get('widgets_values'), dict)
+                and n['widgets_values'].get('save_output')]
+    if not main_out:
+        return False, '没有 save_output=True 的主输出 → 成片出不来'
+    return True, '退积分链完整(哨兵在跑 + 发布节点在跑 + 主输出在写文件)'
+
+
+def build_node_info_list(graph, prompt_text='', duration=None, ratio='', quality='',
+                         media=None, slots=None):
+    """**厂商同款的 nodeInfoList**: [{nodeId, fieldName, fieldValue}, ...]。
+
+    厂商(asar/src/api-exec.js buildVideo)的顺序:
+      提示词 → 速度滑块(id=61 的 Float)=1 → 随机种子 → 时长 → 比例/清晰度 → 素材
+    参数**按节点 id + 控件名**写进"已保存的工作流" → 图被剪也不影响参数生效 ✓✓
+    """
+    slots = slots or find_slots(graph)
+    media = media or {}
+    items = []
+
+    def add(node_id, field, value):
+        if node_id and field and value is not None:
+            items.append({'nodeId': str(node_id), 'fieldName': str(field),
+                          'fieldValue': value})
+
+    # ① 提示词
+    pnode = str(slots.get('prompt') or '')
+    fname, fval = _pick(graph, pnode, ('prompt', 'text', 'value'))
+    if prompt_text:
+        fval = prompt_text
+    add(pnode, fname, fval)
+    # ② 速度滑块: 厂商对"极速生成"强制 id=61 的 Float = 1 ✓
+    fname, fval = _pick(graph, '61', ('value',))
+    if fval is None:
+        fname = 'value'
+        fval = 1
+    add('61', fname, fval)
+    # ③ 时长
+    dnode = str(slots.get('duration') or '')
+    fname, fval = _pick(graph, dnode, ('value',))
+    if fval is None and duration not in (None, ''):
+        fname, fval = 'value', float(duration)
+    add(dnode, fname, fval)
+    # ④ 比例 + 清晰度(同一个 ResolutionSelector)
+    anode = str(slots.get('aspect') or '')
+    fname, fval = _pick(graph, anode, ('aspect_ratio',))
+    if fval is None and ratio:
+        fname, fval = 'aspect_ratio', str(ratio)
+    add(anode, fname, fval)
+    fname, fval = _pick(graph, anode, ('megapixels',))
+    if fval is None and isinstance(quality, (int, float)):
+        fname, fval = 'megapixels', float(quality)
+    add(anode, fname, fval)
+    # ⑤ 素材
+    for kind, key, widget in (('images', 'image', 'image'), ('videos', 'video', 'video'),
+                              ('audios', 'audio', 'audio')):
+        mapping = slots.get(key) or {}
+        files = list(media.get(kind) or [])
+        for index in sorted(mapping):
+            if index >= len(files):
+                break
+            lname, lval = _pick(graph, mapping[index], (widget, 'value', 'filename'))
+            if not lname:
+                lname = widget
+            add(mapping[index], lname, str(files[index]))
+    return items
+
+
 def build(key, prompt='', duration=None, ratio='', quality='', media=None,
           with_sentinel=True):
     """按档位生成「工作流图 + RH 建单 prompt」。
@@ -1123,7 +1313,15 @@ def build(key, prompt='', duration=None, ratio='', quality='', media=None,
         # 但失败任务的产物不会登记到输出历史, 取不到成片)。
         _drop_sentinel_chain(graph)
     # 成片后面补 SaveVideo, 让 RH 把 mp4 传上去并登记(否则 fileUrl=null 取不到)
-    _add_save_video(graph)
+    # 顺序要紧: **先裁素材(剪掉没用到的素材链) → 再加嫁接** ——
+    # 反过来的话, 嫁接 CreateVideo 的源(GetNode)会被裁掉 → 嫁接整条链消失 ✗
+    # ★ **不旁路那个发布节点**(2026-12-18 定论):
+    #   厂商原链是 …→哨兵错误节点→convertAnything→发布节点(会崩 ✓)
+    #   **它崩了正好让任务失败 → RH 退积分 ✓**(退积分机关就是靠它 ✓)
+    #   而主输出(VHS_VideoCombine 148, save_output=True)的文件 learned_latent_*.mp4
+    #   **已经存好、照样被登记** ✓ → 无水印 ✓✓✓
+    #   (旁路它 → 错误节点没人消费 → 任务成功 → **白扣分** ✗ 2026-12-18 踩过)
+    _freeze_seed(graph, 'h3_bf16' if key == 'h3_bf16' else 'default')
     slots = find_slots(graph)
     media_map = build_media_map(media or {})
     check_media_references(prompt, media_map)
@@ -1138,6 +1336,12 @@ def build(key, prompt='', duration=None, ratio='', quality='', media=None,
     _fill_aspect(graph, slots, ratio)
     _fill_quality(graph, slots, quality, preset)
     _apply_media(graph, slots, media or {})
+    # ★ **不加嫁接链了**(2026-12-18 客户实看视频定论):
+    #   我们嫁接的 CreateVideo→SaveVideo 会把视频**重新编码** → RH 的水印就烙进去了 →
+    #   AnimateDiff_*.mp4 有水印 ✗; 而**厂商的主输出**(VHS_VideoCombine, save_output=True)
+    #   的产物 learned_latent_*.mp4 是**原始字节 → 无水印** ✓✓✓
+    #   ⇒ 出片就用厂商的主输出 ✓(1:1 ✓), 不加嫁接 ✓
+    # 哨兵链用厂商原样 ✓(错误节点 → convertAnything → 发布节点 → 崩 → 退分 ✓)
     task_prompt = workflow_to_prompt(graph, drop_unresolved=True)
     if not task_prompt:
         raise RuntimeError('%s 工作流没有可提交的内容' % preset['name'])

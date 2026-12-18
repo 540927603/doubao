@@ -638,6 +638,106 @@ class RhClient:
         except RbError:
             return ''
 
+    def instance_history(self, task_id: str, workflow_id: str = '',
+                         identify: str = '') -> list:
+        """GET /history/<taskId> -- ComfyUI 实例里那条 prompt 的产物(厂商同款)。
+
+        退积分模式的关键: 任务失败 -> RH **不登记**产物(fileUrl=null) -> 成片只在
+        ComfyUI 实例里 -> 厂商就靠这条把原件捞出来(web-session.js taskHistory)。
+        鉴权用实例授权 accessKey(Rh-Comfy-Auth) + 账号标识(Rh-Identify)。
+        注意: 实例释放后这条就空了 -> 它只是兜底, 主路是实时的 executed 事件。
+        """
+        task_id = str(task_id or '').strip()
+        if not task_id:
+            return []
+        try:
+            access_key = self.comfy_access_key(task_id) or ''
+        except Exception:  # noqa: BLE001
+            access_key = ''
+        if not access_key:
+            return []
+        try:
+            from urllib.parse import quote, urlencode
+        except ImportError:  # pragma: no cover
+            return []
+        query = [('Rh-Comfy-Auth', access_key), ('Rh-Identify', str(identify or ''))]
+        if workflow_id:
+            query.append(('workflowId', str(workflow_id)))
+        path = '/history/%s?%s' % (quote(task_id), urlencode(query))
+        try:
+            status, result = self.request('GET', path, None, None, timeout=30)
+        except RbError:
+            return []
+        if status != 200 or not isinstance(result, dict):
+            return []
+        rec = result.get(task_id)
+        if not isinstance(rec, dict):
+            return []
+        outs = rec.get('outputs')
+        if not isinstance(outs, dict):
+            return []
+        out = []
+        for node_id, o in outs.items():
+            if not isinstance(o, dict):
+                continue
+            for kind in ('gifs', 'videos', 'video', 'images', 'files'):
+                for f in (o.get(kind) or []):
+                    if not isinstance(f, dict) or not f.get('filename'):
+                        continue
+                    out.append({
+                        'filename': str(f.get('filename')),
+                        'type': str(f.get('type') or 'output'),
+                        'subfolder': str(f.get('subfolder') or ''),
+                        'cos_url': str(f.get('cos_url') or ''),
+                        'tos_url': str(f.get('tos_url') or ''),
+                        'url': str(f.get('url') or ''),
+                        'file_url': str(f.get('file_url') or ''),
+                        'storage_url': str(f.get('storageUrl') or f.get('storage_url') or ''),
+                        'node': str(node_id),
+                        'kind': kind,
+                    })
+        return out
+
+    def delete_task(self, task_id: str) -> bool:
+        """POST /task/delete —— RH 账号只留 ~10 条任务历史, 满了就 CREATE_MAX_TASKS_LIMIT。
+
+        2026-12-18 实测: /task/list 只回 10 条, 第 11 条建单直接被拒。
+        """
+        task_id = str(task_id or '').strip()
+        if not task_id:
+            return False
+        try:
+            status, result = self.post('/task/delete', {'taskId': task_id})
+        except RbError:
+            return False
+        return str(result.get('code', '0')) == '0'
+
+    def cleanup_tasks(self, keep: int = 3) -> int:
+        """清掉这个号上已终态的旧任务, 只留最近 keep 条(留点给用户查历史)。
+
+        不清就会撞 CREATE_MAX_TASKS_LIMIT 建不了单(退积分模式的任务全是失败态,
+        越跑越多 → 第 11 条就锁死)。
+        """
+        try:
+            status, result = self.post('/task/list', {'page': 1, 'pageSize': 50})
+        except RbError:
+            return 0
+        records = ((result.get('data') or {}).get('records') or [])
+        if len(records) <= int(keep):
+            return 0
+        records = sorted(records, key=lambda x: str(x.get('createTime') or ''),
+                         reverse=True)
+        removed = 0
+        for rec in records[int(keep):]:
+            tid = str(rec.get('taskId') or '')
+            stt = str(rec.get('taskStatus') or '').upper()
+            if not tid or stt in ('RUNNING', 'QUEUED', 'PENDING', 'WAITING',
+                                  'SUBMITTING', 'CREATING'):
+                continue
+            if self.delete_task(tid):
+                removed += 1
+        return removed
+
     def stale_tasks(self, older_than: int = 600) -> list:
         """这个号上**卡住**的任务(还在跑/排队, 且创建超过 older_than 秒)。
 
@@ -665,6 +765,34 @@ class RhClient:
                 continue
             out.append({'task_id': str(rec.get('taskId') or ''), 'status': st, 'age': int(age)})
         return out
+
+    def create_task_openapi(self, workflow_id: str, node_info_list=None,
+                            api_key: str = '') -> str:
+        """**厂商同款建单**: POST /task/openapi/create + nodeInfoList。
+
+        厂商(rh-api.js createTask):
+            body = { apiKey, workflowId, instanceType:'plus', nodeInfoList:[{nodeId,fieldName,fieldValue}] }
+        与我们的 promptContent 信封是**两套额度池** ✓ → 走这条不会再撞 423 建单上限 ✓
+        参数按 **节点 id + 控件名** 逐项写, 所以**图被剪枝也不影响参数生效** ✓✓
+        """
+        api_key = str(api_key or '')
+        if not api_key:
+            try:
+                api_key = self.api_key()
+            except Exception:
+                api_key = ''
+        body = {'apiKey': api_key, 'workflowId': str(workflow_id), 'instanceType': 'plus'}
+        if node_info_list:
+            body['nodeInfoList'] = list(node_info_list)
+        try:
+            status, result = self.post('/task/openapi/create', body, timeout=90)
+        except RbError as e:
+            raise RbError('OpenAPI 建单失败: %s' % e)
+        data = result.get('data') if isinstance(result.get('data'), dict) else {}
+        task_id = str(data.get('taskId') or '')
+        if not task_id:
+            raise RbError('OpenAPI 建单没拿到任务号: %s' % (result.get('msg') or result.get('code') or ''))
+        return task_id
 
     def cancel_task(self, task_id: str) -> bool:
         """取消 RH 上的任务(账号里堆了僵尸任务时用, 否则建单会被 423 挡)。"""
@@ -773,7 +901,7 @@ class RhClient:
         return str(uploaded)
 
     def submit_workflow(self, workflow_id: str, prompt: dict, instance_type: str = 'plus',
-                        graph=None):
+                        graph=None, client_id: str = ''):
         """工作流模式建单: /task/connect + /task/create(原版同协议)。
 
         2026-12-15 实测(真实 RH 账号): /task/create 的 promptContent 必须是**信封**:
@@ -781,7 +909,7 @@ class RhClient:
         发裸 prompt 会被 RH 拒: 803 "Cannot invoke JsonObject.entrySet() because prompt is null"。
         (厂商 web-exec 就是这么发的。) 顶层同时带上 prompt 对象, 兼容只认顶层的老接口。
         """
-        client_id = uuid.uuid4().hex
+        client_id = str(client_id or uuid.uuid4().hex)
         status, connected = self.post('/task/connect',
                                       {'workflowId': str(workflow_id), 'clientId': client_id})
         client_id = str(_response_value(connected, ('clientId', 'client_id')) or client_id)
@@ -801,18 +929,64 @@ class RhClient:
         }
         headers = {'Referer': self.origin + '/zh-cn/workflow/' + str(workflow_id),
                    'x-rh-funnel-scene': 'workflow_run'}
-        status, result = self.request('POST', '/task/create', body, headers, raw=True)
-        task_id = _response_value(result, ('taskId', 'task_id', 'promptId', 'prompt_id'))
-        need_gift = (str(result.get('code', '0')) == '414' or status == 414)
-        if not task_id and need_gift:
-            if 'TASK_CREATE_FAILED_BY_NOT_ENOUGH_POWER_VALUE' in str(result.get('msg') or ''):
+        # 建单前先清掉这个号上已终态的旧任务(RH 只留 ~10 条, 满了直接 CREATE_MAX_TASKS_LIMIT)
+        try:
+            removed = self.cleanup_tasks(3)
+            if removed:
+                time.sleep(1)
+        except Exception:  # noqa: BLE001
+            pass
+        task_id = ''
+        result = {}
+        status = 0
+        # 建单可能撞 RH 的"同时在跑任务"上限 → 先清掉这个号上卡住的旧任务再重试
+        for attempt in range(1, 4):
+            status, result = self.request('POST', '/task/create', body, headers, raw=True)
+            task_id = _response_value(result, ('taskId', 'task_id', 'promptId', 'prompt_id'))
+            msg = str(result.get('msg') or result.get('message') or '')
+            if task_id:
+                break
+            if (str(result.get('code', '0')) == '414' or status == 414) and                     'TASK_CREATE_FAILED_BY_NOT_ENOUGH_POWER_VALUE' in msg:
                 if self.claim_daily_gift():
-                    status, result = self.request('POST', '/task/create', body, headers, raw=True)
-                    task_id = _response_value(result, ('taskId', 'task_id', 'promptId', 'prompt_id'))
+                    continue
+            if 'CREATE_MAX_TASKS_LIMIT' in msg and attempt < 3:
+                try:
+                    for item in self.stale_tasks(600):
+                        if item.get('task_id'):
+                            self.cancel_task(str(item['task_id']))
+                except Exception:  # noqa: BLE001
+                    pass
+                time.sleep(10)
+                continue
+            break
         if not task_id:
             raise RbError('任务提交失败: %s' % (result.get('msg') or result.get('message')
                                              or ('HTTP %s' % status)))
-        return {'task_id': str(task_id), 'workflow_id': str(workflow_id)}
+        ws_url = ''
+        try:
+            ws_url = self.task_progress_connect(workflow_id, client_id)
+        except RbError:
+            ws_url = ''
+        return {'task_id': str(task_id), 'workflow_id': str(workflow_id),
+                'client_id': client_id, 'ws_url': ws_url}
+
+    def task_progress_connect(self, workflow_id: str, client_id: str) -> str:
+        """厂商 web-task-runtime 同款: /task/connect -> data.netWssSvc(实时事件 WS 地址)。
+
+        厂商顺序: /task/create 拿 taskId -> 再 /task/connect 拿 netWssSvc ->
+        用这个地址开 WebSocket 收 executed 事件(事件里带 cos_url = 无水印原件)。
+        建单前 connect 时 netWssSvc 是空的, 建单后才有。
+        """
+        if not workflow_id or not client_id:
+            return ''
+        try:
+            status, result = self.post('/task/connect',
+                                       {'workflowId': str(workflow_id),
+                                        'clientId': str(client_id)})
+        except RbError:
+            return ''
+        data = result.get('data') if isinstance(result.get('data'), dict) else {}
+        return str(data.get('netWssSvc') or data.get('netWssUrl') or '')
 
     # ── 工作流导入 / 官方 OpenAPI / 回流检测 ──────────────────
     def upload_workflow(self, name: str, workflow_json: str, api_key: str = ''):

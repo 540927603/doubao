@@ -6710,10 +6710,6 @@
               <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap">
                 <button class="btn primary" style="height:38px;font-weight:700" :disabled="rb.form.busy"
                         @click="rbFormSubmit"><x-ico n="film" :s="16"></x-ico>{{ rb.form.busy ? '提交中…' : '生成视频' }}</button>
-                <label class="vhint" style="display:flex;align-items:center;gap:5px;cursor:pointer"
-                       title="默认退积分(厂商同款): 任务故意失败 → 积分原样退回(0 消耗), 成片由浏览器通道从 RH 实例取回。勾上则改普通模式: 扣积分, 成片直接下载(不用浏览器)">
-                  <input type="checkbox" v-model="rb.form.plain"> 改普通模式(扣积分直下)
-                </label>
                 
                 <span class="vhint">提交后走 RunningHub 网页通道: 工作流自动存到你的 RH 账号并建单,
                   成片自动下载到本机下载目录, 下面任务列表看进度。</span>
