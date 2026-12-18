@@ -346,6 +346,8 @@ const app = createApp({
             // 2026-12-15: RB国内版任务表单(跟「视频专区-H3」同款: 参数+提示词+素材+任务列表)
             form: { preset: 'h3_fast', ratio: '16:9 (Widescreen)', quality: '720P',
                     duration: 15, prompt: '', refImages: [], refVideos: [], refAudios: [],
+                    // 2026-12-18: RB 账号选择('' = 自动挑健康空闲号)
+                    account: '',
                     busy: false, smarting: false, smartTask: 0,
                     browser: false,   // 浏览器通道(兜底, 默认不用)
                     },
@@ -2466,6 +2468,58 @@ const app = createApp({
       const p = rbPreset();
       return (p && p.name) || 'H3';
     }
+    // ── 账号治理(2026-12-18) ───────────────────────────────────────
+    // 任务用了哪个号: 发起时选的号写在 params.rb_account; 自动选的号由引擎
+    // 跑起来后回写(rb_account_used), 两个都读。
+    function rbTaskAccount(row) {
+      try {
+        const p = JSON.parse(row.params || '{}') || {};
+        return String(p.rb_account_used || p.rb_account || '');
+      } catch (e) { return ''; }
+    }
+    // 能选的号(健康 + 没封号 + 今日没超次数)
+    function rbUsableAccounts() {
+      return (state.rb.accounts || []).filter(a => {
+        if (a.banned) return false;
+        if (a.status === 'disabled' || a.status === 'banned') return false;
+        if (a.health && a.health !== 'ok') return false;
+        const lim = Number(a.daily_limit || 0);
+        const used = Number(a.today_used || 0);
+        if (lim > 0 && used >= lim) return false;
+        return true;
+      });
+    }
+    // 下拉里显示「今日已用 x/上限」
+    function rbAccUsageText(a) {
+      const lim = Number(a.daily_limit || 0);
+      const used = Number(a.today_used || 0);
+      if (lim > 0) return (' (' + used + '/' + lim + ')');
+      return ' (今日 ' + used + ')';
+    }
+    function rbAccDailyText(a) {
+      const lim = Number(a.daily_limit || 0);
+      const used = Number(a.today_used || 0);
+      if (a.banned) return '已封号';
+      if (lim > 0) return used + '/' + lim + ' 次';
+      return used + ' 次(不限)';
+    }
+    async function rbSetAccLimit(a, val) {
+      const lim = Number(val);
+      if (!isFinite(lim) || lim < 0 || lim > 999) {
+        toast('每日次数要填 0~999 的数字', 'warn');
+        loadRbAccounts();
+        return;
+      }
+      const r = await callApi('rb_account_limit', a.platform || 'rh_cn', a.account_name, lim);
+      if (r && r.ok) {
+        toast('账号 ' + a.account_name + ' 每日上限已设为 ' + lim + ' 次', 'success');
+        loadRbAccounts();
+      } else {
+        toast((r && r.msg) || '设置失败', 'error');
+        loadRbAccounts();
+      }
+    }
+
     function rbTaskPreset(row) {
       try {
         const p = JSON.parse(row.params || '{}') || {};
@@ -2601,6 +2655,17 @@ const app = createApp({
       const f = state.rb.form;
       if (!String(f.prompt || '').trim()) return toast('请先写提示词', 'warn');
       if (!f.refImages.length) return toast('三档 H3 都是参考生视频: 至少加 1 张参考图', 'warn');
+      // 2026-12-18: 指定了账号就先校验(健康 / 没封号 / 今日没超次数 / 没在跑)
+      if (f.account) {
+        const hit = (state.rb.accounts || []).find(a => a.account_name === f.account);
+        if (!hit) return toast('账号 ' + f.account + ' 不在账号池里, 请重新选择', 'warn');
+        if (hit.banned) return toast('账号 ' + f.account + ' 已被平台封号, 换个号', 'warn');
+        const lim = Number(hit.daily_limit || 0);
+        const used = Number(hit.today_used || 0);
+        if (lim > 0 && used >= lim) {
+          return toast('账号 ' + f.account + ' 今日已用 ' + used + ' 次(上限 ' + lim + ' 次/天), 明天自动恢复', 'warn');
+        }
+      }
       if (f.busy) return;
       f.busy = true;
       try {
@@ -2608,6 +2673,8 @@ const app = createApp({
           rb_platform: 'rh_cn',
           rb_free: 1,                       // 走免费额度通道(赠送桶/福利免费视频次数)
           rb_preset: f.preset,
+          // 2026-12-18: 指定 RB 账号('' = 自动挑健康且没在跑的号)
+          rb_account: String(f.account || ''),
           rb_params: {
             prompt: String(f.prompt),
             duration: Number(f.duration) || 15,
@@ -2815,7 +2882,8 @@ const app = createApp({
     // ── RB 账号健康(2026-12-14) ──
     // expired = 登录态过期(RH 的 access token 是短期 JWT) → 只能让客户自己
     // 用浏览器重新登录(图形验证也是客户过, 我们不碰验证码)
-    const RB_HEALTH_TEXT = { ok: '正常', expired: '登录态过期', limited: '额度用尽', error: '异常', unknown: '未检测' };
+    const RB_HEALTH_TEXT = { ok: '正常', expired: '登录态过期', limited: '额度用尽',
+                             banned: '已封号', error: '异常', unknown: '未检测' };
     function rbHealthOf(name) {
       const hit = (state.rb.health.list || []).find(x => x.account_name === name);
       return hit || null;
@@ -2824,7 +2892,7 @@ const app = createApp({
       const h = rbHealthOf(name);
       if (!h) return { text: '未检测', cls: '' };
       return { text: RB_HEALTH_TEXT[h.health] || h.health,
-               cls: h.health === 'ok' ? 'ok' : (h.health === 'expired' ? 'warn' : 'warn') };
+               cls: h.health === 'ok' ? 'ok' : (h.health === 'banned' ? 'bad' : 'warn') };
     }
     async function rbHealthCheck() {
       state.rb.health.loading = true;
@@ -4150,6 +4218,8 @@ const app = createApp({
           loadRbFree();
           loadRbPresets();
           loadRbTasks();
+            // 2026-12-18: 下拉里要列出可用的 RH 账号(含今日用量/封号状态)
+            loadRbAccounts('rh_cn');
           rbCanvasLoad();
         }
         // RB 平台页进页体检一次(登录态/额度), 不健康的在账号池里显示「重新登录」
@@ -11855,7 +11925,7 @@ const app = createApp({
             loadRbFree, rbFreeClaimGift, rbFreeTotal, rbFreeGiftText,
              rbPoolStatus, rbBrowserLogin, rbLogin, rbRemoveAcc, rbSyncAcc,
              rbHealthCheck, rbHealthOf, rbHealthChip, rbRelogin,
-             loadRbAccounts, loadRbConfig,
+             loadRbAccounts, loadRbConfig, rbTaskAccount, rbUsableAccounts, rbAccUsageText, rbAccDailyText, rbSetAccLimit,
              // RB国内版任务画布(2026-12-14) rbSelfcheck, loadRbPresets, rbPreset, rbOptRun, rbCanvasSubmit, rbCanvasTick,
              loadRbPresets,
              // 2026-12-17 修: 模板用到的这些必须在 setup() return 里暴露, 否则渲染报错白屏

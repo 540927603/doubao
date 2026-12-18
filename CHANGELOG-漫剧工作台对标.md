@@ -404,3 +404,27 @@ grep -n "def drama_start" app/bridge.py
 **验收状态**: 代码与自检已通过(`scripts/t15_rb_h3_check.py` 全绿); 真实成片验收待新账号
 (原账号 18520314905 被 RH 风控限制登录: `code=333 账号违反用户协议，已被限制登录`,
 且服务端已把该账号所有 token 作废: `code=412 TOKEN_INVALID`)。
+
+## 2026-12-18 · RB 账号治理(每日次数上限 / 选号 / 单号单任务 / 封号状态)
+
+**背景**: RH 因为建单太频繁把账号封了 —— 登录返回 `code=333 账号违反用户协议，已被限制登录`,
+且服务端把该号所有 token 作废(所有接口 `code=412 TOKEN_INVALID`)。之前一个号一天能建十条单,没有任何上限。
+
+**改动(锚点可直接 grep 核对)**:
+
+| 文件 | 锚点 | 改动 |
+| --- | --- | --- |
+| `app/rb_guard.py` | 新增 | 账号治理模块: 每日上限(默认 8/0=不限)、跨天归零、健康判定、单账号单任务锁、选号(自动/指定) |
+| `app/engine/ai_rb.py` | `def run` | 选号改走 `rb_guard.pick_account()`: 自动挑健康+空闲的号, 指定则校验(不合格直接报原因) |
+| `app/engine/ai_rb.py` | `mark_daily_use` / `mark_banned` | 建单成功→今日用量+1(并上报服务器); 风控文案→标封号并停止派单 |
+| `app/engine/ai_rb.py` | `_run_with_account` | 回写“这条任务实际用了哪个号”→任务 params |
+| `app/rb_health.py` | `HEALTH_BANNED` | 新增封号状态; `classify_from_error` 封号判定放最前(否则封号后的 412 TOKEN_INVALID 会被误判成“登录态过期”, 让人反复重登越试越封) |
+| `app/bridge.py` | `rb_accounts` / `rb_account_limit` | 账号列表带出每日上限/今日已用/封号; 新增设每日次数接口 |
+| `app/rb_web_run.py` | `_profile_key` | **Chrome profile 按账号隔离**(原来只按平台 → 多号并发时 cookie 互相覆盖) |
+| `app/rb_browser.py` | `fetch_output` | profile 同样按账号隔离 |
+| `ui/index.html` | RB 任务列表 | 加「账号」列; 表单加 RB 账号下拉(默认自动); 账号表加「今日用量」可编辑列 |
+| `ui/app.js` | `rbTaskAccount` / `rbUsableAccounts` / `rbSetAccLimit` | 前端助手函数; 提交前校验指定号(健康/封号/超上限) |
+| `scripts/t15_rb_guard_check.py` | 新增 | 账号治理自检(30 项, 全绿) |
+| `scripts/t15_rb_guard_e2e.py` | 新增 | 端到端模拟验证(7 个真实场景) |
+
+**验收**: 账号治理自检 30 项全绿; 端到端模拟 7 场景全绿; 旧回归 `scripts/t15_rb_h3_check.py` 全绿(三档工作流 245 个 prompt 节点 + 退积分链守卫); `node --check ui/app.js` 通过。

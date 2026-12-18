@@ -131,20 +131,47 @@ def run(task: dict, api, on_progress, save_params=None) -> dict:
     label = 'RB工作流'
 
     from .. import rb_store as rb_store_mod
+    from .. import rb_guard as guard
 
     # ── 1. 取本机已登录账号(客户自带账号) ──
-    account_key = str(params.get('rb_account') or '')
+    # 2026-12-18: 选号统一走 rb_guard ——
+    #   · 自动(表单不选): 挑健康的、今天没超次数的、此刻没在跑别的任务的号
+    #   · 指定(表单点了某个号): 先校验它健康/没封号/没超次数/没在跑,
+    #     不合格直接把原因告诉用户(单账号同时只能跑一个任务)
     accounts = [a for a in rb_store_mod.load() if a.get('platform') == platform]
     if not accounts:
         raise RuntimeError('还没有登录 %s 账号, 请先在「RB工作流」页面登录'
                            % platform)
-    if account_key:
-        picked = [a for a in accounts if str(a.get('account_name')) == account_key]
-        accounts = picked or accounts
-    account = accounts[0]
+    account, why = guard.pick_account(accounts, str(params.get('rb_account') or ''))
+    if not account:
+        raise RuntimeError(why or '没有可用账号')
+    account_name = str(account.get('account_name') or '')
     token = str(account.get('token') or '')
     if not token:
-        raise RuntimeError('账号 %s 没有登录态, 请重新登录' % account.get('account_name'))
+        raise RuntimeError('账号 %s 没有登录态, 请重新登录' % account_name)
+    # 单账号单任务: 占号(多账号可以并发, 各自独立)
+    if not guard.acquire(account_name, int(task.get('id') or 0)):
+        raise RuntimeError('账号 %s 正在跑其它任务(单账号同时只能跑一个任务)'
+                           % account_name)
+    try:
+        return _run_with_account(task, api, on_progress, save_params,
+                                 platform, token, params, account, account_name)
+    finally:
+        guard.release(account_name)
+
+
+def _run_with_account(task, api, on_progress, save_params, platform, token,
+                      params, account, account_name):
+    # 已选定账号后的执行主体(原来 run() 里选号之后的那段)
+    label = 'RB工作流'
+    # 2026-12-18: 回写「这条任务实际用了哪个号」→ 任务列表的「账号」列。
+    #   自动选号时前端拿不到, 只能由引擎跑起来后写进任务 params。
+    try:
+        if save_params:
+            save_params(int(task.get('id') or 0), {'rb_account_used': account_name})
+        log_fn('任务 #%s 使用账号: %s' % (task.get('id'), account_name))
+    except Exception as e:  # noqa: BLE001 回写失败不影响出片
+        log_fn('任务账号回写失败(忽略): %s' % e)
 
     # 爱思/Vidu 走各自平台客户端, 不吃 RH 的 SKU 模型配置
     if platform in ('aisi', 'vidu'):
@@ -164,7 +191,6 @@ def run(task: dict, api, on_progress, save_params=None) -> dict:
     # 只有网页通道能用免费积分, 这就是"免积分工作流"的入口。
     # 网页通道: 优先用「本账号已导入的工作流」, 没有就**自动导入**(客户新号免手动)
     model_id = str(params.get('rb_model_id') or '')
-    account_name = str(account.get('account_name') or '')
     workflow_id = _local_workflow_id(api, platform, account_name, model_id)
     if not workflow_id:
         workflow_id = _auto_import_workflow(api, platform, token, account_name,
@@ -810,7 +836,9 @@ def _run_web_browser(task, api, on_progress, platform, token, params, account,
     try:
         return rb_web_run.run_task(
             platform, token, params, on_progress=on_progress, log=log_fn, client=client,
-            cookie=str((account or {}).get('cookie') or ''))
+            cookie=str((account or {}).get('cookie') or ''),
+            # 2026-12-18: profile 按账号隔离(多账号并发时各自独立, 不串 cookie)
+            account_name=str((account or {}).get('account_name') or ''))
     except Exception as e:  # noqa: BLE001
         log_fn('浏览器通道失败(退回 API 通道): %r' % (e,))
         return None
@@ -978,6 +1006,11 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
             ws_result = None
         if ws_result and ws_result.get('files'):
             got = ws_result['files'][0]
+            # 建单成功 → 今日用量 +1(RH 因为建单太频繁会封号, 必须有硬上限)
+            try:
+                mark_daily_use(api, account, platform)
+            except Exception as e:  # noqa: BLE001 记账失败不影响出片
+                log_fn('每日用量记账失败(忽略): %s' % e)
             # 双保险: 把 RH 上那条任务取消掉(不然它在 RH 列表里一直"生成中",
             # 占着账号的在跑名额 → 后面建单撞 423)
             try:
@@ -1021,6 +1054,10 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
         if web:
             if web.get('files'):
                 got = web['files'][0]
+                try:
+                    mark_daily_use(api, account, platform)
+                except Exception as e:  # noqa: BLE001
+                    log_fn('每日用量记账失败(忽略): %s' % e)
                 # 双保险: 把 RH 上那条任务取消掉(不然它在 RH 列表里一直"生成中",
                 # 占着账号的在跑名额 → 后面建单撞 423)
                 try:
@@ -1412,13 +1449,94 @@ def _free_pick(accounts, cfg):
     return scored
 
 
-def _mark_health(account, error_text: str, platform: str = 'rh_cn'):
+def _daily_usage_sync(api, account, platform: str = 'rh_cn'):
+    """把本机账号的「今日已用次数 / 每日上限」同步到服务器。
+
+    - 客户端建单成功时调 mark_daily_use() 把本地计数 +1, 再调这里上报,
+      总后台账号列表就能看到「今日已用 3/8」。
+    - 每日上限客户可以自己在 RB 账号列表改(写回本机账号池), 这里一并上报。
+    """
+    from .. import rb_guard as guard
+    row = dict(account or {})
+    try:
+        api.request('rb/account_sync', {
+            'id': 0,
+            'platform': platform,
+            'account_name': str(row.get('account_name') or ''),
+            'daily_limit': guard.limit_of(row),
+            'today_used': guard.used_of(row),
+            'today_date': guard.today_str(),
+        }, auth=True, timeout=20)
+    except Exception as e:  # noqa: BLE001 上报失败不影响出片
+        log_fn('每日用量上报失败(忽略): %s' % e)
+
+
+def mark_daily_use(api, account, platform: str = 'rh_cn'):
+    """建单成功 → 本地今日计数 +1, 并同步服务器。
+
+    这是「一个号每天只跑 N 次」的计数点: 2026-12-18 RH 因为建单太频繁把号封了
+    (登录返回 333「账号违反用户协议，已被限制登录」), 所以必须有硬上限。
+    """
+    from .. import rb_guard as guard
+    from .. import rb_store as rb_store_mod
+    row = guard.mark_used(account or {})
+    try:
+        rb_store_mod.upsert(row)
+    except Exception as e:  # noqa: BLE001
+        log_fn('每日用量写回本机账号池失败(忽略): %s' % e)
+    try:
+        log_fn('账号 %s 今日已用 %d 次(上限 %d 次/天)'
+               % (row.get('account_name'), guard.used_of(row), guard.limit_of(row)))
+    except Exception:  # noqa: BLE001
+        pass
+    _daily_usage_sync(api, row, platform)
+    return row
+
+
+def mark_banned(api, account, note: str, platform: str = 'rh_cn'):
+    """探测到 RH 风控封号 → 标 banned(立刻不再派单) + 上报服务器。
+
+    2026-12-18 实测: 封号后登录返回 code=333「账号违反用户协议，已被限制登录」,
+    并且服务端把这个号的所有 token 都作废(所有接口 code=412 TOKEN_INVALID)。
+    """
+    from .. import rb_guard as guard
+    from .. import rb_store as rb_store_mod
+    row = guard.mark_banned(account or {}, note)
+    try:
+        rb_store_mod.upsert(row)
+    except Exception as e:  # noqa: BLE001
+        log_fn('封号状态写回本机账号池失败(忽略): %s' % e)
+    log_fn('账号 %s 已被平台封号, 停止派单(%s)'
+           % (row.get('account_name'), str(note)[:80]))
+    try:
+        api.request('rb/account_sync', {
+            'id': 0,
+            'platform': platform,
+            'account_name': str(row.get('account_name') or ''),
+            'banned': 1,
+            'banned_note': str(note)[:240],
+        }, auth=True, timeout=20)
+    except Exception as e:  # noqa: BLE001
+        log_fn('封号状态上报失败(忽略): %s' % e)
+    return row
+
+
+def _mark_health(account, error_text: str, platform: str = 'rh_cn', api=None):
     """接口报错 → 标账号健康状态(登录态过期 / 额度用尽 / 其它)。
 
     标完 UI 账号池就会显示「登录态过期」并给出「重新登录」按钮。
     """
     try:
         from ..rb_health import apply as apply_health, classify_from_error
+        from .. import rb_guard as guard
+        # 2026-12-18: RH 风控封号(code=333「账号违反用户协议，已被限制登录」)
+        #   是**终态** —— 重新登录也没用, 必须单独标 banned, 立刻停止派单。
+        if guard.is_banned_error(error_text):
+            try:
+                mark_banned(api, account, str(error_text)[:200], platform)
+            except Exception:  # noqa: BLE001
+                pass
+            return
         health = classify_from_error(error_text)
         if health == 'error':
             return
@@ -1581,7 +1699,7 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
             token, client = ensure_token(acc, token, on_progress, 'rh_cn')
         except Exception as e:  # noqa: BLE001
             log_fn('账号 %s 登录态不可用: %s' % (account_name, e))
-            _mark_health(acc, str(e), 'rh_cn')
+            _mark_health(acc, str(e), 'rh_cn', api)
             errors.append('%s: %s' % (account_name, e))
             if not auto_switch:
                 break
@@ -1681,7 +1799,7 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
                                            acc, workflow_id, save_params)
         except Exception as e:  # noqa: BLE001
             msg = str(e)
-            _mark_health(acc, msg, platform)
+            _mark_health(acc, msg, platform, api)
             # 失败扣没扣分: 量余额 —— 退了就在本号重试(免费失败不浪费额度)
             try:
                 after_fail = client.free_snapshot()

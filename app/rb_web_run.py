@@ -25,11 +25,26 @@ DEADLINE_SEC = 3600         # 整条流程最多 60 分钟(厂商 runner.json ti
 HISTORY_EVERY = 4           # 轮询实例历史的间隔
 
 
-def _read_cookie_file(platform: str = 'rh_cn'):
+def _profile_key(platform: str = 'rh_cn', account_name: str = '') -> str:
+    """浏览器 profile 目录键(按账号隔离!)
+
+    2026-12-18: 原来只有平台维度(rb_rh_cn) → 多账号并发时**共用同一个
+    Chromium profile**, cookie 互相覆盖, A 任务的页面可能带着 B 账号的登录态。
+    改成 平台 + 账号, 每个号一个独立 profile, 才能真正并发。
+    """
+    key = 'rb_%s' % platform
+    name = str(account_name or '').strip()
+    if name:
+        safe = ''.join(c if (c.isalnum() or c in '-_.') else '_' for c in name)
+        key = '%s_%s' % (key, safe[:40])
+    return key
+
+
+def _read_cookie_file(platform: str = 'rh_cn', account_name: str = ''):
     """浏览器 profile 目录里的 cookie 文件(登录时落盘的)。"""
     try:
         from . import paths
-        path = paths.profiles_dir('rb_%s' % platform)
+        path = paths.profiles_dir(_profile_key(platform, account_name))
         for name in ('cookie.txt', 'cookies.txt'):
             fp = os.path.join(path, name)
             if os.path.exists(fp):
@@ -40,9 +55,9 @@ def _read_cookie_file(platform: str = 'rh_cn'):
     return ''
 
 
-def _apply_cookie(ctx, cookie: str, platform: str = 'rh_cn'):
+def _apply_cookie(ctx, cookie: str, platform: str = 'rh_cn', account_name: str = ''):
     """把 RH 的 cookie 灌进浏览器上下文(登录态跟着账号走, 不靠 profile 残留)。"""
-    text = str(cookie or '') or _read_cookie_file(platform)
+    text = str(cookie or '') or _read_cookie_file(platform, account_name)
     if not text:
         return 0
     items = []
@@ -453,7 +468,7 @@ def _walk_media(data, task_id=''):
 
 
 def run_task(platform: str, token: str, params: dict, on_progress=None, log=None,
-             client=None, cookie: str = ''):
+             client=None, cookie: str = '', account_name: str = ''):
     """浏览器里跑一次并取**无水印原件**。返回 dict(task_id/files) 或 None。"""
     log = log or (lambda msg: None)
     on_progress = on_progress or (lambda msg: None)
@@ -497,7 +512,9 @@ def run_task(platform: str, token: str, params: dict, on_progress=None, log=None
     task_id = ''
     try:
         # 常驻会话: 有就复用(页面还开着 → RH 站点自己盯着实例), 没有才新起
-        st = _BROWSERS.get(platform)
+        # 常驻会话按**账号**分: 一个号一个浏览器实例, 多号并发不串 cookie
+        session_key = _profile_key(platform, account_name)
+        st = _BROWSERS.get(session_key)
         if st:
             try:
                 if st.get('page') and not st['page'].is_closed() and st.get('ctx'):
@@ -522,7 +539,7 @@ def run_task(platform: str, token: str, params: dict, on_progress=None, log=None
         if ctx is None:
             pw = sync_playwright().start()
             base_kw = {
-                'user_data_dir': paths.profiles_dir('rb_%s' % platform),
+                'user_data_dir': paths.profiles_dir(session_key),
                 'args': chromium_mod.launch_args([], visible=False),
                 'viewport': {'width': 1400, 'height': 900},
                 'locale': 'zh-CN',
@@ -559,7 +576,7 @@ def run_task(platform: str, token: str, params: dict, on_progress=None, log=None
             page.on('dialog', _on_dialog)
         except Exception:
             pass
-        got = _apply_cookie(ctx, cookie, platform)
+        got = _apply_cookie(ctx, cookie, platform, account_name)
         log('浏览器通道: 注入 cookie %d 条' % got)
         # ① 先把工作流内容存到 RH(厂商顺序: create → setContent → getContent → create)
         #    不存就建单 → RH 回 380 WORKFLOW_NOT_EXISTS(2026-12-17 客户机实测踩到)
@@ -912,4 +929,4 @@ def run_task(platform: str, token: str, params: dict, on_progress=None, log=None
     finally:
         # 不关: 常驻会话留给下一个任务复用(厂商同款); 进程退出时由 atexit 关
         if ctx is not None and pw is not None:
-            _BROWSERS[platform] = {'pw': pw, 'ctx': ctx, 'page': page}
+            _BROWSERS[session_key] = {'pw': pw, 'ctx': ctx, 'page': page}

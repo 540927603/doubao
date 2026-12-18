@@ -6590,10 +6590,10 @@
                 <span class="bmsg">{{ rb.msg }}</span>
               </div>
               <div class="tbl" v-if="rb.accounts.length" style="margin-top:12px">
-                <div class="tbl-row tbl-hd" style="grid-template-columns: 1.3fr .8fr .8fr 1.5fr 1fr 1.9fr">
-                  <span>账号</span><span>状态</span><span>健康</span><span>额度</span><span>最后登录</span><span style="text-align:right">操作</span>
+                <div class="tbl-row tbl-hd" style="grid-template-columns: 1.3fr .8fr .8fr 1.5fr 1.15fr 1fr 1.9fr">
+                  <span>账号</span><span>状态</span><span>健康</span><span>额度</span><span>今日用量</span><span>最后登录</span><span style="text-align:right">操作</span>
                 </div>
-                <div v-for="a in rb.accounts" :key="a.platform + a.account_name" class="tbl-row" style="grid-template-columns: 1.3fr .8fr .8fr 1.5fr 1fr 1.9fr">
+                <div v-for="a in rb.accounts" :key="a.platform + a.account_name" class="tbl-row" style="grid-template-columns: 1.3fr .8fr .8fr 1.5fr 1.15fr 1fr 1.9fr">
                   <span class="c strong">{{ a.account_name }}</span>
                   <span><span class="chip" :class="a.status==='idle' ? 'ok' : 'warn'"><span class="d"></span>{{ a.status || 'idle' }}</span></span>
                   <span>
@@ -6605,6 +6605,13 @@
                       <span class="c dim" v-if="rbRunsLeft(a)" style="margin-left:6px">{{ rbRunsLeft(a) }}</span>
                     </template>
                     <template v-else>—</template>
+                  </span>
+                  <span class="c dim" style="display:flex;align-items:center;gap:4px">
+                    <span :class="a.banned ? 'chip warn' : ''" :title="a.banned ? ('已封号' + (a.banned_note || '')) : ''">{{ rbAccDailyText(a) }}</span>
+                    <input class="inp" type="number" min="0" max="999" style="width:56px;height:26px;padding:0 4px"
+                           :value="a.daily_limit === 0 ? 0 : (a.daily_limit || 8)"
+                           title="每日建单次数上限(0=不限), 默认 8"
+                           @change="rbSetAccLimit(a, $event.target.value)">
                   </span>
                   <span class="c dim">{{ fmtTime(a.last_login_at) }}</span>
                   <span class="c acts" style="text-align:right">
@@ -6663,6 +6670,13 @@
                   <option :value="5">5 秒</option>
                   <option :value="10">10 秒</option>
                   <option :value="15">15 秒</option>
+                </select>
+                <select class="inp" style="width:150px" v-model="rb.form.account"
+                        :title="'RH 账号(默认自动选健康空闲号; 同一账号同时只能跑一个任务)'">
+                  <option value="">自动选择账号</option>
+                  <option v-for="a in rbUsableAccounts()" :key="a.account_name" :value="a.account_name">
+                    {{ a.account_name }}{{ rbAccUsageText(a) }}
+                  </option>
                 </select>
                 <span class="vhint">{{ (rbPreset() || {}).desc || '' }}</span>
               </div>
@@ -6725,14 +6739,15 @@
                 </span>
               </div>
               <div class="tbl" v-if="rbTasks.length" style="margin-top:10px">
-                <div class="tbl-row tbl-hd" style="grid-template-columns: 44px 150px 1.6fr 90px 1.1fr 1.2fr 80px 190px">
-                  <span>#</span><span>档位</span><span>提示词</span><span>状态</span><span>进度</span>
+                <div class="tbl-row tbl-hd" style="grid-template-columns: 44px 150px 130px 1.4fr 90px 1.1fr 1.2fr 80px 190px">
+                  <span>#</span><span>档位</span><span>账号</span><span>提示词</span><span>状态</span><span>进度</span>
                   <span>结果</span><span>耗时</span><span style="text-align:right">操作</span>
                 </div>
                 <div v-for="row in rbTasks" :key="row.id" class="tbl-row"
-                     style="grid-template-columns: 44px 150px 1.6fr 90px 1.1fr 1.2fr 80px 190px">
+                     style="grid-template-columns: 44px 150px 130px 1.4fr 90px 1.1fr 1.2fr 80px 190px">
                   <span class="c dim mono">{{ row.id }}</span>
                   <span class="c dim">{{ rbTaskPreset(row) }}</span>
+                  <span class="c dim" :title="rbTaskAccount(row)">{{ rbTaskAccount(row) || '—' }}</span>
                   <span class="c strong" :title="row.prompt">{{ row.prompt }}</span>
                   <span class="c"><span class="chip" :class="statusChip(row.status).cls"><span class="d"></span>{{ statusChip(row.status).txt }}</span></span>
                   <span class="c dim" :title="row.progress">{{ row.progress || '—' }}</span>

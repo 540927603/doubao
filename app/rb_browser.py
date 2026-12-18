@@ -214,7 +214,7 @@ def login(platform: str, timeout: int = 300, on_status=None, log=None):
 
 
 def fetch_output(platform: str, filename: str, subfolder: str = '',
-                 timeout: int = 120, log=None):
+                 timeout: int = 120, log=None, account_name: str = ''):
     """用账号的浏览器登录态取 ComfyUI 容器里的原始输出文件(无 RH 水印)。
 
     厂商就是全程开浏览器、在 ComfyUI 输出面板里抓 /view 文件; 我们这里复用同一个
@@ -227,7 +227,9 @@ def fetch_output(platform: str, filename: str, subfolder: str = '',
     from . import paths
     from .engine import chromium as chromium_mod
 
-    profile = paths.profiles_dir('rb_%s' % platform)
+    # 2026-12-18: profile 按账号隔离(原来只按平台 → 多账号并发会串 cookie)
+    from .rb_web_run import _profile_key
+    profile = paths.profiles_dir(_profile_key(platform, account_name))
     if not os.path.isdir(profile):
         return b''
     try:

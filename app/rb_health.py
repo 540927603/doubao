@@ -20,11 +20,15 @@ HEALTH_EXPIRED = 'expired'
 HEALTH_LIMITED = 'limited'
 HEALTH_ERROR = 'error'
 HEALTH_UNKNOWN = 'unknown'
+# 2026-12-18: 被平台风控封号(登录 333「账号违反用户协议，已被限制登录」)
+#   —— 终态, 重新登录没用, 只能换号, 所以单列一个状态不去混进 expired。
+HEALTH_BANNED = 'banned'
 
 HEALTH_TEXT = {
     HEALTH_OK: '正常',
     HEALTH_EXPIRED: '登录态已过期, 需要重新登录',
     HEALTH_LIMITED: '免费额度已用尽',
+    HEALTH_BANNED: '已被平台封号(风控限制)',
     HEALTH_ERROR: '异常',
     HEALTH_UNKNOWN: '未检测',
 }
@@ -111,7 +115,12 @@ def probe(account: dict) -> dict:
 
 def classify_from_error(text: str) -> str:
     """接口报错 → 健康状态。"""
+    from . import rb_guard as guard
     msg = str(text or '')
+    # 封号判定放在最前: 封号后所有接口都是 412 TOKEN_INVALID,
+    # 光看 TOKEN_INVALID 会误判成"登录态过期"(让人反复重登, 越试越封)。
+    if guard.is_banned_error(msg):
+        return HEALTH_BANNED
     if _looks_expired(msg):
         return HEALTH_EXPIRED
     if '余额不足' in msg or '积分不足' in msg or '额度' in msg or 'NOT_ENOUGH' in msg.upper():
@@ -126,7 +135,12 @@ def apply(account: dict, health: str, note: str = '', snapshot: dict = None) -> 
     row['health'] = health or HEALTH_UNKNOWN
     row['health_note'] = str(note or '')[:240]
     row['health_at'] = int(time.time())
-    row['status'] = 'expired' if row['health'] == HEALTH_EXPIRED else 'idle'
+    if row['health'] == HEALTH_BANNED:
+        row['status'] = 'banned'
+        row['banned'] = 1
+        row['banned_note'] = str(note or '')[:240]
+    else:
+        row['status'] = 'expired' if row['health'] == HEALTH_EXPIRED else 'idle'
     snap = snapshot or {}
     if snap.get('activity') is not None:
         row['activity_point'] = snap.get('activity')

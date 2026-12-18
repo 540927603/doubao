@@ -6432,8 +6432,9 @@ class Bridge:
         return self._call(run)
 
     def rb_accounts(self, platform: str = '') -> dict:
-        """本机已登录的 RB 账号列表。"""
+        """本机已登录的 RB 账号列表(带每日上限/今日已用/封号)。"""
         from . import rb_store as rb_store_mod
+        from . import rb_guard as guard
 
         def run():
             rows = rb_store_mod.load()
@@ -6443,7 +6444,53 @@ class Bridge:
                 row.pop('pwd', None)
                 row.pop('token', None)
                 row.pop('api_key', None)
+                # 2026-12-18: 每日次数上限 / 今日已用(跨天归零) / 封号标记
+                row['daily_limit'] = guard.limit_of(row)
+                row['today_used'] = guard.used_of(row)
+                row['daily_left'] = guard.left_of(row)
+                row['banned'] = 1 if guard.is_banned(row) else 0
+                row['health'] = guard.health_of(row)
             return {'ok': True, 'data': {'list': rows}}
+        return self._call(run)
+
+    def rb_account_limit(self, platform: str, account_name: str, limit: int) -> dict:
+        """设某个号的每日建单次数上限(客户在 RB 账号列表自己改, 默认 8)。
+
+        写回本机账号池 + 上报服务器(总后台账号池也能看到/改)。
+        """
+        from . import rb_store as rb_store_mod
+        from . import rb_guard as guard
+
+        platform = str(platform or 'rh_cn').strip()
+        account_name = str(account_name or '').strip()
+        try:
+            lim = max(0, int(limit))
+        except (TypeError, ValueError):
+            return {'ok': False, 'msg': '每日次数要填数字'}
+        if lim > 999:
+            return {'ok': False, 'msg': '每日次数最大 999'}
+        if not account_name:
+            return {'ok': False, 'msg': '缺少账号名'}
+
+        def run():
+            row = rb_store_mod.find(platform, account_name)
+            if not row:
+                return {'ok': False, 'msg': '账号不在本机账号池里'}
+            row['daily_limit'] = lim
+            rb_store_mod.upsert(row)
+            try:
+                self._api.rb_account_sync(0, {
+                    'id': 0, 'platform': platform, 'account_name': account_name,
+                    'daily_limit': lim, 'today_used': guard.used_of(row),
+                    'today_date': guard.today_str(),
+                })
+            except ApiError as e:
+                bridge_log('每日上限上报服务器失败(本机已生效): %s' % e, level='warn')
+            return {'ok': True, 'data': {'platform': platform,
+                                         'account_name': account_name,
+                                         'daily_limit': lim,
+                                         'today_used': guard.used_of(row)}}
+
         return self._call(run)
 
     def rb_browser_login(self, platform: str, timeout: int = 300) -> dict:
