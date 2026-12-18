@@ -6633,11 +6633,11 @@
             <!-- 生成表单 -->
             <div class="panel panel-pad mb12">
               <div class="panel-hd"><span class="t">发起生成</span>
-                <span class="sub">选档位 → 传参考素材 → 写提示词 → 生成视频</span>
+                <span class="sub">{{ (rbPreset() || {}).kind === 'image' ? '选档位 → 传参考图 → 写提示词 → 生成图片' : '选档位 → 传参考素材 → 写提示词 → 生成视频' }}</span>
               </div>
               <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
                 <select class="inp rb-preset" style="width:200px" v-model="rb.form.preset" @change="rbFormSyncPreset">
-                  <option v-for="p in rb.canvas.presets" :key="p.key" :value="p.key">{{ p.name }}</option>
+                  <option v-for="p in rb.canvas.presets" :key="p.key" :value="p.key" :title="p.name">{{ p.label || p.name }}</option>
                 </select>
                 <select class="inp" style="width:150px" v-model="rb.form.ratio" v-if="rbFormHasAspect()">
                   <option v-for="r in RB_RATIOS" :key="r.value" :value="r.value">{{ r.label }}</option>
@@ -6659,24 +6659,25 @@
               </div>
 
               <textarea class="inp" style="width:100%;min-height:110px;margin-top:12px"
+                        v-if="rbFormHasPrompt()"
                         v-model="rb.form.prompt"
                         placeholder="提示词(建议按 H3 六段式: 主体定义 / 概述 / 保留分析 / 详细描述 / 声音 / 音乐)"></textarea>
               <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
-                <button class="btn sm" :disabled="rb.form.smarting" @click="rbFormSmartPrompt">
+                <button class="btn sm" :disabled="rb.form.smarting" @click="rbFormSmartPrompt" v-if="rbFormHasPrompt()">
                   <x-ico n="zap" :s="13"></x-ico>{{ rb.form.smarting ? '豆包写提示词中…' : '智能写提示词' }}
                 </button>
-                <button class="btn sm" @click="rbFormTemplate">
+                <button class="btn sm" @click="rbFormTemplate" v-if="rbFormHasPrompt()">
                   <x-ico n="film" :s="13"></x-ico>套用六段式模板
                 </button>
-                <span class="vhint">参考图最多 9 张 · 参考视频 3 段 · 参考音频 3 段(有参考图才能出片)</span>
+                <span class="vhint">{{ rbFormMaterialHint() }}</span>
               </div>
 
               <!-- 参考素材 -->
               <div class="ref-col" style="margin-top:10px">
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                  <button class="btn sm" @click="rbFormPickImages" v-if="(rbPreset() || {}).need_image !== false"><x-ico n="plus" :s="13"></x-ico>参考图({{ rb.form.refImages.length }}/9)</button>
-                  <button class="btn sm" @click="rbFormPickVideos" v-if="(rbPreset() || {}).kind !== 'image'">参考视频({{ rb.form.refVideos.length }}/3)</button>
-                  <button class="btn sm" @click="rbFormPickAudios" v-if="(rbPreset() || {}).kind !== 'image'">参考音频({{ rb.form.refAudios.length }}/3)</button>
+                  <button class="btn sm" @click="rbFormPickImages" v-if="rbFormMaxImages() > 0"><x-ico n="plus" :s="13"></x-ico>参考图({{ rb.form.refImages.length }}/{{ rbFormMaxImages() }})</button>
+                  <button class="btn sm" @click="rbFormPickVideos" v-if="rbFormMaxVideos() > 0">参考视频({{ rb.form.refVideos.length }}/{{ rbFormMaxVideos() }})</button>
+                  <button class="btn sm" @click="rbFormPickAudios" v-if="rbFormMaxAudios() > 0">参考音频({{ rb.form.refAudios.length }}/{{ rbFormMaxAudios() }})</button>
                 </div>
                 <div class="ref-strip" style="margin-top:8px">
                   <div class="ref-item" v-for="(it, i) in rb.form.refImages" :key="'i'+i">
@@ -6700,7 +6701,7 @@
 
               <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap">
                 <button class="btn primary" style="height:38px;font-weight:700" :disabled="rb.form.busy"
-                        @click="rbFormSubmit"><x-ico n="film" :s="16"></x-ico>{{ rb.form.busy ? '提交中…' : '生成视频' }}</button>
+                        @click="rbFormSubmit"><x-ico n="film" :s="16"></x-ico>{{ rb.form.busy ? '提交中…' : ((rbPreset() || {}).kind === 'image' ? '生成图片' : '生成视频') }}</button>
                 
                 <span class="vhint">提交后走 RunningHub 网页通道: 工作流自动存到你的 RH 账号并建单,
                   成片自动下载到本机下载目录, 下面任务列表看进度。</span>

@@ -2515,32 +2515,38 @@ const app = createApp({
 
     async function rbFormPickImages() {
       const f = state.rb.form;
-      if (f.refImages.length >= 9) return toast('参考图最多 9 张', 'warn');
+      const cap = rbFormMaxImages();
+      if (!cap) return toast('这个档位不需要参考图', 'warn');
+      if (f.refImages.length >= cap) return toast('参考图最多 ' + cap + ' 张', 'warn');
       const r = await callApi('pick_ref_images', true);
       const items = (r && r.ok && r.data && r.data.items) || [];
       for (const it of items) {
-        if (f.refImages.length >= 9) break;
+        if (f.refImages.length >= cap) break;
         f.refImages.push({ path: it.path, name: it.name, url: '' });
       }
       for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
     }
     async function rbFormPickVideos() {
       const f = state.rb.form;
-      if (f.refVideos.length >= 3) return toast('参考视频最多 3 段', 'warn');
+      const cap = rbFormMaxVideos();
+      if (!cap) return toast('这个档位不支持参考视频', 'warn');
+      if (f.refVideos.length >= cap) return toast('参考视频最多 ' + cap + ' 段', 'warn');
       const r = await callApi('pick_h3_media', 'video');
       const items = (r && r.ok && r.data && r.data.items) || [];
       for (const it of items) {
-        if (f.refVideos.length >= 3) break;
+        if (f.refVideos.length >= cap) break;
         f.refVideos.push({ path: it.path, name: it.name, url: '' });
       }
     }
     async function rbFormPickAudios() {
       const f = state.rb.form;
-      if (f.refAudios.length >= 3) return toast('参考音频最多 3 段', 'warn');
+      const cap = rbFormMaxAudios();
+      if (!cap) return toast('这个档位不支持参考音频', 'warn');
+      if (f.refAudios.length >= cap) return toast('参考音频最多 ' + cap + ' 段', 'warn');
       const r = await callApi('pick_h3_media', 'audio');
       const items = (r && r.ok && r.data && r.data.items) || [];
       for (const it of items) {
-        if (f.refAudios.length >= 3) break;
+        if (f.refAudios.length >= cap) break;
         f.refAudios.push({ path: it.path, name: it.name, url: '' });
       }
     }
@@ -2621,6 +2627,36 @@ const app = createApp({
       }
     }
 
+    // 每个档位的素材上限(后端 presets() 按工作流实际槽位算好)
+    function rbFormMaxImages() {
+      const p = rbPreset();
+      return p ? Number(p.max_images || 0) : 0;
+    }
+    function rbFormMaxVideos() {
+      const p = rbPreset();
+      return p ? Number(p.max_videos || 0) : 0;
+    }
+    function rbFormMaxAudios() {
+      const p = rbPreset();
+      return p ? Number(p.max_audios || 0) : 0;
+    }
+    // 提示词槽: 图片超清(SeedVR2)没有提示词 → 不该逼用户写
+    function rbFormHasPrompt() {
+      const p = rbPreset();
+      if (!p) return true;
+      return p.has_prompt !== false;
+    }
+    // 素材说明文案(按当前档位)
+    function rbFormMaterialHint() {
+      const p = rbPreset();
+      if (!p) return '';
+      const bits = [];
+      if (rbFormMaxImages() > 0) bits.push('参考图最多 ' + rbFormMaxImages() + ' 张');
+      if (rbFormMaxVideos() > 0) bits.push('参考视频 ' + rbFormMaxVideos() + ' 段');
+      if (rbFormMaxAudios() > 0) bits.push('参考音频 ' + rbFormMaxAudios() + ' 段');
+      if (!bits.length) return '这个档位不需要任何参考素材';
+      return bits.join(' · ');
+    }
     function rbFormSyncPreset() {
       // 表单的清晰度/时长要跟**选中的档位**走(每个档位规格不同:
       // 极速 720P/1080P/2K + 4~15 秒; 文戏/武戏 0.2~2.0MP + 4~15 秒;
@@ -2628,11 +2664,20 @@ const app = createApp({
       const p = rbPreset();
       if (!p) return;
       const f = state.rb.form;
+      // 素材按当前档位的槽位上限截断(图像编辑 6 张 / 图片超清 1 张 / 视频档 9 张)
+      const capI = Number(p.max_images || 0);
+      const capV = Number(p.max_videos || 0);
+      const capA = Number(p.max_audios || 0);
+      if (f.refImages.length > capI) f.refImages = f.refImages.slice(0, capI);
+      if (f.refVideos.length > capV) f.refVideos = f.refVideos.slice(0, capV);
+      if (f.refAudios.length > capA) f.refAudios = f.refAudios.slice(0, capA);
       const qs = p.qualities || [];
       if ((p.kind || 'video') === 'image') {
         // 图片档: 没有时长/清晰度 → 清掉, 别把上一档的值带过去
         f.quality = '';
         f.duration = 0;
+        f.refVideos = [];
+        f.refAudios = [];
         state.rb.canvas.quality = '';
         state.rb.canvas.duration = 0;
         state.rb.canvas.preset = p.key;
@@ -2654,7 +2699,8 @@ const app = createApp({
     async function rbFormSubmit() {
       rbFormSyncPreset();
       const f = state.rb.form;
-      if (!String(f.prompt || '').trim()) return toast('请先写提示词', 'warn');
+      // 提示词: 图片超清(SeedVR2)没有提示词槽 → 不逼用户写
+      if (rbFormHasPrompt() && !String(f.prompt || '').trim()) return toast('请先写提示词', 'warn');
       // 参考图按**档位**要: 视频档都要; 文生图(h3_t2i)没有图槽 → 不能强制
       const curPreset = rbPreset() || {};
       if (curPreset.need_image !== false && !f.refImages.length) {
@@ -2682,13 +2728,15 @@ const app = createApp({
           rb_account: String(f.account || ''),
           rb_params: {
             prompt: String(f.prompt),
-            duration: Number(f.duration) || 15,
+            // 图片档没有时长控件 → 传 0(引擎会跳过, 没有时长槽)
+            duration: (rbPreset() || {}).kind === 'image' ? 0 : (Number(f.duration) || 15),
             aspectRatio: f.ratio,
             quality: f.quality,
           },
-          ref_images: f.refImages.map(x => x.path),
-          ref_videos: f.refVideos.map(x => x.path),
-          ref_audios: f.refAudios.map(x => x.path),
+          // 素材按当前档位的槽位上限发, 图片档不带视频/音频
+          ref_images: rbFormMaxImages() ? f.refImages.map(x => x.path) : [],
+          ref_videos: rbFormMaxVideos() ? f.refVideos.map(x => x.path) : [],
+          ref_audios: rbFormMaxAudios() ? f.refAudios.map(x => x.path) : [],
           // 只做退积分(厂商同款): 挂哨兵 → 任务失败 → 积分原样退回(0 消耗),
           // 成片由 RH 实时事件 WebSocket 通道从执行事件里的 cos_url 取回(纯网络, 不用浏览器)
           rb_plain: '0',
@@ -11964,6 +12012,7 @@ const app = createApp({
              accName, accStatus, assetAtItems, assetCtxCanvas, assetCtxForm, assetItems, assetLibFiltered, assetLibLoad, bvBatchLabel, failDoubaoReply, failSummary, fmtResult, fsgLoadProxies, fsgLoadStudio, fsgTaskStatus, fsgWebCancel, fsgWebLogin, groupHasOn, h3Size, loadRbConfig, navLabel, rbHealthChip, rbHealthOf, rbPlatformHint, rbPreset, rbRunsLeft, rbStatusOf, resultOf, statusChip, tutNext,
              rbClaimAllGifts, rbProjects, rbSelectProject, rbNewProject, rbRemoveProject,
              rbQualities, rbTaskPreset, rbFormPickImages, rbFormPickVideos, rbFormPickAudios,
+             rbFormMaxImages, rbFormMaxVideos, rbFormMaxAudios, rbFormHasPrompt, rbFormMaterialHint,
              isRbTask, rbFailInfo, failAccName,
              rbFormDurations, rbFormHasAspect, rbFormSyncPreset,
              rbFormTemplate, rbFormSmartPrompt, rbFormSubmit,

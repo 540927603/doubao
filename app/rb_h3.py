@@ -47,6 +47,7 @@ def _quality_mp():
 PRESETS = {
     'h3_fast': {
         'name': 'minimax h3 极速生成(标准图)',
+        'label': '极速(标准图)',
         'file': 'default_workflow.json',
         'desc': 'H3 双时钟一采/二采 · 4–15 秒 · 720P/1080P/2K',
         'min_duration': 4,
@@ -64,6 +65,7 @@ PRESETS = {
     # 厂商的 bf16 档: 时长 1~15 秒(默认 14), 清晰度是 0.4~2.0 MP(默认 1.5MP)。
     'h3_bf16': {
         'name': 'minimax h3 极速生成(满血图)',
+        'label': '极速(满血)',
         'file': 'h3-bf16.json',
         'desc': 'H3 满血(厂商旗舰图) · 1–15 秒 · 0.4–2.0 MP',
         'min_duration': 1,
@@ -77,6 +79,7 @@ PRESETS = {
     },
     'h3_civil': {
         'name': 'minimax h3 文戏',
+        'label': '文戏',
         'file': 'h3-quality-civil.json',
         'desc': 'H3 顶级画质 · 文戏(不挂战斗 LoRA) · 4–15 秒',
         'min_duration': 4,
@@ -87,6 +90,7 @@ PRESETS = {
     },
     'h3_combat': {
         'name': 'minimax h3 武戏',
+        'label': '武戏',
         'file': 'h3-quality-combat.json',
         'desc': 'H3 顶级画质 · 武戏(战斗 LoRA + 速度滑条) · 4–15 秒',
         'min_duration': 4,
@@ -98,6 +102,7 @@ PRESETS = {
     # ── 图片档(厂商原图, 画布上的「H3 文生图 / H3 图像编辑 / 图片超清」三类节点) ──
     'h3_t2i': {
         'name': 'minimax h3 文生图',
+        'label': '文生图',
         'file': 'h3-text-image.json',
         'desc': 'H3 文生图(文字出图)',
         'kind': 'image',
@@ -109,6 +114,7 @@ PRESETS = {
     },
     'h3_edit': {
         'name': 'minimax h3 图像编辑',
+        'label': '图像编辑',
         'file': 'h3-image-edit.json',
         'desc': 'H3 图像编辑(按提示词改图, 最多 6 张参考图)',
         'kind': 'image',
@@ -120,6 +126,7 @@ PRESETS = {
     },
     'h3_upscale': {
         'name': 'minimax h3 图片超清',
+        'label': '图片超清',
         'file': 'image-upscale.json',
         'desc': '图片超清(SeedVR2, 无提示词)',
         'kind': 'image',
@@ -159,7 +166,14 @@ def presets():
             'qualities': [q['label'] for q in conf['qualities']],
             # 要不要参考图: 文生图没有图槽, 其余都要
             'need_image': bool(slots.get('images')),
+            # 各档位的素材槽位数(前端按这个限制, 不再写死 9/3)
             'max_images': len(slots.get('images') or {}),
+            'max_videos': len(slots.get('videos') or {}),
+            'max_audios': len(slots.get('audios') or {}),
+            # 有没有提示词槽: 图片超清(SeedVR2)没有 → 不该逼用户写
+            'has_prompt': bool(slots.get('prompt')),
+            # 下拉里显示的短名(厂商原名留在 name)
+            'label': conf.get('label') or conf['name'],
         })
     return out
 
