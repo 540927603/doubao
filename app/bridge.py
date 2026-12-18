@@ -1594,11 +1594,74 @@ class Bridge:
                 name_map = {}
             for t in tasks:
                 t['account_name'] = name_map.get(t.get('account_key') or '', '')
+            # 2026-12-18: 老任务的 params 里没有「用了哪个号」(旧版引擎没回写),
+            #   用服务端流水(rb_free_tasks: 任务号 → 账号)补齐 → 列表「账号」列不留白。
+            try:
+                self._fill_rb_accounts(tasks)
+            except Exception as e:  # noqa: BLE001 补齐失败不影响任务列表
+                bridge_log('RB 任务账号补齐失败(忽略): %s' % e, level='warn')
             return {'ok': True,
                     'data': {'tasks': tasks,
                              'counts': self._queue.counts(),
                              'type_counts': self._queue.type_counts()}}
         return self._call(run)
+
+    def _fill_rb_accounts(self, tasks: list) -> None:
+        """RB 老任务补「账号」列: 本地 params 没有就用服务端流水补。
+
+        服务端 rb_free_tasks 记着「任务号 → 账号」(免费通道每次成功都上报),
+        旧版本客户端引擎没把账号写回本地任务, 所以这里按任务号问一次服务端,
+        补上后写回本地 params —— 之后这条任务就不用再问了。
+        """
+        need = []
+        for t in tasks:
+            if not str(t.get('type') or '').startswith('ai_rb'):
+                continue
+            try:
+                p = json.loads(t.get('params') or '{}') or {}
+            except Exception:  # noqa: BLE001 坏 JSON 当没有
+                p = {}
+            if not isinstance(p, dict):
+                p = {}
+            if str(p.get('rb_account_used') or p.get('rb_account') or ''):
+                continue
+            tid = int(t.get('id') or 0)
+            if tid > 0:
+                need.append(tid)
+        if not need:
+            return
+        # 任务列表 UI 每 3 秒轮询一次 → 60 秒内不重复问服务器
+        now = time.time()
+        if now - float(getattr(self, '_rb_acc_ask_ts', 0) or 0) < 60:
+            return
+        self._rb_acc_ask_ts = now
+        try:
+            data = self._api.request('rb/free_task_map', {'task_refs': need[:200]},
+                                     auth=True, timeout=15) or {}
+        except Exception as e:  # noqa: BLE001 问不到就算了, 不影响任务列表
+            bridge_log('RB 任务账号补齐查询失败(忽略): %s' % e, level='warn')
+            return
+        amap = (data or {}).get('map') or {}
+        if not isinstance(amap, dict):
+            return
+        for t in tasks:
+            tid = int(t.get('id') or 0)
+            acc = str(amap.get(str(tid)) or '')
+            if not acc or tid <= 0:
+                continue
+            try:
+                self._queue.update_params(tid, {'rb_account_used': acc})
+            except Exception as e:  # noqa: BLE001 写回失败不影响本次返回
+                bridge_log('RB 任务账号写回失败(忽略): %s' % e, level='warn')
+                continue
+            try:
+                p = json.loads(t.get('params') or '{}') or {}
+            except Exception:  # noqa: BLE001
+                p = {}
+            if not isinstance(p, dict):
+                p = {}
+            p['rb_account_used'] = acc
+            t['params'] = json.dumps(p, ensure_ascii=False)
 
     def task_get(self, task_id: int) -> dict:
         def run():

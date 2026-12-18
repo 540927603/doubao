@@ -6657,19 +6657,17 @@
                 <span class="sub">选档位 → 传参考素材 → 写提示词 → 生成视频</span>
               </div>
               <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
-                <select class="inp rb-preset" style="width:200px" v-model="rb.form.preset" @change="loadRbPresets">
+                <select class="inp rb-preset" style="width:200px" v-model="rb.form.preset" @change="rbFormSyncPreset">
                   <option v-for="p in rb.canvas.presets" :key="p.key" :value="p.key">{{ p.name }}</option>
                 </select>
-                <select class="inp" style="width:150px" v-model="rb.form.ratio">
+                <select class="inp" style="width:150px" v-model="rb.form.ratio" v-if="rbFormHasAspect()">
                   <option v-for="r in RB_RATIOS" :key="r.value" :value="r.value">{{ r.label }}</option>
                 </select>
-                <select class="inp" style="width:110px" v-model="rb.form.quality">
+                <select class="inp" style="width:110px" v-model="rb.form.quality" v-if="(rbPreset() || {}).kind !== 'image'">
                   <option v-for="q in rbQualities()" :key="q" :value="q">{{ q }}</option>
                 </select>
-                <select class="inp" style="width:86px" v-model.number="rb.form.duration">
-                  <option :value="5">5 秒</option>
-                  <option :value="10">10 秒</option>
-                  <option :value="15">15 秒</option>
+                <select class="inp" style="width:86px" v-model.number="rb.form.duration" v-if="(rbPreset() || {}).kind !== 'image'">
+                  <option v-for="d in rbFormDurations()" :key="d" :value="d">{{ d }} 秒</option>
                 </select>
                 <select class="inp" style="width:150px" v-model="rb.form.account"
                         :title="'RH 账号(默认自动选健康空闲号; 同一账号同时只能跑一个任务)'">
@@ -6697,9 +6695,9 @@
               <!-- 参考素材 -->
               <div class="ref-col" style="margin-top:10px">
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                  <button class="btn sm" @click="rbFormPickImages"><x-ico n="plus" :s="13"></x-ico>参考图({{ rb.form.refImages.length }}/9)</button>
-                  <button class="btn sm" @click="rbFormPickVideos">参考视频({{ rb.form.refVideos.length }}/3)</button>
-                  <button class="btn sm" @click="rbFormPickAudios">参考音频({{ rb.form.refAudios.length }}/3)</button>
+                  <button class="btn sm" @click="rbFormPickImages" v-if="(rbPreset() || {}).need_image !== false"><x-ico n="plus" :s="13"></x-ico>参考图({{ rb.form.refImages.length }}/9)</button>
+                  <button class="btn sm" @click="rbFormPickVideos" v-if="(rbPreset() || {}).kind !== 'image'">参考视频({{ rb.form.refVideos.length }}/3)</button>
+                  <button class="btn sm" @click="rbFormPickAudios" v-if="(rbPreset() || {}).kind !== 'image'">参考音频({{ rb.form.refAudios.length }}/3)</button>
                 </div>
                 <div class="ref-strip" style="margin-top:8px">
                   <div class="ref-item" v-for="(it, i) in rb.form.refImages" :key="'i'+i">

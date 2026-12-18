@@ -48,8 +48,9 @@ PRESETS = {
     'h3_fast': {
         'name': 'minimax h3 极速生成(标准图)',
         'file': 'default_workflow.json',
-        'desc': 'H3 双时钟一采/二采 · 4–30 秒 · 720P/1080P/2K',
-        'max_duration': 30,
+        'desc': 'H3 双时钟一采/二采 · 4–15 秒 · 720P/1080P/2K',
+        'min_duration': 4,
+        'max_duration': 15,          # 厂商 slider: 4~15 秒 step 1
         'default_duration': 15,
         'default_quality': '720P',
         'qualities': [
@@ -65,8 +66,9 @@ PRESETS = {
         'name': 'minimax h3 极速生成(满血图)',
         'file': 'h3-bf16.json',
         'desc': 'H3 满血(厂商旗舰图) · 1–15 秒 · 0.4–2.0 MP',
-        'max_duration': 15,
-        'default_duration': 15,
+        'min_duration': 1,
+        'max_duration': 15,          # 厂商 h3-bf16-controls: 1~15 秒 step 1
+        'default_duration': 14,      # 厂商默认 14
         'default_quality': '1.5MP',
         'qualities': [
             {'key': '%sMP' % mp, 'label': '%s MP' % mp, 'mp': mp}
@@ -76,8 +78,9 @@ PRESETS = {
     'h3_civil': {
         'name': 'minimax h3 文戏',
         'file': 'h3-quality-civil.json',
-        'desc': 'H3 顶级画质 · 文戏(不挂战斗 LoRA) · 最高 15 秒',
-        'max_duration': 15,
+        'desc': 'H3 顶级画质 · 文戏(不挂战斗 LoRA) · 4–15 秒',
+        'min_duration': 4,
+        'max_duration': 15,          # 厂商 quality preset: base.min ~ 15, step 1
         'default_duration': 15,
         'default_quality': '1.5MP',
         'qualities': _quality_mp(),
@@ -85,7 +88,8 @@ PRESETS = {
     'h3_combat': {
         'name': 'minimax h3 武戏',
         'file': 'h3-quality-combat.json',
-        'desc': 'H3 顶级画质 · 武戏(战斗 LoRA + 速度滑条) · 最高 15 秒',
+        'desc': 'H3 顶级画质 · 武戏(战斗 LoRA + 速度滑条) · 4–15 秒',
+        'min_duration': 4,
         'max_duration': 15,
         'default_duration': 15,
         'default_quality': '1.5MP',
@@ -97,6 +101,7 @@ PRESETS = {
         'file': 'h3-text-image.json',
         'desc': 'H3 文生图(文字出图)',
         'kind': 'image',
+        'min_duration': 0,          # 图片档没有时长控件
         'max_duration': 0,
         'default_duration': 0,
         'default_quality': '',
@@ -107,6 +112,7 @@ PRESETS = {
         'file': 'h3-image-edit.json',
         'desc': 'H3 图像编辑(按提示词改图, 最多 6 张参考图)',
         'kind': 'image',
+        'min_duration': 0,          # 图片档没有时长控件
         'max_duration': 0,
         'default_duration': 0,
         'default_quality': '',
@@ -117,6 +123,7 @@ PRESETS = {
         'file': 'image-upscale.json',
         'desc': '图片超清(SeedVR2, 无提示词)',
         'kind': 'image',
+        'min_duration': 0,          # 图片档没有时长控件
         'max_duration': 0,
         'default_duration': 0,
         'default_quality': '',
@@ -124,8 +131,8 @@ PRESETS = {
     },
 }
 
-# 视频档(画布上的分镜节点用这三条)
-VIDEO_PRESET_KEYS = ('h3_fast', 'h3_civil', 'h3_combat')
+# 视频档(画布上的分镜节点用这四条)
+VIDEO_PRESET_KEYS = ('h3_fast', 'h3_bf16', 'h3_civil', 'h3_combat')
 IMAGE_PRESET_KEYS = ('h3_t2i', 'h3_edit', 'h3_upscale')
 
 
@@ -140,7 +147,13 @@ def presets():
             'name': conf['name'],
             'desc': conf['desc'],
             'kind': conf.get('kind') or 'video',
+            # 时长范围(厂商 slider, step=1): 图片档没有 → min=max=0
+            'min_duration': int(conf.get('min_duration')
+                                if conf.get('min_duration') is not None
+                                else (0 if (conf.get('kind') or 'video') == 'image' else 4)),
             'max_duration': conf['max_duration'],
+            # 有没有画幅控件(ResolutionSelector 节点)—— 图片超清没有
+            'has_aspect': bool(slots.get('aspect')),
             'default_duration': conf['default_duration'],
             'default_quality': conf['default_quality'],
             'qualities': [q['label'] for q in conf['qualities']],

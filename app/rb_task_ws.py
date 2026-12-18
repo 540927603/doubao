@@ -124,10 +124,13 @@ def primary_output_nodes(graph):
 
     我们图里主输出是 VHS_VideoCombine(filename_prefix='AnimateDiff');
     哨兵(prefix 带 H3_INTENTIONAL_ERROR_AFTER_PREVIEW)是尾链, 不算交付物。
+    2026-12-18: 图片档(h3_t2i/h3_edit/h3_upscale)没有 VHS 主输出, 交付物是
+    PreviewImage —— 也要算进「主写出者」, 否则取件排序时挑不到 temp 原件
+    (会拿到 output/ 里那份带「RunningHub AI生成」水印的)。
     """
     out = []
     for node in (graph or {}).get('nodes') or []:
-        if str(node.get('type') or '') != 'VHS_VideoCombine':
+        if str(node.get('type') or '') not in ('VHS_VideoCombine', 'PreviewImage'):
             continue
         widgets = node.get('widgets_values')
         prefix = ''

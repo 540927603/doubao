@@ -2061,15 +2061,48 @@ const app = createApp({
       const c = state.rb.canvas;
       c.presets = list;
       if (!list.length) return;
-      const cur = list.find(p => p.key === c.preset) || list[0];
+      const cur = list.find(p => p.key === state.rb.form.preset)
+               || list.find(p => p.key === c.preset) || list[0];
+      state.rb.form.preset = cur.key;
       c.preset = cur.key;
-      if ((cur.qualities || []).indexOf(c.quality) < 0) c.quality = cur.default_quality;
-      if (Number(c.duration) > Number(cur.max_duration)) c.duration = cur.default_duration;
+      if ((cur.qualities || []).indexOf(state.rb.form.quality) < 0) {
+        state.rb.form.quality = cur.default_quality;
+      }
+      if (Number(cur.max_duration)
+          && Number(state.rb.form.duration) > Number(cur.max_duration)) {
+        state.rb.form.duration = cur.default_duration;
+      }
+      c.quality = state.rb.form.quality;
+      c.duration = state.rb.form.duration;
+      rbFormSyncPreset();
     }
 
     function rbPreset() {
+      // 档位以**表单下拉框选的**为准(2026-12-18):
+      //   下拉框绑的是 rb.form.preset, 而画布那个 rb.canvas.preset 没有自己的选择器
+      //   → 以前两边各看各的: 选了「文戏」, 清晰度下拉还是极速的 720P/1080P/2K
+      //   → 清晰度传错, 引擎只能静默改用该档位默认值。
       const c = state.rb.canvas;
-      return (c.presets || []).find(p => p.key === c.preset) || c.presets[0] || null;
+      const list = c.presets || [];
+      const key = state.rb.form.preset || c.preset;
+      return list.find(p => p.key === key) || list[0] || null;
+    }
+    // 表单里可选的时长(按档位自己的范围, 厂商 step=1)
+    function rbFormDurations() {
+      const p = rbPreset();
+      if (!p || (p.kind || 'video') === 'image') return [];
+      const min = Math.max(1, Number(p.min_duration || 1));
+      const max = Math.max(min, Number(p.max_duration || min));
+      const out = [];
+      for (let s = min; s <= max; s++) out.push(s);
+      return out;
+    }
+    // 这个档位要不要画幅控件
+    function rbFormHasAspect() {
+      const p = rbPreset();
+      if (!p) return true;
+      if (p.has_aspect === false) return false;
+      return (p.kind || 'video') !== 'image' || !!p.has_aspect;
     }
 
     function rbWs() { return state.rb.canvas.ws; }
@@ -2640,23 +2673,44 @@ const app = createApp({
     }
 
     function rbFormSyncPreset() {
-      // 表单的清晰度/时长要跟档位走(每个档位的清晰度列表不同:
-      // 极速 720P/1080P/2K, 文戏/武戏是 0.2~2.0MP) → 不同步就会带着 720P 跑文戏
+      // 表单的清晰度/时长要跟**选中的档位**走(每个档位规格不同:
+      // 极速 720P/1080P/2K + 4~15 秒; 文戏/武戏 0.2~2.0MP + 4~15 秒;
+      // 满血 0.4~2.0MP + 1~15 秒; 图片档没有时长也没有清晰度)
       const p = rbPreset();
       if (!p) return;
+      const f = state.rb.form;
       const qs = p.qualities || [];
-      if (qs.length && qs.indexOf(state.rb.form.quality) < 0) {
-        state.rb.form.quality = p.default_quality || qs[0].key;
+      if ((p.kind || 'video') === 'image') {
+        // 图片档: 没有时长/清晰度 → 清掉, 别把上一档的值带过去
+        f.quality = '';
+        f.duration = 0;
+        state.rb.canvas.quality = '';
+        state.rb.canvas.duration = 0;
+        state.rb.canvas.preset = p.key;
+        return;
       }
-      if (Number(p.max_duration) && Number(state.rb.form.duration) > Number(p.max_duration)) {
-        state.rb.form.duration = p.default_duration;
+      if (qs.length && qs.indexOf(f.quality) < 0) {
+        f.quality = p.default_quality || qs[0].key;
       }
+      const ds = rbFormDurations();
+      if (ds.length && ds.indexOf(Number(f.duration)) < 0) {
+        f.duration = Number(p.default_duration) || ds[ds.length - 1];
+      }
+      if (!ds.length) f.duration = 0;
+      // 画布跟着表单走(画布自己没有档位选择器)
+      state.rb.canvas.preset = p.key;
+      state.rb.canvas.quality = f.quality;
+      state.rb.canvas.duration = f.duration;
     }
     async function rbFormSubmit() {
       rbFormSyncPreset();
       const f = state.rb.form;
       if (!String(f.prompt || '').trim()) return toast('请先写提示词', 'warn');
-      if (!f.refImages.length) return toast('三档 H3 都是参考生视频: 至少加 1 张参考图', 'warn');
+      // 参考图按**档位**要: 视频档都要; 文生图(h3_t2i)没有图槽 → 不能强制
+      const curPreset = rbPreset() || {};
+      if (curPreset.need_image !== false && !f.refImages.length) {
+        return toast('「' + (curPreset.name || '这个档位') + '」要用参考图: 至少加 1 张', 'warn');
+      }
       // 2026-12-18: 指定了账号就先校验(健康 / 没封号 / 今日没超次数 / 没在跑)
       if (f.account) {
         const hit = (state.rb.accounts || []).find(a => a.account_name === f.account);
@@ -2792,15 +2846,16 @@ const app = createApp({
       if (cur.need_image && !refs.some(a => a.media === 'image')) {
         return toast('「' + (cur.name || '这个档位') + '」要用参考图: 至少给这个分镜加 1 张', 'warn');
       }
+      const cp = rbPreset() || {};
       const params = {
         rb_platform: 'rh_cn',
         rb_free: 1,                      // 走免费额度通道(赠送桶/福利免费视频额度)
-        rb_preset: c.preset,
+        rb_preset: cp.key || c.preset,   // 跟表单选的那个档位走(画布自己没有选择器)
         rb_params: {
           prompt: String(node.prompt),
-          duration: Number(c.duration) || 15,
-          aspectRatio: c.ratio,
-          quality: c.quality,
+          duration: Number(state.rb.form.duration) || Number(c.duration) || 15,
+          aspectRatio: state.rb.form.ratio || c.ratio,
+          quality: state.rb.form.quality || c.quality,
         },
         ref_images: refs.filter(a => a.media === 'image').map(a => a.path),
         ref_videos: refs.filter(a => a.media === 'video').map(a => a.path),
@@ -11934,6 +11989,7 @@ const app = createApp({
              accName, accStatus, assetAtItems, assetCtxCanvas, assetCtxForm, assetItems, assetLibFiltered, assetLibLoad, bvBatchLabel, failDoubaoReply, failSummary, fmtResult, fsgLoadProxies, fsgLoadStudio, fsgTaskStatus, fsgWebCancel, fsgWebLogin, groupHasOn, h3Size, loadRbConfig, navLabel, rbFreeGiftText, rbFreeTotal, rbHealthChip, rbHealthOf, rbPlatformHint, rbPreset, rbRunsLeft, rbStatusOf, resultOf, statusChip, tutNext,
              rbClaimAllGifts, rbProjects, rbSelectProject, rbNewProject, rbRemoveProject,
              rbQualities, rbTaskPreset, rbFormPickImages, rbFormPickVideos, rbFormPickAudios,
+             rbFormDurations, rbFormHasAspect, rbFormSyncPreset,
              rbFormTemplate, rbFormSmartPrompt, rbFormSubmit,
              rbCanvasLoad, rbCanvasSave, rbNewList, rbNewGroup, rbRemoveGroup, rbAssetToGroup,
              rbWs, rbProject, rbItems, rbAssets, rbGroups,
