@@ -124,6 +124,9 @@ class QueueManager:
         self.workers_limit = max(1, int(workers_limit))
         self.max_auto_retry = max(0, int(max_auto_retry))   # 远程配置热调(失败自动回队次数)
         self.on_finish = on_finish            # fn(task: dict, status: str) 任务终态回调
+        # 僵死任务判失败后的清场回调 fn(task_id: int, params: dict)
+        # RB 通道用它删掉 RH 上那条卡住的任务 + 释放账号占位(2026-12-18)
+        self.stale_hook = None
         self._log = log_fn or (lambda msg: print('[queue] %s' % msg, flush=True))
         self._lock = threading.RLock()
         self._executor = None            # callable(task: dict, on_progress) -> dict
@@ -234,7 +237,7 @@ class QueueManager:
         out = []
         try:
             with self._conn() as c:
-                rows = c.execute("SELECT id, type, started_at, status FROM tasks "
+                rows = c.execute("SELECT id, type, started_at, status, params FROM tasks "
                                  "WHERE status='running'").fetchall()
         except Exception:
             return out
@@ -264,9 +267,31 @@ class QueueManager:
                           finished_at=now,
                           error='运行超时(超过 %d 分钟未完成, 已判定失败)' % (limit // 60))
                 out.append(row['id'])
+                # 判失败之后清场(RB: 删 RH 上那条任务 + 放号); 没注册回调就是纯本地判失败
+                self._notify_stale(row)
             except Exception:
                 continue
         return out
+
+    def _notify_stale(self, row):
+        """僵死任务判失败后回调清场(2026-12-18)。
+
+        RB 通道的诉求: 判失败只是界面上的事, 真正要收尾的是
+          ① RH 上那条任务删掉(RH 每号只留 ~10 条, 留着撞 CREATE_MAX_TASKS_LIMIT 建不了单)
+          ② 账号占位放掉(工作线程卡死, 它自己的 finally 跑不到 → 号一直被占着)
+        """
+        hook = getattr(self, 'stale_hook', None)
+        if not hook:
+            return
+        try:
+            params = {}
+            try:
+                params = json.loads(row['params'] or '{}') or {}
+            except Exception:  # noqa: BLE001 坏 JSON 当空
+                params = {}
+            hook(int(row['id']), params)
+        except Exception as e:  # noqa: BLE001 清场失败不影响判失败
+            self._log('僵死任务清场回调失败(忽略): %s' % e)
 
     def update_params(self, task_id, patch: dict):
         """执行器把关键中间态(如上游 task_id/log_id)写回任务 params 落库。

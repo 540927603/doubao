@@ -121,6 +121,26 @@ def _decode_json(value):
     return value
 
 
+def _task_age(rec: dict, now: float = 0.0) -> int:
+    """任务年龄(秒)。createTime 认 'YYYY-MM-DD HH:MM:SS' 和 epoch 秒/毫秒。"""
+    now = float(now or time.time())
+    ts = rec.get('createTime') if isinstance(rec, dict) else None
+    if ts in (None, ''):
+        return 0
+    try:
+        num = float(ts)
+        if num > 1e11:          # epoch 毫秒
+            return int(now - num / 1000.0)
+        if num > 1e8:           # epoch 秒
+            return int(now - num)
+    except (TypeError, ValueError):
+        pass
+    try:
+        return int(now - time.mktime(time.strptime(str(ts)[:19], '%Y-%m-%d %H:%M:%S')))
+    except Exception:
+        return 0
+
+
 class RhClient:
     """RunningHub 单平台会话(国内/国际同一套接口, 仅 origin 与登录字段不同)。"""
 
@@ -737,6 +757,51 @@ class RhClient:
             if self.delete_task(tid):
                 removed += 1
         return removed
+
+    def purge_account_tasks(self, max_age: int = 3600, keep: int = 3) -> dict:
+        """清理这个号上的任务列表(RH 每号只留 ~10 条, 不清就撞建单上限)。
+
+        两种清理:
+          ① **还在跑但超过 max_age 秒**的 → cancel + delete(卡死的老任务, 一直占着
+             "在跑任务"名额; 客户那边表现成「这个号一直在跑任务」)
+          ② **已终态**的 → 只留最近 keep 条, 其余 delete(历史越堆越多,
+             第 11 条建单直接被拒 CREATE_MAX_TASKS_LIMIT)
+        返回 {'stale': 删掉的卡死任务数, 'removed': 删掉的历史任务数}
+        """
+        out = {'stale': 0, 'removed': 0}
+        try:
+            status, result = self.post('/task/list', {'page': 1, 'pageSize': 50})
+        except RbError:
+            return out
+        records = ((result.get('data') or {}).get('records') or [])
+        running = ('RUNNING', 'QUEUED', 'PENDING', 'WAITING', 'SUBMITTING', 'CREATING')
+        done = []
+        now = time.time()
+        for rec in records:
+            if not isinstance(rec, dict):
+                continue
+            stt = str(rec.get('taskStatus') or '').upper()
+            tid = str(rec.get('taskId') or '')
+            if not tid:
+                continue
+            if stt in running:
+                if _task_age(rec, now) < int(max_age):
+                    continue            # 刚建的 / 还在正常跑 → 不动
+                try:
+                    self.cancel_task(tid)
+                except Exception:  # noqa: BLE001
+                    pass
+                if self.delete_task(tid):
+                    out['stale'] += 1
+                continue
+            done.append(rec)
+        if len(done) > int(keep):
+            done.sort(key=lambda x: str(x.get('createTime') or ''), reverse=True)
+            for rec in done[int(keep):]:
+                tid = str(rec.get('taskId') or '')
+                if tid and self.delete_task(tid):
+                    out['removed'] += 1
+        return out
 
     def stale_tasks(self, older_than: int = 600) -> list:
         """这个号上**卡住**的任务(还在跑/排队, 且创建超过 older_than 秒)。

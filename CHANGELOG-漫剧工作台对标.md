@@ -428,3 +428,32 @@ grep -n "def drama_start" app/bridge.py
 | `scripts/t15_rb_guard_e2e.py` | 新增 | 端到端模拟验证(7 个真实场景) |
 
 **验收**: 账号治理自检 30 项全绿; 端到端模拟 7 场景全绿; 旧回归 `scripts/t15_rb_h3_check.py` 全绿(三档工作流 245 个 prompt 节点 + 退积分链守卫); `node --check ui/app.js` 通过。
+
+## 2026-12-18 · RH 任务清理 + 在途超时判失败(解决「工作流任务超 10 个」上限)
+
+**背景**: RH 每个账号只留 ~10 条任务历史, 满了建单直接被拒(`CREATE_MAX_TASKS_LIMIT`,
+实测 `/task/list` 只回 10 条, 第 11 条建不了单)。我们的退积分模式是「建单→拿文件→走人」,
+任务在 RH 上一直挂「生成中」, 每跑一次就多占一条 → 很快就把账号的 10 条额度占满。
+同时: 卡住的任务(超过 1 小时还没拿到视频)会一直占着账号, 界面看着「这个号一直在跑任务」。
+
+**改动(锚点可直接 grep 核对)**:
+
+| 文件 | 锚点 | 改动 |
+| --- | --- | --- |
+| `app/rb_guard.py` | `mark_inflight` / `clear_inflight` / `inflight_of` / `inflight_snapshot` | **在途任务登记**: 建单成功→拿到视频之间, 这个号被占着 |
+| `app/rb_guard.py` | `release_local_task` | 看门狗判失败时按本地任务号放号(工作线程卡死, 它自己的 finally 跑不到) |
+| `app/rb_guard.py` | `sweep_inflight` | **在途超过 1 小时 → 判失败**(超过 1 小时还没拿到视频肯定不正常) |
+| `app/rb_client.py` | `_task_age` | 任务年龄解析(`YYYY-MM-DD HH:MM:SS` / epoch 秒 / epoch 毫秒) |
+| `app/rb_client.py` | `purge_account_tasks` | 建单前清理: 卡死超 1 小时还在跑的 → cancel+delete; 已终态的历史 → 只留最近 3 条 |
+| `app/engine/ai_rb.py` | `_drop_rh_task` | **先 cancel 再 delete**: 拿到视频、失败、超时, 任何收尾都把 RH 上那条任务删掉 |
+| `app/engine/ai_rb.py` | `_mark_inflight` | 建单后登记在途 + 把 task_id 落库(崩了/判失败时知道该删哪条) |
+| `app/engine/ai_rb.py` | `_sweep_inflight` | 选号前清扫超时在途任务 |
+| `app/engine/ai_rb.py` | `_run_web_workflow` / `_run_web_workflow_body` | 网页通道拆出外壳: 成功/失败都在 finally 里删 RH 任务 |
+| `app/engine/ai_rb.py` | `run` | 失败兜底: 从在途登记里取出 RH task_id 并删掉 |
+| `app/queue_manager.py` | `STALE_LIMIT` / `sweep_stale` | ai_rb 跑超 60 分钟判失败(已有); 判失败后回调 `stale_hook` 清场 |
+| `app/queue_manager.py` | `_notify_stale` | 判失败后把任务号与 params 交给清场回调 |
+| `app/bridge.py` | `_on_rb_stale` | 清场: 删掉 RH 上那条任务 + 释放账号占位 |
+| `scripts/t15_rb_task_cleanup_check.py` | 新增 | 自检(在途登记/超时判失败/看门狗回调/成功失败都删/建单前清理/时间解析) |
+
+**验收**: `t15_rb_task_cleanup_check.py` 全绿; `t15_rb_h3_check.py` 全绿并新增两条断言
+(建单前有清理、拿到视频后有删任务); `t15_rb_guard_check.py` / `t15_rb_guard_e2e.py` 全绿。

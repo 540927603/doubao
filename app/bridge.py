@@ -264,6 +264,9 @@ class Bridge:
             paths.db_file(), workers_limit=3,
             log_fn=engine_logger('queue'),
             on_finish=self._on_task_finish)
+        # 僵死任务(跑超 1 小时还没拿到视频)判失败后清场(2026-12-18):
+        #   删掉 RH 上那条任务(RH 每号只留 ~10 条, 不删会撞建单上限) + 释放账号占位
+        self._queue.stale_hook = self._on_rb_stale
         # 豆包批量视频(2026-12-15): 本地项目夹读取/编号资产匹配/分镜清单/批量入队(复用现役 video 队列)
         self._bv = batch_video.BatchEngine(
             paths.db_file(), self._queue, log_fn=engine_logger('bv'), push_fn=self._push)
@@ -664,6 +667,47 @@ class Bridge:
                 files=files_txt)
         except Exception as e:  # noqa: BLE001 终态上报绝不影响任务链路
             bridge_log('终态事件组装异常(忽略): %s' % e)
+
+    def _on_rb_stale(self, task_id: int, params: dict):
+        """RB 任务跑超 1 小时被看门狗判失败 → 清场(2026-12-18)。
+
+        判失败只是界面上的事, 真正要收尾的是两件:
+          ① 删掉 RH 上那条任务: RH 每个号只留 ~10 条任务历史, 留着迟早撞
+             CREATE_MAX_TASKS_LIMIT 建不了单(客户实际踩过)。
+          ② 释放账号占位: 工作线程卡死时它自己的 finally 跑不到, 号会一直被占着,
+             自动选号永远选不到这个号(界面上看着「这个号一直在跑任务」)。
+        """
+        from . import rb_guard as guard
+        from . import rb_store as rb_store_mod
+        from .rb_client import RhClient
+
+        account_name = str((params or {}).get('rb_account_used') or '')
+        rh_task_id = str((params or {}).get('_rb_task_id') or '')
+        released = guard.release_local_task(int(task_id or 0))
+        if account_name:
+            guard.clear_inflight(account_name)
+        if released:
+            bridge_log('RB 僵死任务 %s: 已释放账号 %s 的占位' % (task_id, released))
+        if not rh_task_id:
+            return
+        try:
+            row = rb_store_mod.find('rh_cn', account_name) if account_name else None
+            if not row or not str(row.get('token') or ''):
+                bridge_log('RB 僵死任务 %s: 没有 %s 的登录态, RH 任务 %s 留给下次建单前清理'
+                           % (task_id, account_name or '-', rh_task_id))
+                return
+            client = RhClient(str(row.get('platform') or 'rh_cn'),
+                              str(row.get('token') or ''))
+            try:
+                client.cancel_task(rh_task_id)
+            except Exception:  # noqa: BLE001 取消失败不影响删除
+                pass
+            if client.delete_task(rh_task_id):
+                bridge_log('RB 僵死任务 %s: 已删除 RH 任务 %s' % (task_id, rh_task_id))
+            else:
+                bridge_log('RB 僵死任务 %s: RH 任务 %s 删除失败' % (task_id, rh_task_id))
+        except Exception as e:  # noqa: BLE001
+            bridge_log('RB 僵死任务 %s: 删除 RH 任务失败(忽略): %s' % (task_id, e))
 
     def _ensure_queue(self):
         """登录后调用: 启动调度器(幂等)。统计上报走 user/report(失败静默)。"""

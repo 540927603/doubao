@@ -201,6 +201,108 @@ def release(name: str) -> None:
         _BUSY.pop(key, None)
 
 
+# NaN
+# 在途任务登记(2026-12-18)
+# NaN
+# 「还没拿到视频」的任务就算进行中: 从建单成功到成片落地, 这个号一直被占着。
+# 超过 1 小时还没拿到视频 → 肯定卡死了(RH 实例被回收 / 事件流断了 / 网络挂了),
+# 这时不能继续等, 要做的是: 判失败 + 删掉 RH 上那条任务 + 把号放出来。
+#
+# 为什么必须删 RH 任务: RH 每个号只留 ~10 条任务历史, 满了建单直接被拒
+# (CREATE_MAX_TASKS_LIMIT, 2026-12-18 实测: /task/list 只回 10 条, 第 11 条建不了)。
+INFLIGHT_MAX_AGE_S = 3600
+
+_INFLIGHT = {}          # account_name → {'rh_task_id','local_task_id','label','started'}
+_INFLIGHT_LOCK = threading.Lock()
+
+
+def mark_inflight(account_name, rh_task_id='', local_task_id=0, label=''):
+    """登记「这个号上有个还没拿到视频的任务」。"""
+    key = str(account_name or '')
+    if not key:
+        return
+    with _INFLIGHT_LOCK:
+        _INFLIGHT[key] = {
+            'rh_task_id': str(rh_task_id or ''),
+            'local_task_id': int(local_task_id or 0),
+            'label': str(label or ''),
+            'started': time.time(),
+        }
+
+
+def clear_inflight(account_name):
+    """任务收尾(成功/失败) → 撤掉登记。"""
+    key = str(account_name or '')
+    if not key:
+        return
+    with _INFLIGHT_LOCK:
+        _INFLIGHT.pop(key, None)
+
+
+def inflight_snapshot() -> dict:
+    """在途任务快照(账号 → 登记信息), 给诊断/界面用。"""
+    with _INFLIGHT_LOCK:
+        return {k: dict(v) for k, v in _INFLIGHT.items()}
+
+
+def inflight_of(account_name) -> dict:
+    """某个号当前的在途任务登记(没有就是空 dict)。"""
+    with _INFLIGHT_LOCK:
+        ent = _INFLIGHT.get(str(account_name or ''))
+        return dict(ent) if ent else {}
+
+
+def release_local_task(local_task_id: int) -> str:
+    """看门狗判失败时放号: 按本地任务号找到占着的账号并释放。
+
+    工作线程卡死时它自己 finally 里的 release() 跑不到, 账号会一直被占着 →
+    界面看着「这个号一直在跑任务」, 自动选号也永远选不到它。
+    返回被释放的账号名(没有就空串)。
+    """
+    lid = int(local_task_id or 0)
+    if not lid:
+        return ''
+    hit = ''
+    with _LOCK:
+        for name, tid in list(_BUSY.items()):
+            if int(tid or 0) == lid:
+                hit = name
+                _BUSY.pop(name, None)
+    with _INFLIGHT_LOCK:
+        for name, ent in list(_INFLIGHT.items()):
+            if int(ent.get('local_task_id') or 0) == lid:
+                _INFLIGHT.pop(name, None)
+                hit = hit or name
+    return hit
+
+
+def sweep_inflight(max_age: int = INFLIGHT_MAX_AGE_S, on_timeout=None) -> list:
+    """扫在途任务: 超过 max_age 秒还没拿到视频 → 判失败。
+
+    on_timeout(ent) 用来做清场(删 RH 任务); 回调异常不影响其它条目。
+    返回被判超时的条目(带 account_name / rh_task_id / local_task_id / age)。
+    """
+    now = time.time()
+    expired = []
+    with _INFLIGHT_LOCK:
+        for name, ent in list(_INFLIGHT.items()):
+            started = float(ent.get('started') or 0)
+            if not started or now - started <= float(max_age):
+                continue
+            _INFLIGHT.pop(name, None)
+            item = dict(ent)
+            item['account_name'] = name
+            item['age'] = int(now - started)
+            expired.append(item)
+    for ent in expired:
+        if on_timeout:
+            try:
+                on_timeout(ent)
+            except Exception:  # noqa: BLE001 清理失败不影响判失败
+                pass
+    return expired
+
+
 def pick_account(accounts, wanted: str = '', busy: list = None):
     """选一个能用的号。
 

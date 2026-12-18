@@ -42,6 +42,81 @@ def set_log(fn):
     log_fn = fn or _fallback_log
 
 
+def _drop_rh_task(client, task_id, task=None, reason=''):
+    """把 RH 上那条任务从任务列表里清掉(RH 每个号只留 ~10 条任务历史)。
+
+    顺序: 先 cancel(停掉还在跑的实例, 别占着"在跑任务"名额) 再 delete(从列表里删)。
+    2026-12-18 实测: /task/list 只回 10 条, 第 11 条建单直接被拒(CREATE_MAX_TASKS_LIMIT)。
+    客户要求: 拿到视频就把任务删了, 任何失败场景也要删 —— 不删这个号很快就堆到上限。
+    """
+    tid = str(task_id or '').strip()
+    if not tid or client is None:
+        return False
+    try:
+        client.cancel_task(tid)          # 还在跑就先停掉
+    except Exception:  # noqa: BLE001 取消失败不影响删除
+        pass
+    try:
+        ok = bool(client.delete_task(tid))
+    except Exception as e:  # noqa: BLE001
+        log_fn('任务 #%s 删除 RH 任务 %s 失败(%r)(忽略)'
+               % ((task or {}).get('id'), tid, e))
+        return False
+    if ok:
+        log_fn('任务 #%s 已删除 RH 任务 %s%s'
+               % ((task or {}).get('id'), tid,
+                  ('(%s)' % reason) if reason else ''))
+    return ok
+
+
+def _mark_inflight(account_name, rh_task_id, task=None, save_params=None, label=''):
+    """登记在途任务(建单成功 → 拿到视频之间, 这个号一直被占着)。
+
+    超过 1 小时还没拿到视频 → 判失败(队列看门狗 + rb_guard.sweep_inflight)。
+    同时把 task_id 落库: 客户端崩了/看门狗判失败时, 才知道该删 RH 上哪条任务。
+    """
+    from .. import rb_guard as guard
+    account_name = str(account_name or '')
+    rh_task_id = str(rh_task_id or '')
+    if not account_name or not rh_task_id:
+        return
+    guard.mark_inflight(account_name, rh_task_id,
+                        int((task or {}).get('id') or 0), label)
+    if save_params:
+        try:
+            save_params(int((task or {}).get('id') or 0), {'_rb_task_id': rh_task_id})
+        except Exception as e:  # noqa: BLE001 落库失败不影响出片
+            log_fn('任务 #%s 在途 task_id 落库失败(忽略): %s'
+                   % ((task or {}).get('id'), e))
+
+
+def _sweep_inflight(accounts=None):
+    """扫在途任务: 超过 1 小时还没拿到视频 → 判失败清场(2026-12-18)。
+
+    在途 = 建单成功但还没拿到视频。这种任务一直占着账号, 卡住不动就表现为
+    「这个号一直在跑任务」; 超过 1 小时肯定不正常 → 删掉 RH 上那条任务放人。
+    """
+    from .. import rb_guard as guard
+    from .. import rb_store as rb_store_mod
+    rows = {str(a.get('account_name') or ''): a
+            for a in (accounts if accounts is not None else rb_store_mod.load())}
+
+    def on_timeout(ent):
+        name = str(ent.get('account_name') or '')
+        tid = str(ent.get('rh_task_id') or '')
+        row = rows.get(name) or {}
+        if tid and str(row.get('token') or ''):
+            try:
+                client = RhClient(str(row.get('platform') or 'rh_cn'),
+                                  str(row.get('token') or ''))
+                _drop_rh_task(client, tid, None, '在途超过 1 小时没拿到视频')
+            except Exception as e:  # noqa: BLE001
+                log_fn('账号 %s 在途任务 %s 清理失败(%r)(忽略)' % (name, tid, e))
+        guard.clear_inflight(name)
+
+    return guard.sweep_inflight(guard.INFLIGHT_MAX_AGE_S, on_timeout)
+
+
 def _params(task):
     raw = task.get('params') or {}
     if isinstance(raw, str):
@@ -142,6 +217,13 @@ def run(task: dict, api, on_progress, save_params=None) -> dict:
     if not accounts:
         raise RuntimeError('还没有登录 %s 账号, 请先在「RB工作流」页面登录'
                            % platform)
+    # 上次留下的在途任务(建单了但一直没拿到视频) → 超过 1 小时判失败清场
+    try:
+        for ent in _sweep_inflight(accounts):
+            log_fn('账号 %s 的在途任务 %s 超过 1 小时没拿到视频, 已判失败并清理'
+                   % (ent.get('account_name'), ent.get('rh_task_id') or '-'))
+    except Exception as e:  # noqa: BLE001
+        log_fn('在途任务超时清扫失败(忽略): %s' % e)
     account, why = guard.pick_account(accounts, str(params.get('rb_account') or ''))
     if not account:
         raise RuntimeError(why or '没有可用账号')
@@ -153,11 +235,28 @@ def run(task: dict, api, on_progress, save_params=None) -> dict:
     if not guard.acquire(account_name, int(task.get('id') or 0)):
         raise RuntimeError('账号 %s 正在跑其它任务(单账号同时只能跑一个任务)'
                            % account_name)
+    ok = False
     try:
-        return _run_with_account(task, api, on_progress, save_params,
-                                 platform, token, params, account, account_name)
+        res = _run_with_account(task, api, on_progress, save_params,
+                                platform, token, params, account, account_name)
+        ok = True
+        return res
     finally:
+        # 失败收尾: 把 RH 上那条任务删掉。
+        #   RH 每个号只留 ~10 条任务历史, 留着迟早撞 CREATE_MAX_TASKS_LIMIT 建不了单;
+        #   客户要求「任何场景失败的时候也去删掉任务」。
+        if not ok:
+            try:
+                ent = guard.inflight_of(account_name)
+                rh_task_id = str(ent.get('rh_task_id') or params.get('_rb_task_id') or '')
+                if rh_task_id:
+                    _drop_rh_task(RhClient(platform, token), rh_task_id, task,
+                                  '失败收尾')
+            except Exception as e:  # noqa: BLE001
+                log_fn('任务 #%s 失败收尾删 RH 任务失败(忽略): %s'
+                       % (task.get('id'), e))
         guard.release(account_name)
+        guard.clear_inflight(account_name)
 
 
 def _run_with_account(task, api, on_progress, save_params, platform, token,
@@ -311,11 +410,9 @@ def _run_with_account(task, api, on_progress, save_params, platform, token,
         task_id = task_info['task_id']
         log_fn('任务 #%s 已提交: task_id=%s 免费=%s 扣算力=%s'
                % (task['id'], task_id, task_info.get('is_free'), task_info.get('rh_amount')))
-        if save_params:
-            try:
-                save_params(task['id'], {'_rb_task_id': task_id})
-            except Exception as e:  # noqa: BLE001
-                log_fn('任务 #%s 提交状态落库失败: %s' % (task['id'], e))
+        # 登记在途任务(还没拿到视频就算进行中, 超过 1 小时判失败)
+        _mark_inflight(str((account or {}).get('account_name') or ''), task_id,
+                       task, save_params, label)
 
     # ── 4. 轮询到终态 ──
     t0 = time.time()
@@ -351,6 +448,8 @@ def _run_with_account(task, api, on_progress, save_params, platform, token,
     final = os.path.join(dest_dir, name)
     local, size = download_file(url, final, DL_TIMEOUT_S)
     log_fn('任务 #%s 成片已下载: %s (%.1fMB)' % (task['id'], local, size / 1048576.0))
+    # 拿到视频 → 把 RH 上那条任务删掉(RH 每号只留 ~10 条历史, 留着建不了单)
+    _drop_rh_task(client, task_id, task, '已拿到成片')
     return {'ok': True, 'type': 'ai_rb', 'files': [local], 'files_wm': [],
             'videos': [url], 'model': model.get('name') or '',
             'rb_task_id': task_id, 'lastText': 'RB工作流 · %s' % (model.get('name') or '')}
@@ -503,6 +602,28 @@ def model_workflow_id(api, platform):
 def _run_web_workflow(task, api, on_progress, platform, token, params, account,
                       workflow_id, save_params=None, prompt_override=None,
                       graph_override=None, task_id_override=''):
+    """网页通道(外壳): 负责收尾 —— 成功/失败都把 RH 上那条任务删掉。
+
+    RH 每个号只留 ~10 条任务历史, 留着迟早撞 CREATE_MAX_TASKS_LIMIT 建不了单。
+    所以这条通道不管成没成, 最后都要把 task_id 那条任务清掉。
+    """
+    box = {'task_id': str(task_id_override or ''), 'client': None}
+    try:
+        return _run_web_workflow_body(task, api, on_progress, platform, token, params,
+                                      account, workflow_id, save_params,
+                                      prompt_override, graph_override,
+                                      task_id_override, box=box)
+    finally:
+        try:
+            _drop_rh_task(box.get('client'), str(box.get('task_id') or ''),
+                          task, '网页通道收尾')
+        except Exception:  # noqa: BLE001 清理失败不影响出片
+            pass
+
+
+def _run_web_workflow_body(task, api, on_progress, platform, token, params, account,
+                           workflow_id, save_params=None, prompt_override=None,
+                           graph_override=None, task_id_override='', box=None):
     """网页通道: 自己导入/复制的工作流 + 网页内部接口(原版同款)。
 
     prompt_override: 本地已经拼好的 prompt(H3 三档预设走这条) —— 不再从工作流内容还原,
@@ -513,10 +634,13 @@ def _run_web_workflow(task, api, on_progress, platform, token, params, account,
     from ..rb_workflow import apply_params, workflow_to_prompt
     from .. import paths
 
+    box = box if box is not None else {}
     label = 'RB工作流(网页版)'
     # 登录态可能过期(浏览器登录抓的是短期 JWT) → 提交前先续期
     token, client = ensure_token(account, token, on_progress, platform)
+    box['client'] = client
     task_id = str(params.get('_rb_task_id') or '').strip()
+    box['task_id'] = task_id
 
     # 额度快照: 免费视频额度(freeVideo)剩几次 —— 决定这次能不能 0 分
     quota = {}
@@ -600,13 +724,14 @@ def _run_web_workflow(task, api, on_progress, platform, token, params, account,
                 log_fn('任务 #%s 新建工作流并保存成功(编号 %s)' % (task['id'], resolved))
         else:
             log_fn('任务 #%s 没拿到工作流图, 跳过保存步骤' % task['id'])
-        # ⑤ 建单前清掉自己以前的旧任务(RH 报 423 CREATE_MAX_TASKS_LIMIT)
+        # ⑤ 建单前清掉这个号上的旧任务(RH 报 423 CREATE_MAX_TASKS_LIMIT)
+        #   RH 每号只留 ~10 条: ① 卡死超过 1 小时还在跑的 → cancel + delete
+        #                        ② 已终态的历史 → 只留最近 3 条, 其余 delete
         try:
-            status, tl = client.post('/task/list', {'page': 1, 'pageSize': 50})
-            for rec in ((tl.get('data') or {}).get('records') or []):
-                stt = str(rec.get('taskStatus') or '').upper()
-                if stt in ('RUNNING', 'QUEUED', 'PENDING', 'WAITING'):
-                    client.post('/task/cancel', {'taskId': rec.get('taskId')})
+            swept = client.purge_account_tasks(3600, 3)
+            if swept.get('stale') or swept.get('removed'):
+                log_fn('任务 #%s 建单前清理: 删掉卡死任务 %d 条, 历史任务 %d 条'
+                       % (task['id'], swept.get('stale'), swept.get('removed')))
         except Exception as e:  # noqa: BLE001
             log_fn('清理旧任务失败(忽略): %s' % e)
         # ⑤ 网页内部接口建单
@@ -632,6 +757,7 @@ def _run_web_workflow(task, api, on_progress, platform, token, params, account,
         # 建单: ① 刚导入的工作流异步落库未就绪(810) → 等一下重试
         #       ② 积分不足(414) → 领每日积分 → 换下一个号继续
         task_id = str(task_id_override or '').strip()
+        box['task_id'] = task_id
         quota_msgs = []
         # ★ 厂商同款建单: POST /task/openapi/create + nodeInfoList
         #   (参数按节点 id + 控件名写进"已保存的工作流" → 图被剪也不影响参数生效 ✓;
@@ -709,11 +835,10 @@ def _run_web_workflow(task, api, on_progress, platform, token, params, account,
                                % (label, ' | '.join(quota_msgs)[:240]))
         log_fn('任务 #%s 网页通道已提交: task_id=%s' % (task['id'], task_id))
         log_fn('[RB退分] 任务 #%s 已建单 task_id=%s(退积分链生效时任务会判失败, 属正常)' % (task['id'], task_id))
-        if save_params:
-            try:
-                save_params(task['id'], {'_rb_task_id': task_id})
-            except Exception as e:  # noqa: BLE001
-                log_fn('任务 #%s 提交状态落库失败: %s' % (task['id'], e))
+        box['task_id'] = task_id
+        # 登记在途任务(还没拿到视频就算进行中, 超过 1 小时判失败)
+        _mark_inflight(str((account or {}).get('account_name') or ''), task_id,
+                       task, save_params, label)
 
     # ⑤ 轮询(网页通道用 /task/list) + 回传取片
     before = None
@@ -1004,6 +1129,10 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
         except Exception as e:  # noqa: BLE001
             log_fn('任务 #%s 实时事件通道失败(%r)' % (task['id'], e))
             ws_result = None
+        if ws_result and ws_result.get('task_id'):
+            # 登记在途任务(建单成功 → 拿到视频之间算进行中, 超过 1 小时判失败)
+            _mark_inflight(str((account or {}).get('account_name') or ''),
+                           str(ws_result.get('task_id') or ''), task, save_params, label)
         if ws_result and ws_result.get('files'):
             got = ws_result['files'][0]
             # 建单成功 → 今日用量 +1(RH 因为建单太频繁会封号, 必须有硬上限)
@@ -1011,14 +1140,9 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
                 mark_daily_use(api, account, platform)
             except Exception as e:  # noqa: BLE001 记账失败不影响出片
                 log_fn('每日用量记账失败(忽略): %s' % e)
-            # 双保险: 把 RH 上那条任务取消掉(不然它在 RH 列表里一直"生成中",
-            # 占着账号的在跑名额 → 后面建单撞 423)
-            try:
-                if client.cancel_task(str(ws_result.get('task_id') or '')):
-                    log_fn('任务 #%s 已取消 RH 上的任务 %s'
-                           % (task['id'], ws_result.get('task_id')))
-            except Exception as e:  # noqa: BLE001
-                log_fn('任务 #%s 取消 RH 任务失败(%r)(不影响成片)' % (task['id'], e))
+            # 拿到视频 → 把 RH 上那条任务**删掉**(不只是取消):
+            #   RH 每个号只留 ~10 条任务历史, 留着迟早撞 CREATE_MAX_TASKS_LIMIT 建不了单
+            _drop_rh_task(client, str(ws_result.get('task_id') or ''), task, '已拿到成片')
             # ★ **不做本地去水印**(2026-12-18 客户定论): 无水印原件必须从 RH 的
             #   **temp/** 目录原件拿(厂商同款: 主输出节点 save_output=false),
             #   不是在本地把已带水印的件压一遍。这里只记日志。
@@ -1036,6 +1160,8 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
             # 退积分模式: 成片只在 ComfyUI 实例里, 实时事件流是**唯一**出路。
             # 拿不到就立刻失败 —— 绝不往下走到会扣分的 API 通道
             # (那边既拿不到成片, 还会白等三轮, 每次 6 分钟)。
+            # 失败也要把 RH 上那条任务删掉(不然它一直挂在列表里占名额)
+            _drop_rh_task(client, web_task_id, task, '失败收尾')
             raise RuntimeError(
                 '%s 退积分模式下实时事件通道没拿到成片(task_id=%s)。%s'
                 '任务已按设计失败, 积分已退回; 成片只在 ComfyUI 实例里, '
@@ -1051,6 +1177,9 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
         web_params['rb_prompt'] = prompt
         web = _run_web_browser(task, api, on_progress, platform, token, web_params,
                               account, save_params, client)
+        if web and web.get('task_id'):
+            _mark_inflight(str((account or {}).get('account_name') or ''),
+                           str(web.get('task_id') or ''), task, save_params, label)
         if web:
             if web.get('files'):
                 got = web['files'][0]
@@ -1058,13 +1187,9 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
                     mark_daily_use(api, account, platform)
                 except Exception as e:  # noqa: BLE001
                     log_fn('每日用量记账失败(忽略): %s' % e)
-                # 双保险: 把 RH 上那条任务取消掉(不然它在 RH 列表里一直"生成中",
-                # 占着账号的在跑名额 → 后面建单撞 423)
-                try:
-                    if client.cancel_task(str(web.get('task_id') or '')):
-                        log_fn('任务 #%s 已取消 RH 上的任务 %s' % (task['id'], web.get('task_id')))
-                except Exception as e:  # noqa: BLE001
-                    log_fn('任务 #%s 取消 RH 任务失败(%r)(不影响成片)' % (task['id'], e))
+                # 拿到视频 → 把 RH 上那条任务**删掉**(不只是取消):
+                #   RH 每个号只留 ~10 条任务历史, 留着迟早撞 CREATE_MAX_TASKS_LIMIT 建不了单
+                _drop_rh_task(client, str(web.get('task_id') or ''), task, '已拿到成片')
                 log_fn('任务 #%s 浏览器通道已取到原件: %s (RH 侧任务 %s 失败 → 积分已退回)'
                        % (task['id'], got, web.get('task_id') or '-'))
                 return {'ok': True, 'type': 'ai_rb', 'files': list(web['files']),
@@ -1076,6 +1201,8 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
             if want_refund:
                 # 退积分模式: 成片只在实例里, 实时事件流是**唯一**出路;
                 # 拿不到就直接失败 —— **绝不退回 API 通道**(那边既拿不到成片, 还会撞次数上限)
+                # 失败也要把 RH 上那条任务删掉(不然它一直挂在列表里占名额)
+                _drop_rh_task(client, web_task_id, task, '失败收尾')
                 raise RuntimeError(
                     '%s 退积分模式下实时事件通道没拿到成片(task_id=%s)。'
                     '任务已按设计失败, 积分已退回; 成片只在 ComfyUI 实例里, '
@@ -1927,7 +2054,9 @@ def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id, sa
         points_used = float(committed.get('rh_amount') or points_used or 0)
         if save_params:
             try:
-                save_params(task['id'], {'_rb_task_id': task_id})
+                # 连账号一起落库: 看门狗判失败时才知道该删哪个号上的哪条 RH 任务
+                save_params(task['id'], {'_rb_task_id': task_id,
+                                         'rb_account_used': str(acc.get('account_name') or '')})
             except Exception as e:  # noqa: BLE001
                 log_fn('提交状态落库失败(忽略): %s' % e)
         log_fn('免费额度提交成功: task_id=%s isFree=%s 扣算力=%s'
@@ -1947,19 +2076,24 @@ def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id, sa
         if status in ('SUCCESS', 'COMPLETED', 'FINISHED', 'DONE'):
             break
         if status in ('FAILED', 'FAILURE', 'ERROR', 'CANCELLED', 'ABORT'):
+            _drop_rh_task(client, task_id, task, '失败收尾')
             raise RuntimeError('免费额度任务失败: %s'
                                % (record.get('task_result_desc') or record.get('taskResultDesc') or status))
     else:
+        _drop_rh_task(client, task_id, task, '失败收尾')
         raise RuntimeError('免费额度任务超时')
 
     url = client.output_video(record)
     if not url:
+        _drop_rh_task(client, task_id, task, '失败收尾')
         raise RuntimeError('任务成功但未返回成片地址')
     dest_dir = str(params.get('dest_dir') or '').strip() or paths.downloads_dir()
     if not os.path.isdir(dest_dir):
         os.makedirs(dest_dir, exist_ok=True)
     final = os.path.join(dest_dir, os.path.basename(url.split('?')[0]) or ('rb_free_%s.mp4' % task_id))
     local, _size = download_file(url, final, DL_TIMEOUT_S)
+    # 拿到视频 → 删掉 RH 上那条任务(RH 每号只留 ~10 条, 留着建不了单)
+    _drop_rh_task(client, task_id, task, '已拿到成片')
     try:
         snap = client.free_snapshot()
         fv_left = int(snap.get('free_video_remaining') or 0)
