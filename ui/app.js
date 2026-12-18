@@ -2473,7 +2473,9 @@ const app = createApp({
     // 跑起来后回写(rb_account_used), 两个都读。
     function rbTaskAccount(row) {
       try {
-        const p = JSON.parse(row.params || '{}') || {};
+        let p = row.params;
+        if (typeof p === 'string') p = JSON.parse(p || '{}');
+        if (!p || typeof p !== 'object') p = {};
         return String(p.rb_account_used || p.rb_account || '');
       } catch (e) { return ''; }
     }

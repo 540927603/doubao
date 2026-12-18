@@ -267,8 +267,7 @@ def _run_with_account(task, api, on_progress, save_params, platform, token,
     # 2026-12-18: 回写「这条任务实际用了哪个号」→ 任务列表的「账号」列。
     #   自动选号时前端拿不到, 只能由引擎跑起来后写进任务 params。
     try:
-        if save_params:
-            save_params(int(task.get('id') or 0), {'rb_account_used': account_name})
+        _write_account_used(task, save_params, account_name)
         log_fn('任务 #%s 使用账号: %s' % (task.get('id'), account_name))
     except Exception as e:  # noqa: BLE001 回写失败不影响出片
         log_fn('任务账号回写失败(忽略): %s' % e)
@@ -1774,6 +1773,75 @@ def selfcheck(task: dict, api, on_progress, save_params=None) -> dict:
             'summary': ' | '.join('%s:%s' % (r['name'].split('(')[0], r['stage'][:18]) for r in rows)}
 
 
+def _write_account_used(task: dict, save_params, account_name: str) -> None:
+    """把「这条任务实际用了哪个号」写回任务 params → 任务列表的「账号」列。
+
+    自动选号时前端拿不到号(只有空串), 只有引擎跑起来后才知道真正用的是哪个,
+    所以由引擎回写; 失败换号会再写一次, 最后一次即最终生效的号。
+    """
+    if not save_params or not account_name:
+        return
+    try:
+        save_params(int((task or {}).get('id') or 0),
+                    {'rb_account_used': str(account_name)})
+    except Exception as e:  # noqa: BLE001 回写失败不影响出片
+        log_fn('任务账号回写失败(忽略): %s' % e)
+
+
+def _free_block_reason(acc: dict) -> str:
+    """免费通道的「这个号现在不能派单」判定(空串 = 能用)。
+
+    与 rb_guard.unavailable_reason 的唯一区别: 登录态过期(expired)在这里**不算死**
+    —— 免费通道的 ensure_token 会用 refreshToken 续期, 续期成功照样能跑。
+    真正要挡的是: 平台封号 / 被禁用 / 今日次数超上限。
+    """
+    from .. import rb_guard as guard
+    row = acc or {}
+    name = str(row.get('account_name') or '?')
+    if guard.is_banned(row):
+        return '账号 %s 已被平台封号' % name
+    if str(row.get('status') or '') == 'disabled':
+        return '账号 %s 已被禁用' % name
+    return guard.daily_block_reason(row)
+
+
+def _free_govern(ranked, wanted: str = ''):
+    """免费通道的账号治理(2026-12-18)。
+
+    - 指定了账号(wanted) → 只用它; 不在池子里 / 被封 / 超次数 / 正忙 → 报错。
+    - 没指定(自动) → 滤掉被封 / 超每日上限 / 正忙的号, 保留「免费额度优先」的排序。
+
+    返回 (ranked, why): ranked 空时 why 是给用户看的原因。
+    """
+    from .. import rb_guard as guard
+    want = str(wanted or '').strip()
+    kept = []
+    why = []
+    names = []
+    for snap, acc in ranked:
+        name = str(acc.get('account_name') or '?')
+        names.append(name)
+        if want and name != want:
+            continue
+        reason = _free_block_reason(acc)
+        if reason:
+            why.append(reason)
+            continue
+        if guard.is_busy(name):
+            why.append('账号 %s 正在跑其它任务(单账号同时只能跑一个任务)' % name)
+            continue
+        kept.append((snap, acc))
+    if want:
+        if kept:
+            return kept, ''
+        if want not in names:
+            return [], '账号 %s 不在账号池里, 请重新选择' % want
+        return [], ('; '.join(why) if why else '账号 %s 现在不可用' % want)
+    if not kept:
+        return [], ('没有可用账号 —— ' + '; '.join(why[:3]) if why else '没有可用账号')
+    return kept, ''
+
+
 def run_free(task: dict, api, on_progress, save_params=None) -> dict:
     """免费通道入口: 只消耗免费来源, 付费积分桶全程不动。
 
@@ -1787,6 +1855,7 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
       5. 成功后回传快照 + 流水; 付费桶被动过就明确告警
     """
     params = _params(task)
+    from .. import rb_guard as guard
     cfg = _free_config(api)
     if not int(cfg.get('enabled') or 0):
         raise RuntimeError('免费通道已被总后台关闭')
@@ -1807,6 +1876,12 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
     ranked = _free_pick(accounts, cfg)
     if not ranked:
         raise RuntimeError('没有可用账号(登录态都失效了), 请重新登录 RH 国内版账号')
+    # 2026-12-18: 账号治理 —— UI 表单固定走免费通道(rb_free=1), 所以治理必须在这里做,
+    #   否则「每日次数上限 / 封号 / 单号单任务」在这条真机通道上形同虚设。
+    #   指定了账号 → 就用它; 没指定(自动) → 挑没被封 / 没超次数 / 没在跑的号。
+    ranked, gov_why = _free_govern(ranked, str(params.get('rb_account') or '').strip())
+    if not ranked:
+        raise RuntimeError(gov_why or '没有可用账号')
     _free_report_quota(api, [
         {k: v for k, v in snap.items() if not k.startswith('_')}
         for snap, _ in ranked
@@ -1838,48 +1913,120 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
                 break
             continue
 
-        # ── ① 优先吃福利免费视频额度(SKU 通道, 真·0 分) ──
-        # H3 三档预设走的是「自己的工作流」, 免费视频额度绑定的是指定模型 → 不走这条
-        if has_fv and not params.get('rb_preset'):
-            on_progress('用免费视频额度跑(0 积分)…')
-            sku_model_id = int(cfg.get('sku_model_id') or 0)
+        # 单号单任务: 占号(同一个号同时只跑一个任务)
+        if not guard.acquire(account_name, int(task.get('id') or 0)):
+            log_fn('账号 %s 正在跑其它任务, 跳过' % account_name)
+            errors.append('%s: 正在跑其它任务' % account_name)
+            if not auto_switch:
+                break
+            continue
+        # 任务列表「账号」列: 这条任务实际用了哪个号 —— 自动选号时前端只有空串,
+        # 只有引擎跑起来后才知道, 由引擎写回 task.params。
+        _write_account_used(task, save_params, account_name)
+
+        try:
+            # ── ① 优先吃福利免费视频额度(SKU 通道, 真·0 分) ──
+            # H3 三档预设走的是「自己的工作流」, 免费视频额度绑定的是指定模型 → 不走这条
+            if has_fv and not params.get('rb_preset'):
+                on_progress('用免费视频额度跑(0 积分)…')
+                sku_model_id = int(cfg.get('sku_model_id') or 0)
+                try:
+                    result = _run_free_sku(task, api, on_progress, client, acc, cfg,
+                                           sku_model_id, save_params)
+                    _free_report_quota(api, [{
+                        k: v for k, v in client.free_snapshot().items()
+                        if not k.startswith('_')}])
+                    _free_report_task(api, {
+                        'task_ref': str(task.get('id') or ''),
+                        'platform': platform, 'account_name': account_name,
+                        'rh_task_id': str(result.get('rh_task_id') or result.get('rb_task_id') or ''),
+                        'model_id': sku_model_id,
+                        'model_name': str(result.get('model_name') or result.get('model') or ''),
+                        'channel': FREE_CHANNEL_SKU, 'source': FREE_SRC_FV,
+                        'points_used': float(result.get('points_used') or 0),
+                        'paid_used': float(result.get('paid_used') or 0),
+                        'billing_sec': int(result.get('billing_sec') or 0),
+                        'duration_sec': int(result.get('duration_sec') or 0),
+                        'free_video_remaining': int(result.get('free_video_remaining') or 0),
+                        'status': 'SUCCESS', 'error': '',
+                        'media_path': str(result.get('media_path') or ''),
+                        'client_version': str(params.get('client_version') or ''),
+                    })
+                    if only_free and float(result.get('paid_used') or 0) > 0:
+                        log_fn('⚠ 本次动用了付费积分 %.2f —— 免费通道本该 0 消耗, 请核对'
+                               % float(result.get('paid_used') or 0))
+                    result['free_channel'] = FREE_CHANNEL_SKU
+                    result['free_source'] = FREE_SRC_FV
+                    return result
+                except Exception as e:  # noqa: BLE001
+                    msg = str(e)
+                    # 失败到底扣没扣分? 量余额 —— 退了就在本号再来一次, 没退才换号
+                    try:
+                        after_fail = client.free_snapshot()
+                    except Exception:  # noqa: BLE001
+                        after_fail = {}
+                    was_free, fail_delta = _free_failure_was_free(snap, after_fail)
+                    log_fn('账号 %s 免费视频额度建单失败: %s (净扣 %s 分, %s)'
+                           % (account_name, msg,
+                              fail_delta['activity_delta'] + fail_delta['paid_delta'],
+                              '失败免费→本号重试' if was_free else '失败要扣→换号'))
+                    if was_free and retried_free < 2:
+                        retried_free += 1
+                        continue
+                    errors.append('%s: %s' % (account_name, msg))
+
+            # ── ② 赠送桶跑网页通道 ──
+            if gift_left <= 0 and claim_gift:
+                on_progress('赠送桶见底, 领取每日积分…')
+                try:
+                    if client.claim_daily_gift():
+                        log_fn('账号 %s 已领取每日赠送积分' % account_name)
+                        snap = client.free_snapshot()
+                        gift_left = float(snap.get('activity_point') or 0)
+                    else:
+                        log_fn('账号 %s 今日赠送积分未能领取' % account_name)
+                except Exception as e:  # noqa: BLE001
+                    log_fn('账号 %s 领取每日赠送失败: %s' % (account_name, e))
+            if gift_left <= 0:
+                errors.append('%s: 赠送桶见底且今日赠送已领过' % account_name)
+                if not auto_switch:
+                    break
+                continue
+
+            preset_key = str(params.get('rb_preset') or '').strip()
+            workflow_id = ''
+            if not preset_key:
+                workflow_id = _local_workflow_id(api, platform, account_name,
+                                                str(params.get('rb_model_id') or cfg.get('model_id') or ''))
+                if not workflow_id:
+                    workflow_id = _auto_import_workflow(api, platform, token, account_name,
+                                                        str(params.get('rb_model_id') or cfg.get('model_id') or ''),
+                                                        params)
+                if not workflow_id:
+                    errors.append('%s: 没有可用的工作流(后台也没配)' % account_name)
+                    if not auto_switch:
+                        break
+                    continue
+
+            on_progress('用赠送桶跑(约 %.2f 分)…' % gift_left)
             try:
-                result = _run_free_sku(task, api, on_progress, client, acc, cfg,
-                                       sku_model_id, save_params)
-                _free_report_quota(api, [{
-                    k: v for k, v in client.free_snapshot().items()
-                    if not k.startswith('_')}])
-                _free_report_task(api, {
-                    'task_ref': str(task.get('id') or ''),
-                    'platform': platform, 'account_name': account_name,
-                    'rh_task_id': str(result.get('rh_task_id') or result.get('rb_task_id') or ''),
-                    'model_id': sku_model_id,
-                    'model_name': str(result.get('model_name') or result.get('model') or ''),
-                    'channel': FREE_CHANNEL_SKU, 'source': FREE_SRC_FV,
-                    'points_used': float(result.get('points_used') or 0),
-                    'paid_used': float(result.get('paid_used') or 0),
-                    'billing_sec': int(result.get('billing_sec') or 0),
-                    'duration_sec': int(result.get('duration_sec') or 0),
-                    'free_video_remaining': int(result.get('free_video_remaining') or 0),
-                    'status': 'SUCCESS', 'error': '',
-                    'media_path': str(result.get('media_path') or ''),
-                    'client_version': str(params.get('client_version') or ''),
-                })
-                if only_free and float(result.get('paid_used') or 0) > 0:
-                    log_fn('⚠ 本次动用了付费积分 %.2f —— 免费通道本该 0 消耗, 请核对'
-                           % float(result.get('paid_used') or 0))
-                result['free_channel'] = FREE_CHANNEL_SKU
-                result['free_source'] = FREE_SRC_FV
-                return result
+                if preset_key:
+                    # H3 三档预设: 本地工作流图(极速生成/文戏/武戏)
+                    result = _run_h3_preset(task, api, on_progress, platform, token,
+                                            params, acc, save_params, client=client)
+                else:
+                    result = _run_web_workflow(task, api, on_progress, platform, token, params,
+                                               acc, workflow_id, save_params)
             except Exception as e:  # noqa: BLE001
                 msg = str(e)
-                # 失败到底扣没扣分? 量余额 —— 退了就在本号再来一次, 没退才换号
+                _mark_health(acc, msg, platform, api)
+                # 失败扣没扣分: 量余额 —— 退了就在本号重试(免费失败不浪费额度)
                 try:
                     after_fail = client.free_snapshot()
                 except Exception:  # noqa: BLE001
                     after_fail = {}
                 was_free, fail_delta = _free_failure_was_free(snap, after_fail)
-                log_fn('账号 %s 免费视频额度建单失败: %s (净扣 %s 分, %s)'
+                log_fn('账号 %s 网页通道失败: %s (净扣 %s 分, %s)'
                        % (account_name, msg,
                           fail_delta['activity_delta'] + fail_delta['paid_delta'],
                           '失败免费→本号重试' if was_free else '失败要扣→换号'))
@@ -1887,101 +2034,47 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
                     retried_free += 1
                     continue
                 errors.append('%s: %s' % (account_name, msg))
-
-        # ── ② 赠送桶跑网页通道 ──
-        if gift_left <= 0 and claim_gift:
-            on_progress('赠送桶见底, 领取每日积分…')
-            try:
-                if client.claim_daily_gift():
-                    log_fn('账号 %s 已领取每日赠送积分' % account_name)
-                    snap = client.free_snapshot()
-                    gift_left = float(snap.get('activity_point') or 0)
-                else:
-                    log_fn('账号 %s 今日赠送积分未能领取' % account_name)
-            except Exception as e:  # noqa: BLE001
-                log_fn('账号 %s 领取每日赠送失败: %s' % (account_name, e))
-        if gift_left <= 0:
-            errors.append('%s: 赠送桶见底且今日赠送已领过' % account_name)
-            if not auto_switch:
-                break
-            continue
-
-        preset_key = str(params.get('rb_preset') or '').strip()
-        workflow_id = ''
-        if not preset_key:
-            workflow_id = _local_workflow_id(api, platform, account_name,
-                                            str(params.get('rb_model_id') or cfg.get('model_id') or ''))
-            if not workflow_id:
-                workflow_id = _auto_import_workflow(api, platform, token, account_name,
-                                                    str(params.get('rb_model_id') or cfg.get('model_id') or ''),
-                                                    params)
-            if not workflow_id:
-                errors.append('%s: 没有可用的工作流(后台也没配)' % account_name)
                 if not auto_switch:
                     break
                 continue
-
-        on_progress('用赠送桶跑(约 %.2f 分)…' % gift_left)
-        try:
-            if preset_key:
-                # H3 三档预设: 本地工作流图(极速生成/文戏/武戏)
-                result = _run_h3_preset(task, api, on_progress, platform, token,
-                                        params, acc, save_params, client=client)
-            else:
-                result = _run_web_workflow(task, api, on_progress, platform, token, params,
-                                           acc, workflow_id, save_params)
-        except Exception as e:  # noqa: BLE001
-            msg = str(e)
-            _mark_health(acc, msg, platform, api)
-            # 失败扣没扣分: 量余额 —— 退了就在本号重试(免费失败不浪费额度)
             try:
-                after_fail = client.free_snapshot()
+                after = client.free_snapshot()
             except Exception:  # noqa: BLE001
-                after_fail = {}
-            was_free, fail_delta = _free_failure_was_free(snap, after_fail)
-            log_fn('账号 %s 网页通道失败: %s (净扣 %s 分, %s)'
-                   % (account_name, msg,
-                      fail_delta['activity_delta'] + fail_delta['paid_delta'],
-                      '失败免费→本号重试' if was_free else '失败要扣→换号'))
-            if was_free and retried_free < 2:
-                retried_free += 1
-                continue
-            errors.append('%s: %s' % (account_name, msg))
-            if not auto_switch:
-                break
-            continue
-        try:
-            after = client.free_snapshot()
-        except Exception:  # noqa: BLE001
-            after = {}
-        # 净消耗用余额实测(赠送桶/付费桶各自的 delta), 不用估算
-        delta = _free_bucket_delta(snap, after)
-        used = max(0.0, delta['activity_delta'])
-        paid_used = max(0.0, delta['paid_delta'])
-        _free_report_quota(api, [{
-            k: v for k, v in after.items() if not k.startswith('_')}])
-        _free_report_task(api, {
-            'task_ref': str(task.get('id') or ''),
-            'platform': platform, 'account_name': account_name,
-            'rh_task_id': str(result.get('rh_task_id') or result.get('rb_task_id') or ''),
-            'model_id': int(params.get('rb_model_id') or cfg.get('model_id') or 0),
-            'model_name': str(result.get('model_name') or result.get('model') or ''),
-            'workflow_id': workflow_id,
-            'channel': FREE_CHANNEL_WEB, 'source': FREE_SRC_ACTIVITY,
-            'points_used': round(used, 2),
-            'paid_used': round(paid_used, 2),
-            'billing_sec': int(result.get('billing_sec') or 0),
-            'duration_sec': int(result.get('duration_sec') or 0),
-            'free_video_remaining': int(after.get('free_video_remaining') or 0),
-            'status': 'SUCCESS', 'error': '',
-            'media_path': str(result.get('media_path')
-                              or (result.get('files') or [''])[0]),
-            'client_version': str(params.get('client_version') or ''),
-        })
-        result['free_channel'] = FREE_CHANNEL_WEB
-        result['free_source'] = FREE_SRC_ACTIVITY
-        result['points_used'] = round(used, 2)
-        return result
+                after = {}
+            # 净消耗用余额实测(赠送桶/付费桶各自的 delta), 不用估算
+            delta = _free_bucket_delta(snap, after)
+            used = max(0.0, delta['activity_delta'])
+            paid_used = max(0.0, delta['paid_delta'])
+            _free_report_quota(api, [{
+                k: v for k, v in after.items() if not k.startswith('_')}])
+            _free_report_task(api, {
+                'task_ref': str(task.get('id') or ''),
+                'platform': platform, 'account_name': account_name,
+                'rh_task_id': str(result.get('rh_task_id') or result.get('rb_task_id') or ''),
+                'model_id': int(params.get('rb_model_id') or cfg.get('model_id') or 0),
+                'model_name': str(result.get('model_name') or result.get('model') or ''),
+                'workflow_id': workflow_id,
+                'channel': FREE_CHANNEL_WEB, 'source': FREE_SRC_ACTIVITY,
+                'points_used': round(used, 2),
+                'paid_used': round(paid_used, 2),
+                'billing_sec': int(result.get('billing_sec') or 0),
+                'duration_sec': int(result.get('duration_sec') or 0),
+                'free_video_remaining': int(after.get('free_video_remaining') or 0),
+                'status': 'SUCCESS', 'error': '',
+                'media_path': str(result.get('media_path')
+                                  or (result.get('files') or [''])[0]),
+                'client_version': str(params.get('client_version') or ''),
+            })
+            result['free_channel'] = FREE_CHANNEL_WEB
+            result['free_source'] = FREE_SRC_ACTIVITY
+            result['points_used'] = round(used, 2)
+            return result
+
+        finally:
+            guard.release(account_name)
+            # 在途登记也要撤(普通通道在 run() 的 finally 里就撤了)——
+            #   不撤的话这个号会被「在途超时清扫」误判成卡死, 凭空判失败。
+            guard.clear_inflight(account_name)
 
     log_fn('免费通道: 所有账号的免费额度都用尽了(%d 个号)' % len(ranked))
     raise RuntimeError('免费通道跑不通: ' + ('; '.join(errors) if errors
