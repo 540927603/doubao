@@ -903,24 +903,37 @@ class RhClient:
         """从 ComfyUI 容器取**原始**输出文件(没有 RH 上传时盖的「RunningHub AI生成」水印)。
 
         必须趁容器还活着的时候取(任务刚结束那会儿), 晚了容器就被回收 → 404。
+
+        ★ **先取 temp/**(2026-12-18 补): VHS 在 save_output=false 时把成片写进
+          temp/ → 那才是无水印原件; output/ 里的是 RH 上传时盖过水印的成品。
+          之前这里写死 type=output → 永远取不到原件, 只能退回带水印的件。
         """
         access = self.comfy_access_key(task_id)
         if not access:
             return b''
-        return self.comfy_view(filename, subfolder, access, identify)
+        for kind in ('temp', 'output'):
+            data = self.comfy_view(filename, subfolder, access, identify, type=kind)
+            if data:
+                return data
+        return b''
 
     def comfy_view(self, filename: str, subfolder: str = '', access_key: str = '',
-                   identify: str = '') -> bytes:
+                   identify: str = '', type: str = 'output') -> bytes:
         """GET /comfyui/view —— 取 ComfyUI 输出目录里的**原文件**字节(空 = 没拿到)。
 
         关键: RH 网页端的实例是同源反代 /comfyui/*, 原件要走
         /comfyui/view?filename=..&Rh-Comfy-Auth=..&Rh-Identify=.. (两个参数都要带),
         直接打 /view 是 404(平台根路由不是实例路由)。
+
+        type = ComfyUI 的目录类型(2026-12-18 补):
+          · 'temp'   —— VHS 在 **save_output=false** 时把成片写在这儿 → **无水印原件**
+                        (RH 只给 output/ 目录的产物盖「RunningHub AI生成」水印)
+          · 'output' —— RH 上传过的成品 → **带水印**
         """
         if not access_key:
             return b''
         params = {'filename': str(filename), 'subfolder': str(subfolder or ''),
-                  'type': 'output', 'Rh-Comfy-Auth': access_key}
+                  'type': str(type or 'output'), 'Rh-Comfy-Auth': access_key}
         if identify:
             params['Rh-Identify'] = identify
         try:

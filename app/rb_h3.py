@@ -1213,23 +1213,32 @@ def _pick(graph, node_id, names):
 def check_refund_contract(graph):
     """**扣分前的守卫**: 退积分链必须完整, 否则任务会成功 → 白扣积分。
 
-    验三件事(厂商原链):
+    验四件事:
       ① 哨兵(故意报错)的 VHS_VideoCombine 在 mode=0 且**有输入连线**(没人消费 → 不会被执行 ✗)
       ② 它下游的发布节点 ShellAgentPluginSaveVideoVHS 在 mode=0(它崩了 → 任务失败 → 退分 ✓)
-      ③ 主输出(VHS_VideoCombine, save_output=True)存在(成片靠它 ✓)
+      ③ **成片来源节点**在跑(mode=0 + 有输入连线):
+         视频档 = 非哨兵的 VHS_VideoCombine(厂商主输出); 图片档 = PreviewImage
+      ④ 视频档主输出必须 **save_output=false**(厂商同款 → 落 temp/ → 无水印原件;
+         true 会落 output/ → RH 给它盖「RunningHub AI生成」水印)
+
+    ★ ③④ 是 2026-12-18 补的: 原来第③条查的是「有没有 save_output=True 的 VideoCombine」,
+      而 2026-12-18 起 save_output=True 的其实是**哨兵** → 主输出被旁路也照样放行 →
+      结果是「退积分成功、但没有成片」—— 终极目标(无水印视频 + 退积分)两头都不成立。
     返回 (ok, 说明)
     """
     nodes = _nodes(graph)
-    err_nodes = [nid for nid, n in nodes.items()
-                 if str(n.get('type')) == 'VHS_VideoCombine'
-                 and 'INTENTIONAL_ERROR' in str(
-                     (n.get('widgets_values') or {}).get('filename_prefix', '')
-                     if isinstance(n.get('widgets_values'), dict) else '')]
+    vcs = []
+    for nid, n in nodes.items():
+        if str(n.get('type')) != 'VHS_VideoCombine':
+            continue
+        widgets = n.get('widgets_values')
+        widgets = widgets if isinstance(widgets, dict) else {}
+        vcs.append((nid, n, widgets, str(widgets.get('filename_prefix') or '')))
+    err_nodes = [(nid, n) for nid, n, w, prefix in vcs if 'INTENTIONAL_ERROR' in prefix]
     if not err_nodes:
         return False, '没有哨兵(故意报错)节点 → 任务会成功 → 白扣分'
-    for nid in err_nodes:
-        node = nodes[nid]
-        if int(node.get('mode', 0) or 0) != 0:
+    for nid, node in err_nodes:
+        if _node_mode(node) != 0:
             return False, '哨兵节点 %s 被旁路(mode=%s)' % (nid, node.get('mode'))
         has_in = any((i.get('link') is not None) for i in (node.get('inputs') or []))
         if not has_in:
@@ -1239,15 +1248,32 @@ def check_refund_contract(graph):
     if not pub:
         return False, '没有发布节点(厂商原链的末端) → 哨兵链断了'
     for nid in pub:
-        if int(nodes[nid].get('mode', 0) or 0) != 0:
+        if _node_mode(nodes[nid]) != 0:
             return False, '发布节点 %s 被旁路 → 哨兵链断了 → 白扣分' % nid
-    main_out = [nid for nid, n in nodes.items()
-                if str(n.get('type')) == 'VHS_VideoCombine'
-                and isinstance(n.get('widgets_values'), dict)
-                and n['widgets_values'].get('save_output')]
-    if not main_out:
-        return False, '没有 save_output=True 的主输出 → 成片出不来'
-    return True, '退积分链完整(哨兵在跑 + 发布节点在跑 + 主输出在写文件)'
+    # ③ 成片来源节点(在跑 → 才会出片)
+    mains = [(nid, n, w) for nid, n, w, prefix in vcs if 'INTENTIONAL_ERROR' not in prefix]
+    if mains:
+        for nid, node, widgets in mains:
+            if _node_mode(node) != 0:
+                return False, '主输出节点 %s 被旁路 → 退积分成功但没有成片' % nid
+            if not any((i.get('link') is not None) for i in (node.get('inputs') or [])):
+                return False, '主输出节点 %s 没有输入连线 → 不会执行 → 没有成片' % nid
+            # ④ 无水印: 主输出必须 save_output=false(落 temp/ 原件)
+            if widgets.get('save_output'):
+                return False, ('主输出节点 %s 的 save_output=true → 成片落 output/ '
+                               '(RH 会加水印), 拿不到无水印原件' % nid)
+        return True, '退积分链完整(哨兵在跑 + 发布节点在跑 + 主输出写 temp/ 无水印原件)'
+    # 图片档: 成片来自 PreviewImage
+    previews = [nid for nid, n in nodes.items() if str(n.get('type')) == 'PreviewImage']
+    if not previews:
+        return False, '既没有主输出(VideoCombine)也没有 PreviewImage → 成片出不来'
+    for nid in previews:
+        node = nodes[nid]
+        if _node_mode(node) != 0:
+            return False, '成片节点 %s(PreviewImage) 被旁路 → 没有成片' % nid
+        if not any((i.get('link') is not None) for i in (node.get('inputs') or [])):
+            return False, '成片节点 %s(PreviewImage) 没有输入连线 → 没有成片' % nid
+    return True, '退积分链完整(哨兵在跑 + 发布节点在跑 + PreviewImage 在写图)'
 
 
 def build_node_info_list(graph, prompt_text='', duration=None, ratio='', quality='',

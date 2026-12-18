@@ -1309,7 +1309,12 @@ def _comfy_pick_output(client, task_id, graph, identify: str = ''):
         return ''
     for index in range(1, 6):
         fn = '%s_%05d_.mp4' % (name, index)
-        data = client.comfy_view(fn, sub, access, identify)
+        data = b''
+        # ★ 先取 temp/(无水印原件: VHS save_output=false 写那儿), 再退 output/(带水印)
+        for kind in ('temp', 'output'):
+            data = client.comfy_view(fn, sub, access, identify, type=kind)
+            if data:
+                break
         if data:
             log_fn('产物已从 ComfyUI 会话取到: %s (%d bytes)' % (fn, len(data)))
             dest = os.path.join(paths.downloads_dir(), fn)

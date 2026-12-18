@@ -457,3 +457,44 @@ grep -n "def drama_start" app/bridge.py
 
 **验收**: `t15_rb_task_cleanup_check.py` 全绿; `t15_rb_h3_check.py` 全绿并新增两条断言
 (建单前有清理、拿到视频后有删任务); `t15_rb_guard_check.py` / `t15_rb_guard_e2e.py` 全绿。
+
+## 2026-12-18 · 「无水印成片 + 退积分」契约核对(发现并修掉两处真问题)
+
+**终极目标**: 一次任务同时满足 ①成片无水印 ②退积分(0 消耗)。这次逐环节核对, 发现两处真问题。
+
+### 问题 1: 网页通道取件一直找错目录(拿不到无水印原件)
+
+`rb_client.comfy_view` 把 `type` 写死成 `'output'` —— 而无水印原件在 **temp/**
+(VHS 在 `save_output=false` 时把成片写进 temp/, RH 只给 output/ 目录的产物盖
+「RunningHub AI生成」水印)。结果: 网页通道的容器取件永远找不到原件, 只能退回带水印的 TOS 件。
+
+| 文件 | 锚点 | 改动 |
+| --- | --- | --- |
+| `app/rb_client.py` | `comfy_view` | 新增 `type` 参数(temp/output) |
+| `app/rb_client.py` | `raw_output` | **先取 temp/ 再退 output/** |
+| `app/engine/ai_rb.py` | `_comfy_pick_output` | 同上: 先 temp 后 output |
+
+### 问题 2: 退积分守卫放行了「主输出被旁路」的图
+
+`check_refund_contract` 第③条查的是「有没有 `save_output=True` 的 VideoCombine」—— 但 2026-12-18
+起主输出改成了 `save_output=false`, 满足这条的其实是**哨兵**。于是主输出被旁路也照样放行,
+结果就是「退积分成功、但没有成片」, 终极目标两头都不成立。
+
+| 文件 | 锚点 | 改动 |
+| --- | --- | --- |
+| `app/rb_h3.py` | `check_refund_contract` | 补③成片来源节点在跑(视频档=主输出 VideoCombine / 图片档=PreviewImage); 补④视频档主输出必须 `save_output=false` |
+| `scripts/t15_rb_nowm_contract_check.py` | 新增 | 「无水印+退积分」契约核对(七档工作流 + 四种破坏必须拒绝 + temp 取件 + 无本地去水印) |
+
+### 核对结论(静态, 不需要真账号)
+
+| 环节 | 结论 |
+| --- | --- |
+| 主输出 `save_output` | 四个视频档均为 **false** → 落 temp/ → 无水印原件 ✓ |
+| 提交给 RH 的 prompt | 主输出节点 `inputs.save_output=false` ✓(执行时才落 temp/) |
+| 退积分机关 | 七档哨兵 `mode=0` + 有输入连线 + `save_output=true`; 发布节点 `mode=0` ✓ |
+| 成片来源 | 视频档主输出 `mode=0` + 有输入连线; 图片档 `PreviewImage` 在跑 ✓ |
+| 取件 | `pick_primary` 把 temp 排第一; `view_url` 带 `type=temp` 且不带 format/preview ✓ |
+| 本地去水印 | 全链路无任何去水印调用(无水印靠 RH 的 temp/ 机制) ✓ |
+
+**验收**: `t15_rb_nowm_contract_check.py` 全绿; `t15_rb_h3_check.py` / `t15_rb_task_cleanup_check.py` /
+`t15_rb_guard_check.py` / `t15_rb_guard_e2e.py` 全绿。
