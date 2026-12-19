@@ -6658,8 +6658,9 @@
                 <span class="vhint">{{ (rbPreset() || {}).desc || '' }}</span>
               </div>
 
-              <textarea class="inp" style="width:100%;min-height:110px;margin-top:12px"
+              <textarea id="rbPromptTa" class="inp" style="width:100%;min-height:110px;margin-top:12px"
                         v-if="rbFormHasPrompt()"
+                        data-asset-rb="1"
                         v-model="rb.form.prompt"
                         placeholder="提示词(建议按 H3 六段式: 主体定义 / 概述 / 保留分析 / 详细描述 / 声音 / 音乐)"></textarea>
               <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
@@ -6675,25 +6676,33 @@
               <!-- 参考素材 -->
               <div class="ref-col" style="margin-top:10px">
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                  <button class="refpick-btn" type="button" @mousedown.prevent="assetOpen(assetCtxRb(), $event)">
+                    <span class="refpick-at">@</span>引入素材
+                  </button>
                   <button class="btn sm" @click="rbFormPickImages" v-if="rbFormMaxImages() > 0"><x-ico n="plus" :s="13"></x-ico>参考图({{ rb.form.refImages.length }}/{{ rbFormMaxImages() }})</button>
                   <button class="btn sm" @click="rbFormPickVideos" v-if="rbFormMaxVideos() > 0">参考视频({{ rb.form.refVideos.length }}/{{ rbFormMaxVideos() }})</button>
                   <button class="btn sm" @click="rbFormPickAudios" v-if="rbFormMaxAudios() > 0">参考音频({{ rb.form.refAudios.length }}/{{ rbFormMaxAudios() }})</button>
+                </div>
+                <div class="vhint" style="margin-top:8px">
+                  挑素材 → 自动挂到参考图, 并在提示词光标处插
+                  <b>&lt;Picture 1&gt;</b> / <b>&lt;Video 1&gt;</b> / <b>&lt;Audio 1&gt;</b>
+                  (RB 走 RunningHub 的 H3 工作流, 只认 MiniMax-H3 标准写法; 其它菜单才是 @图片1)
                 </div>
                 <div class="ref-strip" style="margin-top:8px">
                   <div class="ref-item" v-for="(it, i) in rb.form.refImages" :key="'i'+i">
                     <img v-if="it.url" :src="it.url" alt="">
                     <div v-else class="ref-ph"><span class="spin"></span></div>
-                    <button class="ref-x" @click="rb.form.refImages.splice(i, 1)" title="移除">✕</button>
+                    <button class="ref-x" @click="rbFormRemoveAsset('image', i)" title="移除">✕</button>
                     <div class="ref-nm" :title="it.name">{{ it.name }}</div>
                   </div>
                   <div class="ref-item" v-for="(it, i) in rb.form.refVideos" :key="'v'+i">
                     <div class="ref-ph"><span class="rb-fic">视</span></div>
-                    <button class="ref-x" @click="rb.form.refVideos.splice(i, 1)" title="移除">✕</button>
+                    <button class="ref-x" @click="rbFormRemoveAsset('video', i)" title="移除">✕</button>
                     <div class="ref-nm" :title="it.name">{{ it.name }}</div>
                   </div>
                   <div class="ref-item" v-for="(it, i) in rb.form.refAudios" :key="'a'+i">
                     <div class="ref-ph"><span class="rb-fic">音</span></div>
-                    <button class="ref-x" @click="rb.form.refAudios.splice(i, 1)" title="移除">✕</button>
+                    <button class="ref-x" @click="rbFormRemoveAsset('audio', i)" title="移除">✕</button>
                     <div class="ref-nm" :title="it.name">{{ it.name }}</div>
                   </div>
                 </div>
@@ -7423,13 +7432,13 @@
     <div class="asset-pop-body" v-else-if="assetPick.tab==='local'">
       <button class="asset-local-btn" type="button" @mousedown.prevent="assetPickLocal()" :disabled="assetPick.busy">
         <span v-if="assetPick.busy" class="spin"></span>
-        <span v-else>＋</span> 选本机图片 → 挂到参考图并插入 @编号
+        <span v-else>＋</span> 选本机图片 → 挂到参考图并插入 {{ assetPick.ctx ? (assetPick.ctx.tagExample || '@编号') : '@编号' }}
       </button>
       <div class="asset-empty">PNG / JPG / WebP · 每张 ≤10MB · 可多选</div>
     </div>
 
     <div class="asset-pop-hint" v-if="!assetPick.at">{{ assetPick.ctx ? assetPick.ctx.hint : '' }}</div>
-    <div class="asset-pop-hint" v-else>选中的素材会挂到参考图, 并把「@{{ assetPick.kw }}」整段换成它的 @编号。</div>
+    <div class="asset-pop-hint" v-else>选中的素材会挂到参考图, 并把「@{{ assetPick.kw }}」整段换成它的 {{ assetPick.ctx ? (assetPick.ctx.tagExample || '@编号') : '@编号' }}。</div>
   </div>
 </div>
 

@@ -799,16 +799,22 @@ def check_media_references(text, media_map):
                 raise RuntimeError('提示词引用了 %s%d，但这次没有接那么多%s素材(共 %d 个)。'
                                    '请改编号或补素材。'
                                    % (prefix, slot, kind, len(table)))
-    # 厂商的音频编号校验: 音频标签的编号必须在 1..counts.audio
-    audio_tag = '<' + H3_TAG_AUDIO
-    tags = sorted({int(n) for n in re.findall(audio_tag + r'\s+(\d+)\s*>', text, re.I)})
-    count = counts.get('audio') or 0
-    missing = [n for n in tags if n < 1 or n > count]
-    if missing:
-        refs = '、'.join('%s %d>' % (audio_tag, n) for n in missing)
-        available = ('本次只接入了 %d 个参考音频' % count) if count else '本次没有接入参考音频'
-        raise RuntimeError('提示词引用了 %s，但%s。请添加对应音频或修正提示词里的编号。'
-                           '普通对白可以直接写在提示词里。' % (refs, available))
+    # 厂商的编号校验: **标准写法** <Picture N>/<Video N>/<Audio N> 的编号必须在 1..count
+    # (RB 国内版任务 2026-12-19 起在界面里就直接用标准写法; @图片N 那套仍在, 两条都校)
+    for tag, key, label in ((H3_TAG_PICTURE, 'picture', '参考图'),
+                            (H3_TAG_VIDEO, 'video', '参考视频'),
+                            (H3_TAG_AUDIO, 'audio', '参考音频')):
+        count = counts.get(key) or 0
+        tags = sorted({int(n) for n in re.findall('<' + tag + r'\s+(\d+)\s*>', text, re.I)})
+        missing = [n for n in tags if n < 1 or n > count]
+        if not missing:
+            continue
+        refs = '、'.join('<%s %d>' % (tag, n) for n in missing)
+        available = ('本次只接入了 %d 个%s' % (count, label)) if count else ('本次没有接入%s' % label)
+        if tag == H3_TAG_AUDIO:
+            raise RuntimeError('提示词引用了 %s，但%s。请添加对应音频或修正提示词里的编号。'
+                               '普通对白可以直接写在提示词里。' % (refs, available))
+        raise RuntimeError('提示词引用了 %s，但%s。请改编号或补素材。' % (refs, available))
 
 
 def _to_h3_tags(text, media_map=None):

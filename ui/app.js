@@ -2395,18 +2395,18 @@ const app = createApp({
       const subjects = [];
       const retention = [];
       refs.forEach((a, i) => {
-        subjects.push('<Subject ' + (i + 1) + '> 是 @图片' + (i + 1) + ' 里的主体'
+        subjects.push('<Subject ' + (i + 1) + '> 是 <Picture ' + (i + 1) + '> 里的主体'
           + '(脸部、发型、服装、体型、配色都按这张图来, 不要重新设计)。');
         retention.push('<Subject ' + (i + 1) + '>: fully_preserved。'
           + '保持身份、造型与配色, 允许自然表情、肢体动作与物理合理的衣料运动。');
       });
       vids.forEach((a, i) => {
-        subjects.push('@视频' + (i + 1) + ' 是参考视频 ' + (i + 1) + '(只参考它的动作与节奏)。');
-        retention.push('@视频' + (i + 1) + ': 动作与节奏参考它, 画面按上面的主体走。');
+        subjects.push('<Video ' + (i + 1) + '> 是参考视频 ' + (i + 1) + '(只参考它的动作与节奏)。');
+        retention.push('<Video ' + (i + 1) + '>: 动作与节奏参考它, 画面按上面的主体走。');
       });
       auds.forEach((a, i) => {
-        subjects.push('@音频' + (i + 1) + ' 是参考音频 ' + (i + 1) + '(按它的情绪与节奏走)。');
-        retention.push('@音频' + (i + 1) + ': 情绪与节奏参考它。');
+        subjects.push('<Audio ' + (i + 1) + '> 是参考音频 ' + (i + 1) + '(按它的情绪与节奏走)。');
+        retention.push('<Audio ' + (i + 1) + '>: 情绪与节奏参考它。');
       });
       const c = state.rb.canvas;
       const dur = Number(c.duration) || 15;
@@ -2547,6 +2547,52 @@ const app = createApp({
       }
     }
 
+    // RB 删素材: 提示词里的 <Picture N>/<Video N>/<Audio N> 跟着重排
+    // (被删那一项的引用直接去掉, 后面的编号全部 -1 —— 跟其它菜单的 @图片N 重排同款)
+    function rbPromptRenumber(kind, removedIdx) {
+      const tag = RB_TAG_CN[kind];
+      if (!tag) return;
+      const n = removedIdx + 1;
+      const f = state.rb.form;
+      const re = new RegExp('<' + tag + '\\s+(\\d+)\\s*>', 'gi');
+      f.prompt = String(f.prompt || '').replace(re, (m, num) => {
+        const v = parseInt(num, 10);
+        if (v === n) return '';                       // 被删的那一项
+        if (v > n) return '<' + tag + ' ' + (v - 1) + '>';
+        return m;
+      });
+      // 去掉删除后留下的多余空格(这段要原样发给模型)
+      f.prompt = f.prompt.replace(/[ \t]{2,}/g, ' ').replace(/ +([,.;，。])/g, '$1');
+    }
+    function rbFormRemoveAsset(kind, idx) {
+      const f = state.rb.form;
+      const arr = kind === 'image' ? f.refImages : (kind === 'video' ? f.refVideos : f.refAudios);
+      if (!arr || idx < 0 || idx >= arr.length) return;
+      arr.splice(idx, 1);
+      rbPromptRenumber(kind, idx);
+    }
+    // 提交前校验: 提示词引用了不存在的编号直接拦下(厂商同款, 别白跑一次)
+    function rbPromptRefCheck() {
+      const f = state.rb.form;
+      const s = String(f.prompt || '');
+      const counts = {
+        Picture: (f.refImages || []).length,
+        Video: (f.refVideos || []).length,
+        Audio: (f.refAudios || []).length,
+      };
+      for (const tag of Object.keys(counts)) {
+        const re = new RegExp('<' + tag + '\\s+(\\d+)\\s*>', 'gi');
+        let m;
+        while ((m = re.exec(s))) {
+          const v = parseInt(m[1], 10);
+          if (v < 1 || v > counts[tag]) {
+            return '提示词引用了 <' + tag + ' ' + v + '>, 但这次只接了 ' + counts[tag]
+              + ' 个' + (RB_TAG_LABEL[tag] || '素材') + ' —— 请改编号或补素材。';
+          }
+        }
+      }
+      return '';
+    }
     // 六段式模板(素材编号按本表单的素材顺序)
     function rbFormTemplate() {
       const f = state.rb.form;
@@ -2556,18 +2602,18 @@ const app = createApp({
       const subjects = [];
       const retention = [];
       pics.forEach((a, i) => {
-        subjects.push('<Subject ' + (i + 1) + '> 是 @图片' + (i + 1) + ' 里的主体'
+        subjects.push('<Subject ' + (i + 1) + '> 是 <Picture ' + (i + 1) + '> 里的主体'
           + '(脸部、发型、服装、体型、配色都按这张图来, 不要重新设计)。');
         retention.push('<Subject ' + (i + 1) + '>: fully_preserved。'
           + '保持身份、造型与配色, 允许自然表情、肢体动作与物理合理的衣料运动。');
       });
       vids.forEach((a, i) => {
-        subjects.push('@视频' + (i + 1) + ' 是参考视频 ' + (i + 1) + '(只参考它的动作与节奏)。');
-        retention.push('@视频' + (i + 1) + ': 动作与节奏参考它, 画面按上面的主体走。');
+        subjects.push('<Video ' + (i + 1) + '> 是参考视频 ' + (i + 1) + '(只参考它的动作与节奏)。');
+        retention.push('<Video ' + (i + 1) + '>: 动作与节奏参考它, 画面按上面的主体走。');
       });
       auds.forEach((a, i) => {
-        subjects.push('@音频' + (i + 1) + ' 是参考音频 ' + (i + 1) + '(按它的情绪与节奏走)。');
-        retention.push('@音频' + (i + 1) + ': 情绪与节奏参考它。');
+        subjects.push('<Audio ' + (i + 1) + '> 是参考音频 ' + (i + 1) + '(按它的情绪与节奏走)。');
+        retention.push('<Audio ' + (i + 1) + '>: 情绪与节奏参考它。');
       });
       const dur = Number(f.duration) || 15;
       const cut1 = Math.max(2, Math.round(dur / 3));
@@ -2697,6 +2743,9 @@ const app = createApp({
       const f = state.rb.form;
       // 提示词: 图片超清(SeedVR2)没有提示词槽 → 不逼用户写
       if (rbFormHasPrompt() && !String(f.prompt || '').trim()) return toast('请先写提示词', 'warn');
+      // 素材引用编号必须存在(标准写法 <Picture 1>/<Video 1>/<Audio 1>)
+      const badRef = rbPromptRefCheck();
+      if (badRef) return toast(badRef, 'warn');
       // 参考图按**档位**要: 视频档都要; 文生图(h3_t2i)没有图槽 → 不能强制
       const curPreset = rbPreset() || {};
       if (curPreset.need_image !== false && !f.refImages.length) {
@@ -7436,7 +7485,7 @@ const app = createApp({
         || p === 'ai_db_guest';
     }
     function promptCaretSave() {
-      const ta = document.getElementById('promptTa');
+      const ta = document.getElementById('promptTa') || document.getElementById('rbPromptTa');
       if (ta) { state.promptCaret.s = ta.selectionStart; state.promptCaret.e = ta.selectionEnd; }
     }
     // 删素材后重排(test12 dropAssetRef 同款): 被删素材的引用直接移除, 其后编号全部 -1;
@@ -7526,12 +7575,61 @@ const app = createApp({
         },
         // 素材编号统一 @图片N / @视频N / @音频N(所有菜单一个写法; 发上游前引擎转接口写法)
         tag: (kind, i) => ('@' + ASSET_KIND_CN[kind] + (i + 1)),
+        tagExample: '@图片1',
         hint: '编号 = 参考图上传顺序(@图片1 = 第 1 张参考图, @视频1 = 第 1 段参考视频, @音频1 = 第 1 段参考音频)。'
           + '删掉某张后, 提示词里的编号会自动重排。'
           + '也可以直接在提示词里输入 @ 挑素材。',
       };
     }
 
+    // ── RB国内版任务(2026-12-19): 引入素材 + @ 能力 ──
+    // 编号用 **MiniMax-H3 标准写法**: <Picture N> / <Video N> / <Audio N>
+    // (厂商 tags.json: picture "<Picture {n}>" / video "<Video {n}>" / audio "<Audio {n}>";
+    //  "现在的 T8 Ref2VA 工作流认 <Video N> / <Audio N>", 所以默认 true)
+    // 其它菜单仍是 @图片N / @视频N / @音频N 那套中文写法, 一律不动。
+    const RB_TAG_CN = { image: 'Picture', video: 'Video', audio: 'Audio' };
+    const RB_TAG_LABEL = { Picture: '参考图', Video: '参考视频', Audio: '参考音频' };
+    function rbAssetTag(kind, i) {
+      return '<' + (RB_TAG_CN[kind] || 'Picture') + ' ' + (i + 1) + '>';
+    }
+    function assetCtxRb() {
+      const f = state.rb.form;
+      if (!f) return null;
+      const ta = document.getElementById('rbPromptTa');
+      return {
+        kind: 'form', page: 'rb_free', ta,
+        get: () => f.prompt || '',
+        set: (v) => { f.prompt = v; },
+        list: () => {
+          const out = [];
+          (f.refImages || []).forEach((it, i) => out.push({
+            kind: 'image', i, name: it.name || '', path: it.path, thumb: it.url || '' }));
+          (f.refVideos || []).forEach((it, i) => out.push({
+            kind: 'video', i, name: it.name || '', path: it.path, thumb: '' }));
+          (f.refAudios || []).forEach((it, i) => out.push({
+            kind: 'audio', i, name: it.name || '', path: it.path, thumb: '' }));
+          return out;
+        },
+        add: async (m) => {
+          const path = String((m && m.path) || '');
+          if (!path) return { ok: false, msg: '这条素材没有文件' };
+          const cap = rbFormMaxImages();
+          if (!cap) return { ok: false, msg: '这个档位不需要参考图' };
+          if ((f.refImages || []).length >= cap)
+            return { ok: false, msg: '参考图最多 ' + cap + ' 张' };
+          if ((f.refImages || []).some(x => x.path === path))
+            return { ok: false, msg: '这张已经在参考图里了' };
+          f.refImages.push({ path, name: (m && m.name) || '', url: '' });
+          await loadThumbAt(f.refImages, f.refImages.length - 1);
+          return { ok: true, kind: 'image', idx: f.refImages.length - 1 };
+        },
+        tag: (kind, i) => rbAssetTag(kind, i),
+        tagExample: '<Picture 1>',
+        hint: 'RB 国内版走 RunningHub 的 H3 工作流, 只认 MiniMax-H3 标准写法: '
+          + '<Picture 1> = 第 1 张参考图, <Video 1> = 第 1 段参考视频, <Audio 1> = 第 1 段参考音频。'
+          + '删掉某张后, 提示词里的编号会自动重排。也可以直接在提示词里输入 @ 挑素材。',
+      };
+    }
     // 无限画布的一镜: @图片N 由服务端统一编号(角色图在前、镜头图在后, 全片/逐镜两套),
     // 所以画布不给用户手写编号 —— 「引入素材」= 加成角色卡, 发起时服务端自动写成
     // 「(名字 @图片N)」; 无名的本地文件走本镜参考图(服务端写进【参考素材】清单)。
@@ -7572,6 +7670,7 @@ const app = createApp({
           return { ok: true, kind: 'image', idx: node.images.length - 1 };
         },
         tag: (kind, i) => (kind === 'char' ? ((cv.chars || [])[i] || {}).name || '' : ''),
+        tagExample: '@角色名',
         hint: '画布的 @图片N 由服务端统一编号(角色图在前), 不用手写 —— 点角色名插进提示词, '
           + '发起时自动变成「(名字 @图片N)」; 无名图片挂成本镜参考图。',
       };
@@ -7594,6 +7693,7 @@ const app = createApp({
           thumb: (a.image_path && sb.thumbs[a.image_path]) || '' })),
         add: async () => ({ ok: false, msg: '新素材请先用「从素材库导入」进本作品' }),
         tag: (kind, i) => '@' + (((sb.assets || [])[i] || {}).name || ''),
+        tagExample: '@名字',
         hint: '分镜里按名字引用作品资产(@名字): 发起视频时自动展开成视觉描述, 并把资产图挂进参考图。'
           + '新素材先点「从素材库导入」进本作品。',
       };
@@ -7887,6 +7987,11 @@ const app = createApp({
         const p = d.assetForm === '1' ? state.page : d.assetForm;
         if (p !== state.page || !promptRefPageOn()) return null;
         return assetCtxForm(p);
+      }
+      if (d.assetRb) {
+        // RB国内版任务: 编号用 MiniMax-H3 标准写法(<Picture 1>), 不走 typeForms 那套
+        if (state.page !== 'rb_free') return null;
+        return assetCtxRb();
       }
       if (d.assetCanvas) {
         if (state.page !== 'canvas') return null;
@@ -12021,6 +12126,7 @@ const app = createApp({
              rbClaimAllGifts, rbProjects, rbSelectProject, rbNewProject, rbRemoveProject,
              rbQualities, rbTaskPreset, rbFormPickImages, rbFormPickVideos, rbFormPickAudios,
              rbFormMaxImages, rbFormMaxVideos, rbFormMaxAudios, rbFormHasPrompt, rbFormMaterialHint,
+             assetCtxRb, rbFormRemoveAsset,
              isRbTask, rbFailInfo, failAccName,
              rbFormDurations, rbFormHasAspect, rbFormSyncPreset,
              rbFormTemplate, rbFormSmartPrompt, rbFormSubmit,
