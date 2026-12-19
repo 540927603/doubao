@@ -2847,7 +2847,7 @@ const app = createApp({
         bad.length ? 'warn' : 'success');
     }
     // AI提示词优化(豆包): 跟视频专区-H3 同一套后端任务, 只是素材编号用标准写法
-    async function rbOptRun() {
+    async function rbPromptOptRun() {
       const f = state.rb.form;
       if (!String(f.prompt || '').trim()) {
         return toast('先写点画面描述, 豆包才知道要优化什么', 'warn');
@@ -2874,7 +2874,7 @@ const app = createApp({
       } finally { state.rb.optBusy = false; }
     }
     // AI提示词润色(豆包): 意思不动, 只把画面详细化
-    async function rbPolishRun() {
+    async function rbPromptPolishRun() {
       const f = state.rb.form;
       if (!String(f.prompt || '').trim()) {
         return toast('先写点画面描述, 豆包才知道要润色什么', 'warn');
@@ -2901,7 +2901,7 @@ const app = createApp({
       } finally { state.rb.polishBusy = false; }
     }
     // 豆包优化/润色结果 → 填回 RB 提示词框(素材编号兜底转标准写法)
-    function rbOptDone(task) {
+    function rbPromptOptDone(task) {
       const j = resultOf(task || {});
       const sec = Number(state.rb.form.duration) || 15;
       state.rb.optTaskId = 0;
@@ -2916,7 +2916,7 @@ const app = createApp({
         + (bad.length ? ', 还有 ' + bad.length + ' 处不合规范' : ''),
         bad.length ? 'warn' : 'success');
     }
-    function rbPolishDone(task) {
+    function rbPromptPolishDone(task) {
       const j = resultOf(task || {});
       const sec = Number(state.rb.form.duration) || 15;
       state.rb.polishTaskId = 0;
@@ -2932,7 +2932,7 @@ const app = createApp({
         bad.length ? 'warn' : 'success');
     }
     // 提示词体检(RB): 复用视频专区-H3 的体检器, 改回 RB 提示词框
-    function rbLintRun() {
+    function rbPromptLintRun() {
       const f = state.rb.form;
       const sec = Number(f.duration) || 15;
       const items = xcdhLint(String(f.prompt || ''), rbMats(), sec);
@@ -12153,7 +12153,7 @@ const app = createApp({
           }
           // RB任务-视频(2026-12-19 从视频专区-H3 搬来): 优化/润色结果填回 RB 表单
           if (_t && _t.type === 'ai_xcdh_opt' && _t.id && _t.id === state.rb.optTaskId) {
-            if (_t.status === 'done') rbOptDone(_t);
+            if (_t.status === 'done') rbPromptOptDone(_t);
             else if (_t.status === 'failed') {
               state.rb.optTaskId = 0;
               toast('提示词优化失败: ' + (_t.error || '未知原因'), 'error');
@@ -12163,7 +12163,7 @@ const app = createApp({
             }
           }
           if (_t && _t.type === 'ai_xcdh_polish' && _t.id && _t.id === state.rb.polishTaskId) {
-            if (_t.status === 'done') rbPolishDone(_t);
+            if (_t.status === 'done') rbPromptPolishDone(_t);
             else if (_t.status === 'failed') {
               state.rb.polishTaskId = 0;
               toast('提示词润色失败: ' + (_t.error || '未知原因'), 'error');
@@ -12532,7 +12532,8 @@ const app = createApp({
              isRbTask, rbFailInfo, failAccName,
              rbFormDurations, rbFormHasAspect, rbFormSyncPreset,
              rbFormTemplate, rbFormSmartPrompt, rbFormSubmit, rbFormReset, rbEdRetryOpen,
-             rbMats, rbPromptFix, rbOptRun, rbPolishRun, rbOptDone, rbPolishDone, rbLintRun,
+             rbMats, rbPromptFix, rbPromptOptRun, rbPromptPolishRun,
+             rbPromptOptDone, rbPromptPolishDone, rbPromptLintRun,
              rbCanvasLoad, rbCanvasSave, rbNewList, rbNewGroup, rbRemoveGroup, rbAssetToGroup,
              rbWs, rbProject, rbItems, rbAssets, rbGroups,
              rbLists, rbGroupsOf, rbFilesOf, rbAddAsset, rbAssetToCanvas, rbNewShot, rbRemoveNode,

@@ -6746,9 +6746,9 @@
                 </button>
                 <!-- 2026-12-19: 从视频专区-H3 搬来的提示词工具(素材编号统一 H3 标准写法) -->
                 <button class="btn sm" @click="rbPromptFix" v-if="rbFormHasPrompt()">一键优化提示词</button>
-                <button class="btn sm" :disabled="rb.optBusy" @click="rbOptRun" v-if="rbFormHasPrompt()">AI提示词优化(豆包)</button>
-                <button class="btn sm" :disabled="rb.polishBusy" @click="rbPolishRun" v-if="rbFormHasPrompt()">AI提示词润色(豆包)</button>
-                <button class="btn sm" @click="rbLintRun" v-if="rbFormHasPrompt()">提示词体检</button>
+                <button class="btn sm" :disabled="rb.optBusy" @click="rbPromptOptRun" v-if="rbFormHasPrompt()">AI提示词优化(豆包)</button>
+                <button class="btn sm" :disabled="rb.polishBusy" @click="rbPromptPolishRun" v-if="rbFormHasPrompt()">AI提示词润色(豆包)</button>
+                <button class="btn sm" @click="rbPromptLintRun" v-if="rbFormHasPrompt()">提示词体检</button>
                 <span class="vhint">{{ rbFormMaterialHint() }}</span>
               </div>
 
