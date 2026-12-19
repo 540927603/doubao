@@ -2928,11 +2928,18 @@ const app = createApp({
       }
       // 素材: 任务里存的是本机路径 → 回填成素材项
       const mk = (arr) => (arr || [])
-        .map(x => ({ path: String(x || ''), name: '', url: '' }))
+        .map(x => {
+          const path = String(x || '');
+          const nm = path.split(/[\\/]/).pop() || path;
+          return { path: path, name: nm, url: '' };
+        })
         .filter(x => x.path);
       f.refImages = mk(p.ref_images);
       f.refVideos = mk(p.ref_videos);
       f.refAudios = mk(p.ref_audios);
+      // 缩略图异步补上(参考图/视频有预览, 音频没有)
+      for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
+      for (let i = 0; i < f.refVideos.length; i++) loadThumbAt(f.refVideos, i);
       rbFormSyncPreset();
       const nRef = f.refImages.length + f.refVideos.length + f.refAudios.length;
       toast('已把这条任务回填到上方表单(提示词 + ' + nRef + ' 个素材), '
