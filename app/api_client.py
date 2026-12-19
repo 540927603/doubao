@@ -319,6 +319,29 @@ class ApiClient:
                  % (time.time() - t0, e), level='error')
             raise
 
+    def xcdh_img_ref_upload(self, path: str) -> dict:
+        """无限量图片专区 参考图上传(本站 → 中转 → 上游) → {ref}(上游直链)
+        官方协议(上游 image.php): 参考图最多 3 张, 只免费档生效; 上传出图后会删参考图。"""
+        url = self.base_url + '/ai/xcdh_img_upload'
+        headers = {'X-Token': self.token} if self.token else {}
+        t0 = time.time()
+        with open(path, 'rb') as f:
+            try:
+                with requests.Session() as sess:
+                    resp = sess.post(url, files={'file': (os.path.basename(path), f)},
+                                     headers=headers, timeout=H3_UP_TIMEOUT)
+            except requests.RequestException as e:
+                _log('POST ai/xcdh_img_upload 网络异常(%.1fs): %s (%s)'
+                     % (time.time() - t0, os.path.basename(path),
+                        e.__class__.__name__), level='error')
+                raise ApiError(f'网络异常: {e.__class__.__name__}', -1)
+        try:
+            return self._parse_resp(resp, path='ai/xcdh_img_upload', t0=t0,
+                                    timeout=H3_UP_TIMEOUT)
+        except (ApiError, KickedError) as e:
+            _log('POST ai/xcdh_img_upload 失败(%.1fs): %s' % (time.time() - t0, e), level='error')
+            raise
+
     def agnes_ref_upload(self, path: str, kind: str = 'img') -> dict:
         """视频专区-排队多 参考素材 multipart 上传 → {url}(本站公网直链, 上游自己来拉)
         kind: img / video / audio。独立短会话: 复用池中半死连接会烧满整个 timeout。"""

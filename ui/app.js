@@ -930,7 +930,7 @@ const app = createApp({
         // refImages≤7(跟档位走)/refVideos≤1/refAudios≤1
         ai_xcdh: { prompt: '', preset: '', resolution: '720p', refImages: [], refVideos: [], refAudios: [] },
         // 2026-12-06(无限量图片专区): ratio=画幅比例, tier 固定免费档
-        ai_xcdh_img: { prompt: '', ratio: '1:1' },
+        ai_xcdh_img: { prompt: '', ratio: '1:1', refImages: [] },
         // 2026-12-08(视频专区-排队多): seconds=时长(4~12秒), ratio=画幅,
         // refImages≤5/refVideos≤1/refAudios≤3(本地绝对路径, 引擎逐个上传换公网直链)
         ai_agnes: { prompt: '', seconds: '12', ratio: '16:9', resolution: '1080p',
@@ -6075,7 +6075,7 @@ const app = createApp({
       ai_h3s: ['prompt', 'ratio', 'duration', 'refImages'],
       ai_h3s25: ['prompt', 'ratio', 'duration', 'refImages', 'refVideos', 'refAudios'],
       ai_xcdh: ['prompt', 'preset', 'resolution', 'refImages', 'refVideos', 'refAudios'],
-      ai_xcdh_img: ['prompt', 'ratio'],
+      ai_xcdh_img: ['prompt', 'ratio', 'refImages'],
       ai_agnes: ['prompt', 'seconds', 'ratio', 'resolution', 'refImages', 'refVideos', 'refAudios'],
       ai_db_guest: ['prompt', 'duration', 'ratio', 'refImages', 'portrait_stylize',
                      'use_proxy', 'dbg_mode'],
@@ -6209,6 +6209,7 @@ const app = createApp({
       }
       if (t === 'ai_xcdh_img') {
         s.prompt = raw; s.ratio = p.ratio || '1:1';
+        s.refImages = (p.ref_images || []).map(x => ({ path: x, name: '' }));
         return s;
       }
       if (t === 'ai_agnes') {
@@ -7396,6 +7397,7 @@ const app = createApp({
       if (state.page === 'ai_h3s25') return state.typeForms.ai_h3s25;
       if (state.page === 'ai_xcdh') return state.typeForms.ai_xcdh;
       if (state.page === 'ai_agnes') return state.typeForms.ai_agnes;
+      if (state.page === 'ai_xcdh_img') return state.typeForms.ai_xcdh_img;
       if (state.page === 'ai_db_guest') return state.typeForms.ai_db_guest;
       return state.typeForms.video;
     }
@@ -7405,6 +7407,7 @@ const app = createApp({
       // 视频专区-排队多 参考图上限 5(上游硬限制)
       if (state.page === 'ai_h3') return 8;
       if (state.page === 'ai_agnes') return 5;
+      if (state.page === 'ai_xcdh_img') return 3;   // 图片专区: 官方「最多 3 张」
       if (state.page === 'ai_xcdh') return xcdhMaxImg.value;
       if (state.page && state.page.indexOf('rb_') === 0) return 9;  // RH 多参考模型最多 9 张
       return 9;   // 视频专区-豆包: 豆包VIP通道参考图上限 9
@@ -11214,6 +11217,7 @@ const app = createApp({
         await loadXcdhSub();
         if (!state.xcdhSub.active) { xcdhSubOpen(); return toast('请先开通无限量专区', 'warn'); }
         if (!['1:1', '4:3', '3:4', '16:9', '9:16'].includes(f.ratio)) f.ratio = '1:1';
+        if (f.refImages.length > 3) return toast('参考图最多 3 张, 当前 ' + f.refImages.length + ' 张', 'warn');
       } else if (t === 'ai_db_guest') {
         // 2026-12-10(视频专区-豆包): 提示词必填; 参考图≤9; 时长 4~15 秒(游客通道硬上限);
         // 比例支持 auto; 清晰度固定 720P(游客通道不出 1080P)
@@ -11339,7 +11343,8 @@ const app = createApp({
                    ref_audios: f.refAudios.map(x => x.path) };
       } else if (t === 'ai_xcdh_img') {
         // 2026-12-06(无限量图片专区): 免费档(tier=free) + 画幅比例
-        params = { ratio: f.ratio || '1:1', tier: 'free' };
+        params = { ratio: f.ratio || '1:1', tier: 'free',
+                   ref_images: f.refImages.map(x => x.path) };
       } else if (t === 'ai_db_guest') {
         // 2026-12-10(视频专区-豆包): 豆包游客通道, 参考图带本地绝对路径,
         // 引擎逐张上传换豆包附件(identifier + pre_generate_id)再提交

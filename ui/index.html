@@ -1937,6 +1937,24 @@
                   <span class="chip">免费档</span>
                 </div>
               </div>
+              <div class="vpanel">
+                <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 3 张 · 图生图)</div>
+                <div class="ref-col">
+                  <div class="ref-strip">
+                    <div class="ref-item" v-for="(it, i) in typeForms.ai_xcdh_img.refImages" :key="it.path">
+                      <img v-if="it.url" :src="it.url" alt="">
+                      <div v-else class="ref-ph"><span class="spin"></span></div>
+                      <button class="ref-x" @click="removeRefImage(i)" title="移除">✕</button>
+                      <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                    </div>
+                    <button class="ref-add" v-if="typeForms.ai_xcdh_img.refImages.length < 3" @click="pickRefImages">
+                      <x-ico n="plus" :s="20"></x-ico>
+                      <span class="plus-t">添加参考图</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="vhint">PNG / JPG / WebP · 每张 ≤10MB · 最多 3 张 · 只有免费档支持参考图。描述里写「参考这张, 换成…」, 构图和主体会保留。</div>
+              </div>
               <div class="vhint mt8">免费档, 不占豆包账号额度也不耗算力 · 出图自动下载到本机下载目录, 任务列表可看实时状态。</div>
             </template>
 

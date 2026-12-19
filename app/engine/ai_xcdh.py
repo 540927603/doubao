@@ -109,6 +109,8 @@ IMG_POLL_MAX_WAIT_S = 60 * 60
 
 # 图片专区画幅比例(上游 image.php 只这 5 个)
 IMG_RATIOS = ('1:1', '4:3', '3:4', '16:9', '9:16')
+# 图片专区参考图(图生图)数量上限: 官方页面写「最多 3 张 · 只有免费档吃参考图」
+IMG_REF_MAX = 3
 
 _URL_EXT_RE = re.compile(r'\.(mp4|mov|webm|png|jpe?g|webp)(?:[?#]|$)', re.I)
 
@@ -515,8 +517,39 @@ def run_video(task: dict, api, on_progress, save_params=None) -> dict:
             'lastText': '视频专区-H3 · %s' % preset}
 
 
+def upload_img_ref_file(api, path: str, on_progress) -> str:
+    """图片专区参考图上传(本站 → 中转 → 上游) → 上游直链 URL。
+
+    官方协议(上游 image.php 页面源码): 上传后拿到一个直链, 提交时以 refs 数组带上
+    (最多 3 张, 只有免费档吃参考图)。上游出图后会把参考图删掉 —— 本站留了副本,
+    提交前发现失效的会自动补传一次(用户不用重选图)。
+    """
+    if not path or not os.path.isfile(path):
+        raise RuntimeError('参考图不存在: %s' % (path or '(未选择)'))
+    with open(path, 'rb') as f:
+        raw = f.read()
+    if not raw:
+        raise RuntimeError('参考图「%s」为空文件' % os.path.basename(path))
+    if len(raw) > REF_MAX_BYTES:
+        raise RuntimeError('参考图「%s」实测 %.1fMB, 超过 %dMB 上限, 请压缩后再提交'
+                           % (os.path.basename(path), len(raw) / (1024 * 1024.0),
+                              REF_MAX_BYTES // (1024 * 1024)))
+    fmt = _sniff_fmt(raw)
+    if fmt and fmt not in ('jpg', 'png', 'webp'):
+        raise RuntimeError('参考图「%s」实际是 %s 格式, 仅支持 PNG/JPG/WEBP, 请转换格式后重新选择'
+                           % (os.path.basename(path), fmt))
+    on_progress('上传参考图(%s)…' % os.path.basename(path))
+    ret = api.xcdh_img_ref_upload(path)
+    url = str((ret or {}).get('ref') or '')
+    if not url:
+        raise RuntimeError('参考图上传失败: 服务器未返回参考图地址')
+    log_fn('参考图已上传: %s (%s, %.1fKB)'
+           % (url[:120], os.path.basename(path), len(raw) / 1024.0))
+    return url
+
+
 def run_image(task: dict, api, on_progress, save_params=None) -> dict:
-    """图片专区执行器(免费档)。params: {ratio, tier, dest_dir}"""
+    """图片专区执行器(免费档)。params: {ratio, tier, ref_images[], dest_dir}"""
     if api is None:
         raise RuntimeError('无限量图片专区通道未初始化(请重启客户端)')
     params = _params_of(task)
@@ -527,18 +560,27 @@ def run_image(task: dict, api, on_progress, save_params=None) -> dict:
     if ratio not in IMG_RATIOS:
         ratio = '1:1'
     tier = str(params.get('tier') or 'free').strip() or 'free'
+    ref_paths = [str(p).strip() for p in (params.get('ref_images') or []) if str(p or '').strip()]
     label = '无限量图片专区'
 
-    log_fn('任务 #%s 开始: %s ratio=%s tier=%s' % (task['id'], label, ratio, tier))
+    log_fn('任务 #%s 开始: %s ratio=%s tier=%s 参考图=%d'
+           % (task['id'], label, ratio, tier, len(ref_paths)))
 
     no = str(params.get('_xcdh_no') or '').strip()
     if no:
         log_fn('任务 #%s 断点续查: 上游任务号=%s' % (task['id'], no))
         on_progress('恢复上次任务, 查询生成状态…')
     else:
+        # 参考图(图生图): **串行**逐张上传(顺序 = 用户选择的顺序), 拿不到上游直链就中止,
+        # 绝不带着没传成功的参考图去提交(官方硬上限 3 张)
+        refs = []
+        for i, p in enumerate(ref_paths[:IMG_REF_MAX]):
+            on_progress('上传参考图 %d/%d…' % (i + 1, min(len(ref_paths), IMG_REF_MAX)))
+            refs.append(upload_img_ref_file(api, p, on_progress))
         on_progress('提交 %s 任务…' % label)
         ret = submit_with_queue(api, 'ai/xcdh_img_submit', {
             'prompt': prompt, 'ratio': ratio, 'tier': tier,
+            'refs': refs,
             'client_key': 't%s' % int(task.get('id') or 0),
             'submitted_at': int(task.get('created_at') or 0),
         }, on_progress, label)
