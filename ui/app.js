@@ -101,7 +101,7 @@ const NAV_LABELS = {
   // 2026-12-13: RB工作流(RunningHub 国内/国际 + 爱思 + Vidu)
   // 2026-12-14(改名): RH国内 → RB国内版账号; 免费额度 → RB国内版任务(画布);
   //                   账号池 / 额度与积分 / 授权与配置 三个菜单下线
-  grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_free: 'RB国内版任务',
+  grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片',
   fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成',
   fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话',
   fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜',
@@ -282,7 +282,9 @@ function rbNavGroup() {
     key: 'grp_rb', ico: 'package', label: 'RB无限量专区', children: [
       { key: 'rb_cn', ico: 'film', label: 'RB国内版账号' },
       // 2026-12-14: 「RB国内版任务」= 画布(参考素材 + H3 三档工作流生成)
-      { key: 'rb_free', ico: 'coin', label: 'RB国内版任务' },
+      // 2026-12-19: RB国内版任务拆成两个菜单(视频/图片), 页面里选项按档位分流
+      { key: 'rb_video', ico: 'film', label: 'RB任务-视频' },
+      { key: 'rb_image', ico: 'image', label: 'RB任务-图片' },
       // 2026-12-19: 按需求下线「RH国际 / 爱思 / Vidu / 工作流库 / 任务与日志」五个菜单
       //   (页面代码都留着, 以后要开回来把 children 加回即可)
     ],
@@ -338,7 +340,10 @@ const app = createApp({
             status: [],
             health: { list: [], loading: false },
             // 2026-12-15: RB国内版任务表单(跟「视频专区-H3」同款: 参数+提示词+素材+任务列表)
-            form: { preset: 'h3_fast', ratio: '16:9 (Widescreen)', quality: '720P',
+            form: { preset: 'h3_fast', ratio: '16:9 (Widescreen)', quality: '1.0 MP',
+                    // 成片清晰度档位(2026-12-19): 生成固定 1.0 MP = 720P 档,
+                    // 1080P/2K/4K 是视频回来后在本机 ffmpeg 超分
+                    resolution: '720P',
                     duration: 15, prompt: '', refImages: [], refVideos: [], refAudios: [],
                     // 2026-12-18: RB 账号选择('' = 自动挑健康空闲号)
                     account: '',
@@ -346,7 +351,7 @@ const app = createApp({
                     browser: false,   // 浏览器通道(兜底, 默认不用)
                     },
             // 2026-12-14: RB国内版任务 · 导演台画布(导航栏 + 画布 + 智能导演)
-            canvas: { preset: 'h3_fast', ratio: '16:9 (Widescreen)', quality: '720P',
+            canvas: { preset: 'h3_fast', ratio: '16:9 (Widescreen)', quality: '1.0 MP',
                        duration: 15, presets: [], ws: null, name: '未命名项目', savedAt: '',
                        search: '', openList: '', sel: '', view: 'canvas', zoom: 0.79, panX: 0, panY: 0,
                        draft: '', messages: [], dirty: false, drag: null, optTasks: {},
@@ -462,7 +467,7 @@ const app = createApp({
         pendingAll: '', pendingRound: '', reworkList: '', pendingMerge: '',
         rejectInput: '', notice: '', busy: '', tutOpen: false,
       },
-      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '无限画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_free: 'RB国内版任务' },
+      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '无限画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片' },
       // 初始值先占位: get_brand 回来前 cvImgSrc() 拿不到域名会返回裸相对路径(裂图)
       brand: { app_name: '豆包工作台', version: '', agent_code: '',
                site_url: '', api_base: '', icon_png_url: '' },
@@ -1949,6 +1954,19 @@ const app = createApp({
       { value: '4:3 (Standard)', label: '4:3 标准' },
       { value: '3:4 (Portrait Standard)', label: '3:4 竖版' },
     ];
+    // 成片清晰度档位(2026-12-19 用户定的口径): 工作流里生成固定 1.0 MP(720P 档),
+    // 选 1080P/2K/4K 时是视频回来后在本机 ffmpeg 超分到目标尺寸(不额外占账号次数)
+    const RB_RES_TIERS = [
+      { value: '720P', label: '720P' },
+      { value: '1080P', label: '1080P' },
+      { value: '2K', label: '2K' },
+      { value: '4K', label: '4K' },
+    ];
+    // 目标尺寸(和 app/video_merge.py SPECS 一致; 竖屏自动换竖屏尺寸)
+    const RB_RES_TARGET = {
+      '720P': '1280×720', '1080P': '1920×1080',
+      '2K': '2560×1440', '4K': '3840×2160',
+    };
 
     async function loadRbAllModels() {
       const r = await callApi('rb_models', '');
@@ -2438,6 +2456,113 @@ const app = createApp({
     }
 
     // ── RB国内版任务 · 表单(2026-12-15) ──
+    // ── RB 两个页面(2026-12-19): RB任务-视频 / RB任务-图片 ──
+    const RB_FORM_PAGES = { rb_video: 'video', rb_image: 'image' };
+    function rbPageKind() { return RB_FORM_PAGES[state.page] || ''; }
+    function isRbFormPage() { return !!rbPageKind(); }
+    // 当前页面能选的档位: 视频页只给视频档, 图片页只给图片档
+    function rbFormPresets() {
+      const kind = rbPageKind();
+      const list = state.rb.canvas.presets || [];
+      if (!kind) return list;
+      return list.filter(p => (p.kind || 'video') === kind);
+    }
+    // 进页面时把档位切到本页第一个(别把上一页的档位带过来)
+    function rbFormPresetSync() {
+      const list = rbFormPresets();
+      if (!list.length) return;
+      const cur = rbPreset();
+      if (cur && list.some(p => p.key === cur.key)) return;
+      state.rb.form.preset = list[0].key;
+      rbFormSyncPreset();
+    }
+    // 厂商自己文档里的 MP → 16:9 输出像素对照表
+    // (抄自 h3-quality-civil.json 里那张 MarkdownNote, multiple=32 对齐)
+    const RB_MP_PIXELS_16_9 = {
+      '0.2': '608×352', '0.3': '736×416', '0.4': '864×480', '0.5': '960×544',
+      '0.6': '1056×608', '0.7': '1152×640', '0.8': '1216×672', '0.9': '1280×736',
+      '0.98': '1344×768', '1': '1376×768', '1.2': '1504×832', '1.5': '1664×928',
+      '1.8': '1824×1024', '2': '1920×1088',
+    };
+    // 从画质名里抠出 MP 数字('0.5 MP' / '0.5 MP + 1.2× 超分' → 0.5)
+    function rbMpNumber(q) {
+      const m = String(q || '').match(/([\d.]+)\s*MP/i);
+      return m ? Number(m[1]) : NaN;
+    }
+    // 从画质名里抠出超分倍数('0.5 MP + 1.2× 超分' → 1.2; 没写就是 1)
+    function rbScaleOf(q) {
+      const m = String(q || '').match(/([\d.]+)\s*×/);
+      return m && Number(m[1]) > 0 ? Number(m[1]) : 1;
+    }
+    // 画质单位 MP = 百万像素 → 按当前画幅换算成约多少 × 多少像素
+    function rbPixelEq(mp, ratio) {
+      const num = Number(mp);
+      if (!isFinite(num) || num <= 0) return '';
+      const m = String(ratio || '').match(/(\d+)\s*[:：]\s*(\d+)/);
+      const rw = m ? Number(m[1]) : 16, rh = m ? Number(m[2]) : 9;
+      if (rw === 16 && rh === 9) {
+        const hit = RB_MP_PIXELS_16_9[String(Math.round(num * 100) / 100)];
+        if (hit) return hit;
+      }
+      // 其它画幅厂商只给了 16:9 的表 → 按同样的像素总数折算(标个"约")
+      const total = num * 1e6;
+      const w = Math.max(8, Math.round(Math.sqrt(total * rw / rh) / 8) * 8);
+      const h = Math.max(8, Math.round(total / w / 8) * 8);
+      return w + '×' + h;
+    }
+    function rbQualityHint() {
+      const p = rbPreset();
+      if (!p || (p.kind || 'video') === 'image') return '';
+      const tier = String(state.rb.form.resolution || '720P');
+      const target = RB_RES_TARGET[tier] || '';
+      const gen = Number(p.fixed_mp || 1) + ' MP(约 1376×768)';
+      if (tier === '720P') {
+        return '分辨率: 生成固定 ' + gen + ', 就是 720P 档 —— 直接用原片, 不做超分。';
+      }
+      return '分辨率: 生成固定 ' + gen + ', 成片按 ' + tier + ' 交付 —— '
+        + '视频回来后由本机 ffmpeg 超分到 ' + target + '(竖屏自动换竖屏尺寸), '
+        + '不额外消耗账号次数, 只是本机多花点时间。';
+    }
+    // 本组档位一览(给客户对比"这几个工作流到底差在哪")
+    function rbFormPresetRows() {
+      const cur = (rbPreset() || {}).key;
+      return rbFormPresets().map(p => {
+        const q = p.qualities || [];
+        const qtxt = q.length > 4
+          ? (q[0] + ' ~ ' + q[q.length - 1] + ' 共 ' + q.length + ' 档')
+          : q.join(' / ');
+        return {
+          key: p.key,
+          label: p.label || p.name,
+          scene: p.scene || '',
+          tech: p.tech || '',
+          qtxt: qtxt,
+          dtxt: Number(p.max_duration)
+            ? (p.min_duration + '–' + p.max_duration + ' 秒') : '',
+          imgs: Number(p.max_images || 0),
+          vids: Number(p.max_videos || 0),
+          auds: Number(p.max_audios || 0),
+          hasAspect: p.has_aspect !== false,
+          fixedMp: Number(p.fixed_mp || 0),
+          cur: p.key === cur,
+        };
+      });
+    }
+    // 任务列表按页面分流(视频页只列视频任务, 图片页只列图片任务)
+    function rbTaskKind(row) {
+      try {
+        const p = JSON.parse(row.params || '{}') || {};
+        const key = String(p.rb_preset || '');
+        const hit = (state.rb.canvas.presets || []).find(x => x.key === key);
+        // 认不出来的老任务一律算视频 → 任务不会凭空消失
+        return hit ? (hit.kind || 'video') : 'video';
+      } catch (e) { return 'video'; }
+    }
+    function rbFormTasks() {
+      const kind = rbPageKind();
+      if (!kind) return state.rbTasks || [];
+      return (state.rbTasks || []).filter(t => rbTaskKind(t) === kind);
+    }
     function rbQualities() {
       const p = rbPreset();
       return (p && p.qualities) || [];
@@ -2505,7 +2630,9 @@ const app = createApp({
         const p = JSON.parse(row.params || '{}') || {};
         const key = String(p.rb_preset || '');
         const hit = (state.rb.canvas.presets || []).find(x => x.key === key);
-        return hit ? hit.name : (key || '—');
+        const nm = hit ? (hit.label || hit.name) : (key || '—');
+        const tier = String(p.resolution || '');
+        return tier ? (nm + ' · ' + tier) : nm;
       } catch (e) { return '—'; }
     }
 
@@ -2754,9 +2881,8 @@ const app = createApp({
         state.rb.canvas.preset = p.key;
         return;
       }
-      if (qs.length && qs.indexOf(f.quality) < 0) {
-        f.quality = p.default_quality || qs[0].key;
-      }
+      // 画质固定: 生成分辨率统一 1.0 MP(2026-12-19 用户定的口径), 页面不给客户选
+      f.quality = p.default_quality || '1.0 MP';
       const ds = rbFormDurations();
       if (ds.length && ds.indexOf(Number(f.duration)) < 0) {
         f.duration = Number(p.default_duration) || ds[ds.length - 1];
@@ -2766,6 +2892,55 @@ const app = createApp({
       state.rb.canvas.preset = p.key;
       state.rb.canvas.quality = f.quality;
       state.rb.canvas.duration = f.duration;
+    }
+    // 提交成功后清空表单(2026-12-19): 只清"这次的内容"(提示词 + 参考素材),
+    // 档位 / 画幅 / 时长 / 成片画质 / 账号 是设置, 留着省得每次重选
+    function rbFormReset() {
+      const f = state.rb.form;
+      f.prompt = '';
+      f.refImages = [];
+      f.refVideos = [];
+      f.refAudios = [];
+    }
+    // RB 任务「编辑重试」(2026-12-19): 把这条任务的提示词 + 参考素材回填到表单,
+    // 客户改完再点「发起生成」发一条新的(原任务保留)
+    function rbEdRetryOpen(row) {
+      if (!row) return;
+      let p = {};
+      try { p = JSON.parse(row.params || '{}') || {}; } catch (e) { p = {}; }
+      const preset = String(p.rb_preset || '');
+      if (!preset) return toast('这条任务没有档位信息, 无法回填', 'warn');
+      const rp = p.rb_params || {};
+      const hit = (state.rb.canvas.presets || []).find(x => x.key === preset);
+      const kind = hit ? (hit.kind || 'video') : 'video';
+      // 视频/图片是两个菜单 → 先切到对应页面
+      const want = kind === 'image' ? 'rb_image' : 'rb_video';
+      if (state.page !== want) goPage(want);
+      const f = state.rb.form;
+      f.preset = preset;
+      f.prompt = String(rp.prompt || row.prompt || '');
+      if (rp.aspectRatio) f.ratio = String(rp.aspectRatio);
+      f.resolution = String(p.resolution || '720P');
+      if (kind !== 'image') {
+        const d = Number(rp.duration || 0);
+        if (d > 0) f.duration = d;
+        f.quality = (hit && hit.default_quality) || '1.0 MP';
+      }
+      // 素材: 任务里存的是本机路径 → 回填成素材项
+      const mk = (arr) => (arr || [])
+        .map(x => ({ path: String(x || ''), name: '', url: '' }))
+        .filter(x => x.path);
+      f.refImages = mk(p.ref_images);
+      f.refVideos = mk(p.ref_videos);
+      f.refAudios = mk(p.ref_audios);
+      rbFormSyncPreset();
+      const nRef = f.refImages.length + f.refVideos.length + f.refAudios.length;
+      toast('已把这条任务回填到上方表单(提示词 + ' + nRef + ' 个素材), '
+        + '改完点「发起生成」发一条新的', 'success');
+      const el = document.getElementById('rbFormPanel');
+      if (el && el.scrollIntoView) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }
     async function rbFormSubmit() {
       rbFormSyncPreset();
@@ -2798,6 +2973,8 @@ const app = createApp({
           rb_platform: 'rh_cn',
           rb_free: 1,                       // 走免费额度通道(赠送桶/福利免费视频次数)
           rb_preset: f.preset,
+          // 成片清晰度档位(720P/1080P/2K/4K): 视频回来后本机超分用
+          resolution: String(f.resolution || '720P'),
           // 2026-12-18: 指定 RB 账号('' = 自动挑健康且没在跑的号)
           rb_account: String(f.account || ''),
           rb_params: {
@@ -2820,7 +2997,9 @@ const app = createApp({
         };
         const r = await callApi('task_add', 'ai_rb', f.prompt, '', params, 0);
         if (!r || !r.ok) return toast((r && r.msg) || '提交失败', 'error');
-        toast('已加入队列(' + (rbPreset() || {}).name + '), 跑完自动下载到本机', 'success');
+        // 提交成功 → 表单内容清空(提示词/素材), 下次直接写新的
+        rbFormReset();
+        toast('已加入队列(' + (rbPreset() || {}).name + '), 跑完自动下载到本机; 表单已清空', 'success');
         loadRbTasks();
       } finally {
         f.busy = false;
@@ -2933,6 +3112,7 @@ const app = createApp({
         rb_platform: 'rh_cn',
         rb_free: 1,                      // 走免费额度通道(赠送桶/福利免费视频额度)
         rb_preset: cp.key || c.preset,   // 跟表单选的那个档位走(画布自己没有选择器)
+        resolution: String(state.rb.form.resolution || '720P'),
         rb_params: {
           prompt: String(node.prompt),
           duration: (cp.kind || 'video') === 'image' ? 0
@@ -3651,7 +3831,7 @@ const app = createApp({
             if (isTypePage(state.page)) loadTypeTasks(state.page);
             // RB 的页面(rb_free / rb_tasks)不是 typePage → 以前从不刷新,
             // 任务跑完/失败了列表状态要切菜单才更新(客户 2026-12-16 报的)
-            if (state.page === 'rb_free' || state.page === 'rb_tasks') loadRbTasks();
+            if (isRbFormPage() || state.page === 'rb_tasks') loadRbTasks();
             loadPaused();
             // 2026-11-19 账号健康管理: 账号页停留时健康态/冷却倒计时随轮询自动刷新
             if (state.page === 'accs') loadAccounts();
@@ -3662,7 +3842,11 @@ const app = createApp({
             // 短剧/漫剧兜底轮询(2026-11-19): nv_event 推送丢失时也能刷出章节/大纲状态
             if (state.page === 'manga') mnTick();
             // RB国内版任务画布: 节点状态/成片回填(2026-12-14)
-            if (state.page === 'rb_free') { rbCanvasTick(); rbFormSmartTick(); }
+            if (isRbFormPage()) {
+              // 画布是多镜头视频编排, 只在视频页跑
+              if (rbPageKind() === 'video') rbCanvasTick();
+              rbFormSmartTick();
+            }
           }
         }, 3000);
       }
@@ -4380,14 +4564,16 @@ const app = createApp({
         loadRbAccounts();
         if (p === 'rb_flows') loadRbAllModels();
         if (p === 'rb_tasks') loadRbTasks();
-        // 2026-12-18: RB国内版任务(画布) —— 进页拉本地 H3 预设档位 + 任务列表(额度展示已下线)
-        if (p === 'rb_free') {
+        // 2026-12-19: RB 国内版任务拆成「RB任务-视频 / RB任务-图片」两个页面
+        //   进页拉本地 H3 预设档位 + 任务列表(额度展示已下线), 并把档位切到本页那一类
+        if (p === 'rb_video' || p === 'rb_image') {
           state.rb.platform = 'rh_cn';
-          loadRbPresets();
           loadRbTasks();
             // 2026-12-18: 下拉里要列出可用的 RH 账号(含今日用量/封号状态)
             loadRbAccounts('rh_cn');
-          rbCanvasLoad();
+          if (p === 'rb_video') rbCanvasLoad();
+          // 档位跟着页面走(视频页只给视频档, 图片页只给图片档)
+          loadRbPresets().then(function () { rbFormPresetSync(); });
         }
         // RB 平台页进页体检一次(登录态/额度), 不健康的在账号池里显示「重新登录」
         if (plat) rbHealthCheck();
@@ -7629,7 +7815,7 @@ const app = createApp({
       if (!f) return null;
       const ta = document.getElementById('rbPromptTa');
       return {
-        kind: 'form', page: 'rb_free', ta,
+        kind: 'form', page: state.page, ta,
         get: () => f.prompt || '',
         set: (v) => { f.prompt = v; },
         list: () => {
@@ -8022,7 +8208,7 @@ const app = createApp({
       }
       if (d.assetRb) {
         // RB国内版任务: 编号用 MiniMax-H3 标准写法(<Picture 1>), 不走 typeForms 那套
-        if (state.page !== 'rb_free') return null;
+        if (!isRbFormPage()) return null;
         return assetCtxRb();
       }
       if (d.assetCanvas) {
@@ -12161,16 +12347,18 @@ const app = createApp({
              rbQualities, rbTaskPreset, rbFormPickImages, rbFormPickVideos, rbFormPickAudios,
              rbFormMaxImages, rbFormMaxVideos, rbFormMaxAudios, rbFormHasPrompt, rbFormMaterialHint,
              assetCtxRb, rbFormRemoveAsset,
+             rbPageKind, isRbFormPage, rbFormPresets, rbFormPresetSync, rbFormTasks,
+             rbTaskKind, rbQualityHint, rbPixelEq, rbMpNumber, rbScaleOf, rbFormPresetRows,
              isRbTask, rbFailInfo, failAccName,
              rbFormDurations, rbFormHasAspect, rbFormSyncPreset,
-             rbFormTemplate, rbFormSmartPrompt, rbFormSubmit,
+             rbFormTemplate, rbFormSmartPrompt, rbFormSubmit, rbFormReset, rbEdRetryOpen,
              rbCanvasLoad, rbCanvasSave, rbNewList, rbNewGroup, rbRemoveGroup, rbAssetToGroup,
              rbWs, rbProject, rbItems, rbAssets, rbGroups,
              rbLists, rbGroupsOf, rbFilesOf, rbAddAsset, rbAssetToCanvas, rbNewShot, rbRemoveNode,
              rbSelect, rbNode, rbAsset, rbNodeAssets, rbToggleRef, rbNodeDragStart, rbStageDragStart,
              rbZoom, rbZoomFit, rbSetView, rbPreview, rbPreviewClose, rbPromptTemplate, rbDirectorSend,
              rbDirectorApply,
-             RB_RATIOS, RB_RESOLUTIONS, RB_PLATFORM_NAME,
+             RB_RATIOS, RB_RESOLUTIONS, RB_PLATFORM_NAME, RB_RES_TIERS, RB_RES_TARGET,
              askConfirm, confirmResolve, fmtTime, fmtDur,
              loadPowerSummary, loadPowerLogs, powerLogReset, powerBizText, powerAiText, powerPrice,
              rkxLoading, rkxStageText, rkxFramePct, rkxElapsedText, rkxHistRows, rkxHistPages,

@@ -36,76 +36,109 @@ H3_TAG_VIDEO = 'Video'
 H3_TAG_AUDIO = 'Audio'
 
 
-def _quality_mp():
-    """文戏/武戏的清晰度档(与厂商 h3-bf16-controls 一致: 0.2/0.3/0.98 + 0.4~2.0)。"""
-    out = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98, 1.0, 1.1, 1.2, 1.3, 1.4,
-           1.5, 1.6, 1.7, 1.8, 1.9, 2.0]
-    return [{'key': ('%gMP' % mp), 'label': ('%g MP' % mp), 'mp': mp}
-            for mp in out]
+# 画质单位 MP = 百万像素。给客户看的对照(成片分辨率, 16:9 下的厂商像素表)
+MP_GUIDE = (
+    '分辨率口径: 工作流里生成固定 1.0 MP(约 1376×768, 就是 720P 档), '
+    '页面上的「成片画质」默认 720P; '
+    '选 1080P / 2K / 4K 时, 是视频回来后在本机用 ffmpeg 超分到目标尺寸'
+    '(1920×1080 / 2560×1440 / 3840×2160, 竖屏自动换竖屏尺寸), '
+    '不额外消耗账号次数, 只是本机多花点时间。'
+)
+
+
+# 生成分辨率固定 1.0 MP(2026-12-19 用户定的口径)。
+# 厂商表(16:9): 1.0 MP → 1376×768, 就是 720P 档。
+# 客户要 1080P / 2K / 4K → 成片回来后本机 ffmpeg 超分(见 queue_manager),
+# 不是让工作流生成更大尺寸, 也不额外消耗账号次数。
+FIXED_MP = 1.0
+FIXED_QUALITY = '1.0 MP'
+
+
+def _fixed_quality(scale=None):
+    """固定 1.0 MP 的画质档(scale=None 表示这张工作流没有放大节点)。"""
+    item = {'key': FIXED_QUALITY, 'label': FIXED_QUALITY, 'mp': FIXED_MP}
+    if scale is not None:
+        item['scale'] = scale
+    return [item]
 
 
 PRESETS = {
     'h3_fast': {
         'name': 'minimax h3 极速生成(标准图)',
-        'label': '极速(标准图)',
+        'label': 'minimax-h3 极速生成(标准图)',
+        'short': '极速(标准图)',
+        'scene': '通用最快档: 双时钟采样(一采 8 步 + 二采 12 步), 画质三档现成, 14 个 LoRA 覆盖战斗、去油、运动修复、电影质感。想快速出片、反复试效果选它。',
+        'tech': '267 节点 · 一采 8 步 / 二采 12 步 + 细节混合 · 参考图 9 张 / 参考视频 3 段 / 参考音频 3 段 · 时长 4–15 秒 · 工作流内自带「文戏 / 武戏」二采 Turbo 切换(当前停在文戏)',
         'file': 'default_workflow.json',
-        'desc': 'H3 双时钟一采/二采 · 4–15 秒 · 720P/1080P/2K',
+        'desc': 'H3 双时钟一采/二采 · 4–15 秒 · 成片 720P 档',
+        'quality_note': '生成固定 1.0 MP(约 1376×768, 720P 档); 这一档工作流里自带的潜空间超分已关掉(scale 1.0), 保证四个档位输出尺寸一致。',
         'min_duration': 4,
         'max_duration': 15,          # 厂商 slider: 4~15 秒 step 1
         'default_duration': 15,
-        'default_quality': '720P',
-        'qualities': [
-            {'key': '720P', 'label': '720P', 'mp': 0.3, 'scale': 1.0},
-            {'key': '1080P', 'label': '1080P', 'mp': 0.5, 'scale': 1.0},
-            {'key': '2K', 'label': '2K', 'mp': 0.5, 'scale': 1.2},
-        ],
+        'default_quality': FIXED_QUALITY,
+        # scale 1.0 = 关掉工作流里自带的潜空间超分(四个档位统一 1.0 MP 输出)
+        'qualities': _fixed_quality(1.0),
+        'fixed_mp': FIXED_MP,
     },
     # 厂商的旗舰图 h3-bf16.json(「H3 满血·最终版文武通吃」, 2026-12-16 换上):
     # default_workflow.json 那张在 RH 上发布节点会报 "too many values to unpack" → 出不了片。
     # 厂商的 bf16 档: 时长 1~15 秒(默认 14), 清晰度是 0.4~2.0 MP(默认 1.5MP)。
     'h3_bf16': {
         'name': 'minimax h3 极速生成(满血图)',
-        'label': '极速(满血)',
+        'label': 'minimax-h3 极速生成(满血图)',
+        'short': '极速(满血)',
+        'scene': '厂商旗舰图: 不挂任何 LoRA, 出片最"原味"; 时长能到 1 秒。想要干净画面、不想要风格干预选它。',
+        'tech': '98 节点 · SamplerCustomAdvanced + er_sde · 参考图 9 / 视频 3 / 音频 3 · 时长 1–15 秒(厂商默认 14) · 直接按目标像素生成, 没有放大步骤',
         'file': 'h3-bf16.json',
-        'desc': 'H3 满血(厂商旗舰图) · 1–15 秒 · 0.4–2.0 MP',
+        'desc': 'H3 满血(厂商旗舰图) · 1–15 秒 · 成片 720P 档',
         'min_duration': 1,
         'max_duration': 15,          # 厂商 h3-bf16-controls: 1~15 秒 step 1
         'default_duration': 14,      # 厂商默认 14
-        'default_quality': '1.5MP',
-        'qualities': [
-            {'key': '%sMP' % mp, 'label': '%s MP' % mp, 'mp': mp}
-            for mp in [round(0.4 + i * 0.1, 1) for i in range(17)]
-        ],
+        'default_quality': FIXED_QUALITY,
+        'qualities': _fixed_quality(),
+        'fixed_mp': FIXED_MP,
     },
     'h3_civil': {
         'name': 'minimax h3 文戏',
-        'label': '文戏',
+        'label': 'minimax-h3 文戏',
+        'short': '文戏',
+        'scene': '顶级画质 + 电影感: 只挂 Turbo 8step 与电影感 LoRA, 画面质感最好。对话、氛围、情绪戏选它。',
+        'tech': '100 节点 · er_sde + SamplerCustomAdvanced · LoRA: Turbo 8step 0.75 → 电影感 LoRA 1.0 · 参考图 9 / 视频 3 / 音频 3 · 时长 4–15 秒',
         'file': 'h3-quality-civil.json',
         'desc': 'H3 顶级画质 · 文戏(不挂战斗 LoRA) · 4–15 秒',
         'min_duration': 4,
         'max_duration': 15,          # 厂商 quality preset: base.min ~ 15, step 1
         'default_duration': 15,
-        'default_quality': '1.5MP',
-        'qualities': _quality_mp(),
+        'default_quality': FIXED_QUALITY,
+        'qualities': _fixed_quality(),
+        'fixed_mp': FIXED_MP,
     },
     'h3_combat': {
         'name': 'minimax h3 武戏',
-        'label': '武戏',
+        'label': 'minimax-h3 武戏',
+        'short': '武戏',
+        'scene': '顶级画质 + 战斗调校: 挂 Combat LoRA 与速度滑条(强度 6.0), 动作幅度和速度明显更猛。打斗、追逐选它。',
+        'tech': '163 节点 · er_sde · LoRA ×8: FL2V Turbo 4step 1.0 → Turbo 8step 1.0 → Motion_Repair 0.30 → Combat 0.65 → 速度滑条 6.00 · 参考图 9 / 视频 3 / 音频 3 · 时长 4–15 秒',
         'file': 'h3-quality-combat.json',
         'desc': 'H3 顶级画质 · 武戏(战斗 LoRA + 速度滑条) · 4–15 秒',
         'min_duration': 4,
         'max_duration': 15,
         'default_duration': 15,
-        'default_quality': '1.5MP',
-        'qualities': _quality_mp(),
+        'default_quality': FIXED_QUALITY,
+        'qualities': _fixed_quality(),
+        'fixed_mp': FIXED_MP,
     },
     # ── 图片档(厂商原图, 画布上的「H3 文生图 / H3 图像编辑 / 图片超清」三类节点) ──
     'h3_t2i': {
         'name': 'minimax h3 文生图',
-        'label': '文生图',
+        'label': 'minimax-h3 文生图',
+        'short': '文生图',
+        'scene': '文字直接出图, 不需要参考图。构图、主体、光线全靠提示词描述。',
+        'tech': '20 节点 · MiniMaxH3ImageConditioning · 只有画幅, 没有时长也没有画质档 · 不接参考图 · 分辨率厂商写死 16 MP',
         'file': 'h3-text-image.json',
         'desc': 'H3 文生图(文字出图)',
         'kind': 'image',
+        'fixed_mp': 16,
         'min_duration': 0,          # 图片档没有时长控件
         'max_duration': 0,
         'default_duration': 0,
@@ -114,10 +147,14 @@ PRESETS = {
     },
     'h3_edit': {
         'name': 'minimax h3 图像编辑',
-        'label': '图像编辑',
+        'label': 'minimax-h3 图像编辑',
+        'short': '图像编辑',
+        'scene': '给参考图 + 提示词, 按描述改图(换背景 / 改动作 / 改风格), 主体长相与服装保留。',
+        'tech': '25 节点 · MiniMaxH3ImageConditioning · 最多接 6 张参考图 · 有画幅, 没有时长也没有画质档 · 分辨率厂商写死 6 MP',
         'file': 'h3-image-edit.json',
         'desc': 'H3 图像编辑(按提示词改图, 最多 6 张参考图)',
         'kind': 'image',
+        'fixed_mp': 6,
         'min_duration': 0,          # 图片档没有时长控件
         'max_duration': 0,
         'default_duration': 0,
@@ -126,7 +163,10 @@ PRESETS = {
     },
     'h3_upscale': {
         'name': 'minimax h3 图片超清',
-        'label': '图片超清',
+        'label': 'minimax-h3 图片超清',
+        'short': '图片超清',
+        'scene': '把图放大变清晰(SeedVR2), 不需要提示词, 也不需要画幅, 给 1 张图就行。',
+        'tech': '13 节点 · SeedVR2 超分 · 只接 1 张图 · 没有提示词 / 没有画幅 / 没有时长和画质档 · 输出按工作流设定的放大倍数',
         'file': 'image-upscale.json',
         'desc': '图片超清(SeedVR2, 无提示词)',
         'kind': 'image',
@@ -152,7 +192,20 @@ def presets():
         out.append({
             'key': key,
             'name': conf['name'],
+            # 下拉里显示的名字(带 minimax-h3 前缀); 厂商原名留在 name
+            'label': conf.get('label') or conf['name'],
+            # 老短名(极速(标准图) / 文戏 / 武戏 …) 给日志和内部用
+            'short': conf.get('short') or '',
+            # 固定的生成 MP: 视频档 1.0(统一), 图片档厂商写死 16 / 6
+            'fixed_mp': conf.get('fixed_mp') or 0,
+            'fixed_quality': conf.get('default_quality') or '',
             'desc': conf['desc'],
+            # 给客户看的解释: scene = 适合什么场景, tech = 这张工作流的技术要点
+            'scene': conf.get('scene') or '',
+            'tech': conf.get('tech') or '',
+            'quality_note': conf.get('quality_note') or '',
+            # MP ↔ 720P/1080P/2K/4K 对照(所有档位共用)
+            'mp_guide': MP_GUIDE,
             'kind': conf.get('kind') or 'video',
             # 时长范围(厂商 slider, step=1): 图片档没有 → min=max=0
             'min_duration': int(conf.get('min_duration')
@@ -172,8 +225,6 @@ def presets():
             'max_audios': len(slots.get('audios') or {}),
             # 有没有提示词槽: 图片超清(SeedVR2)没有 → 不该逼用户写
             'has_prompt': bool(slots.get('prompt')),
-            # 下拉里显示的短名(厂商原名留在 name)
-            'label': conf.get('label') or conf['name'],
         })
     return out
 
@@ -879,22 +930,15 @@ def _fill_quality(graph, slots, quality_key, preset):
     """清晰度: 极速生成写 megapixels + 潜空间放大; 文戏/武戏只写 megapixels。"""
     if not preset.get('qualities'):
         return          # 图片档没有清晰度档位
+    # **一律用固定值**, 不看前端传来的 quality(2026-12-19 用户定的口径):
+    # 生成分辨率统一 1.0 MP; 1080P/2K/4K 是成片回来后本机 ffmpeg 超分
     wanted = None
     for item in preset['qualities']:
-        if item['key'] == str(quality_key or ''):
+        if item['key'] == FIXED_QUALITY:
             wanted = item
             break
     if wanted is None:
-        # 该档位没有这个清晰度(比如文戏只有 0.2~2.0MP, 前端却传了 '720P') →
-        # 用**该档位的默认清晰度**, 别用列表第一个(0.2MP 太迷你 → H3 输出结构变 →
-        # RH 发布节点 "too many values to unpack" → 任务失败没有成片, 2026-12-17 踩到)
-        want = str(preset.get('default_quality') or '')
-        for item in preset['qualities']:
-            if item['key'] == want:
-                wanted = item
-                break
-        if wanted is None:
-            wanted = preset['qualities'][0]
+        wanted = preset['qualities'][0]
     node = _nodes(graph).get(str(slots.get('aspect') or ''))
     if node is not None:
         _set_widget(node, 'megapixels', float(wanted['mp']))

@@ -6647,21 +6647,65 @@
 
           <!-- RB国内版任务(2026-12-15): 表单式提交(跟「视频专区-H3」同款) + 任务列表
                画布(多镜头编排)收进下面的「进阶」折叠区, 默认不展开。 -->
-          <template v-else-if="page === 'rb_free'">
+          <template v-else-if="page === 'rb_video' || page === 'rb_image'">
+            <!-- 档位说明卡: 让客户一眼看出这个工作流(档位)是什么、适合什么、参数上限多少 -->
+            <div class="panel panel-pad mb12" v-if="rbPreset()">
+              <div class="panel-hd">
+                <span class="t">{{ rbPreset().label || rbPreset().name }}</span>
+                <span class="sub">{{ rbPreset().scene || '' }}</span>
+              </div>
+              <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+                <span class="chip ok" v-if="rbFormHasAspect()"><span class="d"></span>画幅 {{ rb.form.ratio }}</span>
+                <span class="chip violet" v-if="(rbPreset().kind || 'video') !== 'image'"><span class="d"></span>成片 {{ rb.form.resolution }}</span>
+                <span class="chip violet" v-if="(rbPreset().kind || 'video') !== 'image'"><span class="d"></span>生成固定 {{ rbPreset().fixed_mp }} MP</span>
+                <span class="chip violet" v-if="(rbPreset().kind || 'video') !== 'image'"><span class="d"></span>时长 {{ rb.form.duration }} 秒</span>
+                <span class="chip violet" v-if="rbPreset().fixed_mp"><span class="d"></span>分辨率固定 {{ rbPreset().fixed_mp }} MP</span>
+                <span class="chip" v-if="rbFormMaxImages() > 0"><span class="d"></span>参考图 {{ rbFormMaxImages() }} 张</span>
+                <span class="chip" v-if="rbFormMaxVideos() > 0"><span class="d"></span>参考视频 {{ rbFormMaxVideos() }} 段</span>
+                <span class="chip" v-if="rbFormMaxAudios() > 0"><span class="d"></span>参考音频 {{ rbFormMaxAudios() }} 段</span>
+                <span class="chip" v-if="rbFormHasPrompt()"><span class="d"></span>要写提示词</span>
+                <span class="chip warn" v-else><span class="d"></span>不需要提示词</span>
+                <span class="chip warn" v-if="!rbFormHasAspect()"><span class="d"></span>没有画幅</span>
+              </div>
+              <div class="vhint" style="margin-top:10px">{{ rbPreset().tech || '' }}</div>
+              <div class="vhint" style="margin-top:6px" v-if="rbQualityHint()">{{ rbQualityHint() }}</div>
+              <div class="vhint" style="margin-top:6px" v-if="rbPreset().mp_guide">{{ rbPreset().mp_guide }}</div>
+            </div>
+
+            <!-- 本组档位一览: 把这一页所有工作流的差别摆出来给客户看 -->
+            <details class="panel panel-pad mb12">
+              <summary style="cursor:pointer;font-size:13px;font-weight:700">本组档位一览 —— 这几个工作流到底差在哪</summary>
+              <div v-for="r in rbFormPresetRows()" :key="r.key"
+                   style="margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:8px">
+                <div style="font-weight:700">{{ r.label }}<span class="vhint" style="margin-left:8px" v-if="r.cur">← 当前选中</span></div>
+                <div class="vhint" style="margin-top:4px">{{ r.scene }}</div>
+                <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+                  <span class="chip" v-if="r.dtxt"><span class="d"></span>时长 {{ r.dtxt }}</span>
+                  <span class="chip" v-if="r.fixedMp"><span class="d"></span>生成固定 {{ r.fixedMp }} MP</span>
+                  <span class="chip" v-if="r.fixedMp"><span class="d"></span>分辨率固定 {{ r.fixedMp }} MP</span>
+                  <span class="chip" v-if="r.imgs > 0"><span class="d"></span>参考图 {{ r.imgs }} 张</span>
+                  <span class="chip" v-if="r.vids > 0"><span class="d"></span>参考视频 {{ r.vids }} 段</span>
+                  <span class="chip" v-if="r.auds > 0"><span class="d"></span>参考音频 {{ r.auds }} 段</span>
+                  <span class="chip" v-if="!r.hasAspect"><span class="d"></span>没有画幅</span>
+                </div>
+                <div class="vhint" style="margin-top:6px">{{ r.tech }}</div>
+              </div>
+            </details>
+
             <!-- 生成表单 -->
-            <div class="panel panel-pad mb12">
+            <div class="panel panel-pad mb12" id="rbFormPanel">
               <div class="panel-hd"><span class="t">发起生成</span>
                 <span class="sub">{{ (rbPreset() || {}).kind === 'image' ? '选档位 → 传参考图 → 写提示词 → 生成图片' : '选档位 → 传参考素材 → 写提示词 → 生成视频' }}</span>
               </div>
               <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
                 <select class="inp rb-preset" style="width:200px" v-model="rb.form.preset" @change="rbFormSyncPreset">
-                  <option v-for="p in rb.canvas.presets" :key="p.key" :value="p.key" :title="p.name">{{ p.label || p.name }}</option>
+                  <option v-for="p in rbFormPresets()" :key="p.key" :value="p.key" :title="p.scene || p.name">{{ p.label || p.name }}</option>
                 </select>
                 <select class="inp" style="width:150px" v-model="rb.form.ratio" v-if="rbFormHasAspect()">
                   <option v-for="r in RB_RATIOS" :key="r.value" :value="r.value">{{ r.label }}</option>
                 </select>
-                <select class="inp" style="width:110px" v-model="rb.form.quality" v-if="(rbPreset() || {}).kind !== 'image'">
-                  <option v-for="q in rbQualities()" :key="q" :value="q">{{ q }}</option>
+                <select class="inp" style="width:110px" v-model="rb.form.resolution" v-if="(rbPreset() || {}).kind !== 'image'">
+                  <option v-for="q in RB_RES_TIERS" :key="q.value" :value="q.value">{{ q.label }}</option>
                 </select>
                 <select class="inp" style="width:86px" v-model.number="rb.form.duration" v-if="(rbPreset() || {}).kind !== 'image'">
                   <option v-for="d in rbFormDurations()" :key="d" :value="d">{{ d }} 秒</option>
@@ -6675,6 +6719,7 @@
                 </select>
                 <span class="vhint">{{ (rbPreset() || {}).desc || '' }}</span>
               </div>
+              <div class="vhint" style="margin-top:8px" v-if="rbQualityHint()">{{ rbQualityHint() }}</div>
 
               <textarea id="rbPromptTa" class="inp" style="width:100%;min-height:110px;margin-top:12px"
                         v-if="rbFormHasPrompt()"
@@ -6737,19 +6782,19 @@
 
             <!-- 任务列表 -->
             <div class="panel panel-pad mb12">
-              <div class="panel-hd"><span class="t">RB国内版任务列表</span>
+              <div class="panel-hd"><span class="t">{{ rbPageKind() === 'image' ? 'RB任务-图片列表' : 'RB任务-视频列表' }}</span>
                 <span class="right">
                   <button class="lnk" @click="revealDownloads">打开下载目录</button>
                   <button class="lnk" @click="loadRbTasks">刷新</button>
                 </span>
               </div>
-              <div class="tbl" v-if="rbTasks.length" style="margin-top:10px">
-                <div class="tbl-row tbl-hd" style="grid-template-columns: 44px 150px 130px 1.4fr 90px 1.1fr 1.2fr 80px 190px">
+              <div class="tbl" v-if="rbFormTasks().length" style="margin-top:10px">
+                <div class="tbl-row tbl-hd" style="grid-template-columns: 44px 150px 130px 1.4fr 90px 1.1fr 1.2fr 80px 232px">
                   <span>#</span><span>档位</span><span>账号</span><span>提示词</span><span>状态</span><span>进度</span>
                   <span>结果</span><span>耗时</span><span style="text-align:right">操作</span>
                 </div>
-                <div v-for="row in rbTasks" :key="row.id" class="tbl-row"
-                     style="grid-template-columns: 44px 150px 130px 1.4fr 90px 1.1fr 1.2fr 80px 190px">
+                <div v-for="row in rbFormTasks()" :key="row.id" class="tbl-row"
+                     style="grid-template-columns: 44px 150px 130px 1.4fr 90px 1.1fr 1.2fr 80px 232px">
                   <span class="c dim mono">{{ row.id }}</span>
                   <span class="c dim">{{ rbTaskPreset(row) }}</span>
                   <span class="c dim" :title="rbTaskAccount(row)">{{ rbTaskAccount(row) || '—' }}</span>
@@ -6759,6 +6804,7 @@
                   <span class="c dim" :title="fmtResult(row)">{{ fmtResult(row) || '—' }}</span>
                   <span class="c dim">{{ fmtDur(row) }}</span>
                   <span class="c acts">
+                    <button v-if="row.status!=='pending' && row.status!=='running'" class="lnk" @click="rbEdRetryOpen(row)">编辑重试</button>
                     <button v-if="row.status==='done'" class="lnk" @click="openTaskView(row)">查看</button>
                     <button v-if="row.status==='failed' || row.status==='canceled'" class="lnk fd-view-lnk" @click="openFailView(row)">看原因</button>
                     <button v-if="row.status==='done' && (resultOf(row).files || []).length" class="lnk ok"
@@ -6773,7 +6819,7 @@
             </div>
 
             <!-- 进阶: 多镜头画布(默认收起; 单条片子用上面的表单就够) -->
-            <details class="panel panel-pad">
+            <details class="panel panel-pad" v-if="rbPageKind() === 'video'">
               <summary style="cursor:pointer;font-size:13px;font-weight:700">进阶：多镜头画布（一条片子拆多个分镜时用）</summary>
               <div style="display:flex;gap:12px;margin-top:12px;align-items:flex-start">
                 <div style="width:236px;flex:none">

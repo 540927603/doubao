@@ -921,7 +921,8 @@ class QueueManager:
         if not isinstance(result, dict):
             return result
         ttype = task.get('type') or ''
-        if ttype not in ('video', 'ai_agnes', 'ai_xcdh'):
+        # 2026-12-19: RB 国内版任务(ai_rb)也接上本机超分闭环
+        if ttype not in ('video', 'ai_agnes', 'ai_xcdh', 'ai_rb'):
             return result
         try:
             pp = task.get('params')
@@ -930,6 +931,14 @@ class QueueManager:
             tier = quality.normalize((pp or {}).get('resolution'))
         except Exception:  # noqa: BLE001 参数损坏按原生档
             return result
+        if ttype == 'ai_rb':
+            # RB 图片档出的是图(不是视频) → 不做视频超分
+            try:
+                _pk = str((pp or {}).get('rb_preset') or '')
+            except Exception:  # noqa: BLE001
+                _pk = ''
+            if _pk in ('h3_t2i', 'h3_edit', 'h3_upscale'):
+                return result
         if tier == '720p':
             return result
         files = [str(x) for x in (result.get('files') or []) if str(x or '').strip()]
@@ -942,7 +951,7 @@ class QueueManager:
             self._set(tid, progress='清晰度 %s · 处理 %d/%d'
                       % (label, i + 1, len(files)))
             # 豆包: 固定分辨率盒(源片只有 16:9/9:16); 视频专区/排队多: 短边等比(多画幅)
-            if ttype in ('ai_agnes', 'ai_xcdh'):
+            if ttype in ('ai_agnes', 'ai_xcdh', 'ai_rb'):
                 r = video_merge.upscale_file_short_side(
                     fp, _TIER_SHORT.get(tier, 1080),
                     progress_fn=(lambda p, _i=i: self._set(
