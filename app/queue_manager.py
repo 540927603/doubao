@@ -299,7 +299,8 @@ class QueueManager:
                 no = ''
                 try:
                     p = json.loads(row['params'] or '{}') or {}
-                    no = str(p.get('_xcdh_no') or '')
+                    # 续查键: 视频专区-H3/图片专区用 _xcdh_no, 视频专区-排队多用 _agnes_no
+                    no = str(p.get('_xcdh_no') or '') or str(p.get('_agnes_no') or '')
                 except Exception:  # noqa: BLE001 坏 JSON 当没有
                     no = ''
                 th = self._workers.get(int(row['id']))
