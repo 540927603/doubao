@@ -1980,11 +1980,11 @@ const app = createApp({
       { value: '2K', label: '2K' },
       { value: '4K', label: '4K' },
     ];
-    // 目标尺寸(和 app/video_merge.py SPECS 一致; 竖屏自动换竖屏尺寸)
-    const RB_RES_TARGET = {
-      '720P': '1280×720', '1080P': '1920×1080',
-      '2K': '2560×1440', '4K': '3840×2160',
-    };
+    // 实际放大目标: **短边像素**(app/video_merge.upscale_file_short_side 的口径)
+    // 源片是 1.0 MP(16:9 下 1376×768), 短边等比放大 →
+    //   1080P → 短边 1080(16:9 源约 1936×1080) · 2K → 1440(约 2580×1440)
+    //   4K → 2160(约 3870×2160); 竖屏/方图同理, 画幅不变不裁剪不变形
+    const RB_RES_SHORT = { '720P': 720, '1080P': 1080, '2K': 1440, '4K': 2160 };
 
     async function loadRbAllModels() {
       const r = await callApi('rb_models', '');
@@ -2532,14 +2532,14 @@ const app = createApp({
       const p = rbPreset();
       if (!p || (p.kind || 'video') === 'image') return '';
       const tier = String(state.rb.form.resolution || '720P');
-      const target = RB_RES_TARGET[tier] || '';
-      const gen = Number(p.fixed_mp || 1) + ' MP(约 1376×768)';
+      const short = RB_RES_SHORT[tier] || 1080;
+      const gen = Number(p.fixed_mp || 1) + ' MP(16:9 下约 1376×768)';
       if (tier === '720P') {
         return '分辨率: 生成固定 ' + gen + ', 就是 720P 档 —— 直接用原片, 不做超分。';
       }
       return '分辨率: 生成固定 ' + gen + ', 成片按 ' + tier + ' 交付 —— '
-        + '视频回来后由本机 ffmpeg 超分到 ' + target + '(竖屏自动换竖屏尺寸), '
-        + '不额外消耗账号次数, 只是本机多花点时间。';
+        + '视频回来后由本机 ffmpeg 按短边等比放大到短边 ' + short + ' 像素'
+        + '(原画幅不变, 不裁剪不变形), 不额外消耗账号次数, 只是本机多花点时间。';
     }
     // 本组档位一览(给客户对比"这几个工作流到底差在哪")
     function rbFormPresetRows() {
@@ -12540,7 +12540,7 @@ const app = createApp({
              rbSelect, rbNode, rbAsset, rbNodeAssets, rbToggleRef, rbNodeDragStart, rbStageDragStart,
              rbZoom, rbZoomFit, rbSetView, rbPreview, rbPreviewClose, rbPromptTemplate, rbDirectorSend,
              rbDirectorApply,
-             RB_RATIOS, RB_RESOLUTIONS, RB_PLATFORM_NAME, RB_RES_TIERS, RB_RES_TARGET,
+             RB_RATIOS, RB_RESOLUTIONS, RB_PLATFORM_NAME, RB_RES_TIERS, RB_RES_SHORT,
              askConfirm, confirmResolve, fmtTime, fmtDur,
              loadPowerSummary, loadPowerLogs, powerLogReset, powerBizText, powerAiText, powerPrice,
              rkxLoading, rkxStageText, rkxFramePct, rkxElapsedText, rkxHistRows, rkxHistPages,
