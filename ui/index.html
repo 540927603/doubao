@@ -6550,14 +6550,14 @@
         <div v-else-if="page && page.indexOf('rb_') === 0" class="page">
           <div class="panel panel-pad mb12">
             <div class="panel-hd">
-              <span class="t">{{ pageNames[page] || 'RB工作流' }}</span>
-              <span class="sub">RB 工作流 v{{ rb.cfg.version || '—' }} · 客户自带账号(本机登录, 凭据回传服务器)</span>
+              <span class="t">{{ pageNames[page] || 'RB无限量专区' }}</span>
+              <span class="sub">RB 无限量专区 v{{ rb.cfg.version || '—' }} · 客户自带账号(本机登录, 凭据回传服务器)</span>
               <span class="right">
                 <button class="btn sm" @click="loadRbAccounts(); loadRbConfig()"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
               </span>
             </div>
             <div class="banner" v-if="rb.cfg.enabled === false" style="margin-top:12px;margin-bottom:0">
-              <span class="bmsg"><x-ico n="lock" :s="14"></x-ico>RB 工作流已被总后台停用, 请联系管理员</span>
+              <span class="bmsg"><x-ico n="lock" :s="14"></x-ico>RB 无限量专区已被总后台停用, 请联系管理员</span>
             </div>
           </div>
 
@@ -6842,7 +6842,7 @@
           <template v-else-if="page === 'rb_tasks'">
             <div class="panel panel-pad">
               <div class="panel-hd"><span class="t">任务与日志</span>
-                <span class="sub">RB 工作流生成任务(走本机任务队列)</span>
+                <span class="sub">RB 无限量专区生成任务(走本机任务队列)</span>
               </div>
               <div class="tbl" v-if="rbTasks.length">
                 <div class="tbl-row tbl-hd" style="grid-template-columns: .5fr 1.4fr .8fr .8fr 1fr">

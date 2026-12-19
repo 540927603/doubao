@@ -101,8 +101,7 @@ const NAV_LABELS = {
   // 2026-12-13: RB工作流(RunningHub 国内/国际 + 爱思 + Vidu)
   // 2026-12-14(改名): RH国内 → RB国内版账号; 免费额度 → RB国内版任务(画布);
   //                   账号池 / 额度与积分 / 授权与配置 三个菜单下线
-  grp_rb: 'RB工作流', rb_cn: 'RB国内版账号', rb_free: 'RB国内版任务', rb_intl: 'RH国际', rb_aisi: '爱思',
-  rb_vidu: 'Vidu', rb_flows: '工作流库', rb_tasks: '任务与日志',
+  grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_free: 'RB国内版任务',
   fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成',
   fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话',
   fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜',
@@ -280,15 +279,12 @@ const FREE_FEATURES = [
 // 2026-12-13(RB工作流): 菜单分组工厂 —— 总后台停用时整组从导航里摘掉, 启用时再放回去
 function rbNavGroup() {
   return {
-    key: 'grp_rb', ico: 'package', label: 'RB工作流', children: [
+    key: 'grp_rb', ico: 'package', label: 'RB无限量专区', children: [
       { key: 'rb_cn', ico: 'film', label: 'RB国内版账号' },
       // 2026-12-14: 「RB国内版任务」= 画布(参考素材 + H3 三档工作流生成)
       { key: 'rb_free', ico: 'coin', label: 'RB国内版任务' },
-      { key: 'rb_intl', ico: 'film', label: 'RH国际' },
-      { key: 'rb_aisi', ico: 'film', label: '爱思' },
-      { key: 'rb_vidu', ico: 'film', label: 'Vidu' },
-      { key: 'rb_flows', ico: 'grid', label: '工作流库' },
-      { key: 'rb_tasks', ico: 'receipt', label: '任务与日志' },
+      // 2026-12-19: 按需求下线「RH国际 / 爱思 / Vidu / 工作流库 / 任务与日志」五个菜单
+      //   (页面代码都留着, 以后要开回来把 children 加回即可)
     ],
   };
 }
@@ -466,7 +462,7 @@ const app = createApp({
         pendingAll: '', pendingRound: '', reworkList: '', pendingMerge: '',
         rejectInput: '', notice: '', busy: '', tutOpen: false,
       },
-      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '无限画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB工作流', rb_cn: 'RB国内版账号', rb_free: 'RB国内版任务', rb_intl: 'RH国际', rb_aisi: '爱思', rb_vidu: 'Vidu', rb_flows: '工作流库', rb_tasks: '任务与日志' },
+      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '无限画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_free: 'RB国内版任务' },
       // 初始值先占位: get_brand 回来前 cvImgSrc() 拿不到域名会返回裸相对路径(裂图)
       brand: { app_name: '豆包工作台', version: '', agent_code: '',
                site_url: '', api_base: '', icon_png_url: '' },
