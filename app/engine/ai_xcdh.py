@@ -97,7 +97,11 @@ MAX_REF_AUDIOS = 1
 VIDEO_POLL_INTERVAL_S = 10.0
 VIDEO_POLL_INTERVAL_LATE_S = 15.0
 VIDEO_POLL_FAST_BEATS = 10
-VIDEO_POLL_MAX_WAIT_S = 90 * 60
+# 轮询上限: 上游限流时先给"占位记录", 等 ~45 分钟(fake_min)才排上;
+# 排上后再生成 10~30 分钟, 再加下载, 总时长轻松超过 90 分钟 ——
+# 原来 90 分钟一到就判超时, 任务在客户端被判失败, 成片再也采不回来
+# (2026-12-19 实测: 上游已出片成功, 客户端超时判失败, 用户白等一晚上)。
+VIDEO_POLL_MAX_WAIT_S = 300 * 60
 IMG_POLL_INTERVAL_S = 3.0
 IMG_POLL_MAX_WAIT_S = 10 * 60
 

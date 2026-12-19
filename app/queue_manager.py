@@ -54,6 +54,17 @@ _RELAY_TYPE_LIMITS = {'ai_xcdh': 2, 'ai_xcdh_img': 1, 'ai_agnes': 2}
 # / '上游队列已满, 排队等待中…')。带这个特征的 running 任务只是睡着等位,
 # 不算并发占用(见 _eff_limit)。
 _WAIT_UPSTREAM_MARK = '排队等待中'
+# 中转类任务(免费档 H3 / 图片 / 排队多)在本地 pending 排队的超时上限(秒)。
+#
+# ★ 2026-12-19 修「提交 6 条, 官方只收到 3 条」:
+#   上游同账号只允许 2 个任务同时跑(_RELAY_TYPE_LIMITS), 第 3 单起就在本地 pending 排队。
+#   原来"pending 超 15 分钟"直接判失败 —— 于是用户一次交 6 条, 只有轮到的前 3 条真发出去,
+#   剩下 3 条在本地被判失败(界面显示"失败"), 用户以为提交了 6 条, 官方只收到 3 条。
+#   排队等上游任务位是**正常业务态**(上游限流时会给占位记录, 等 ~45 分钟), 不能按时间判死。
+#   这里给中转类单独放宽到 6 小时(匹配: 提交侧排队 3 小时 + 上游占位 45 分钟 + 出片 30 分钟),
+#   豆包类(要占账号的)保持原 15 分钟。
+_RELAY_PENDING_LIMIT = 6 * 3600
+_RELAY_TYPES = ('ai_xcdh', 'ai_xcdh_img', 'ai_agnes')
 # 当前队列库文件: QueueManager 建的时候登记 —— 引擎自查取消标记要读**同一个库**,
 # 不能各读各的(便携模式/多实例时库路径不是默认值)。
 _DB_FILE = ''
@@ -228,7 +239,15 @@ class QueueManager:
 
     # 僵死任务看门狗: 用户点取消后如果线程卡住不动, 任务会永远停在 running
     # (前端耗时一直加)。上限: ai_rb 60 分钟, 其余 120 分钟。
-    STALE_LIMIT = {'ai_rb': 60 * 60}
+    #
+    # ★ 2026-12-19 放宽中转类: 中转任务一轮要走过"上传素材 → 提交(可能排队等上游位)
+    #   → 轮询出片 → 下载到本机"; 上游限流占位 ~45 分钟 + 生成 10~30 分钟, 120 分钟
+    #   很容易踩线 → 任务被客户端误判失败, 而上游其实还在跑(实测有一单上游已出片成功,
+    #   客户端被判失败, 成片没采回来)。
+    STALE_LIMIT = {'ai_rb': 60 * 60,
+                   'ai_xcdh': 6 * 3600,
+                   'ai_xcdh_img': 4 * 3600,
+                   'ai_agnes': 6 * 3600}
     STALE_DEFAULT = 120 * 60
 
     def sweep_stale(self) -> list:
@@ -241,17 +260,25 @@ class QueueManager:
                                  "WHERE status='running'").fetchall()
         except Exception:
             return out
-        # 排队超过 15 分钟还没被派发(没有可用账号/账号被暂停) → 直接判失败,
-        # 别让用户看着"排队中"一直加时间
+        # 排队超过阈值还没被派发 → 判失败(豆包类: 没有可用账号可派发)
+        # 中转类(视频专区-H3/图片/排队多)例外: 排队等上游任务位是正常业务态,
+        # 不能按时间判死(2026-12-19 修「提交 6 条只发出 3 条」—— 后面几单就是被这里判死的)。
         for row in c.execute("SELECT id, type, created_at, status FROM tasks "
                              "WHERE status='pending'").fetchall():
             created = int(row['created_at'] or 0)
-            if not created or now - created <= 15 * 60:
+            if not created:
+                continue
+            rtype = str(row['type'] or '')
+            is_relay = rtype in _RELAY_TYPES
+            limit = _RELAY_PENDING_LIMIT if is_relay else 15 * 60
+            if now - created <= limit:
                 continue
             try:
                 self._set(row['id'], status='failed', progress='失败',
                           finished_at=now,
-                          error='排队超时(15 分钟没有可用账号可派发)')
+                          error=('排队超时(超过 %d 分钟还没排到上游任务位)' % (limit // 60)
+                                 if is_relay else
+                                 '排队超时(15 分钟没有可用账号可派发)'))
                 out.append(row['id'])
             except Exception:
                 continue
@@ -259,8 +286,40 @@ class QueueManager:
             started = int(row['started_at'] or 0)
             if not started:
                 continue
-            limit = self.STALE_LIMIT.get(str(row['type'] or ''), self.STALE_DEFAULT)
+            rtype = str(row['type'] or '')
+            limit = self.STALE_LIMIT.get(rtype, self.STALE_DEFAULT)
             if now - started <= limit:
+                continue
+            # ★ 2026-12-19: 中转类任务**不判失败**, 改回队列重新续查。
+            #   params 里存着上游任务号(_xcdh_no), 引擎 run_video 见到它就走"断点续查"
+            #   (只查状态 + 下载成片, 绝不重新提交, 不烧上游额度)。
+            #   原来这里直接判失败 → 上游还在跑的单被客户端判死, 成片再也采不回来
+            #   (实测有一单上游已出片成功(prog=100), 客户端被判失败, 成片没落地)。
+            if rtype in _RELAY_TYPES:
+                no = ''
+                try:
+                    p = json.loads(row['params'] or '{}') or {}
+                    no = str(p.get('_xcdh_no') or '')
+                except Exception:  # noqa: BLE001 坏 JSON 当没有
+                    no = ''
+                th = self._workers.get(int(row['id']))
+                if th is not None and th.is_alive():
+                    continue          # 线程还活着(只是慢), 别动它
+                try:
+                    if no:
+                        self._set(row['id'], status='pending', progress='重新排队续查',
+                                  finished_at=0, error='')
+                        self._log('任务 #%s 僵死(%d 分钟未完成), 重新排队续查(上游任务号 %s)'
+                                  % (row['id'], limit // 60, no))
+                    else:
+                        # 还没提交出去(卡在素材上传/提交前) → 重新排队, 会重新提交
+                        self._set(row['id'], status='pending', progress='重新排队',
+                                  finished_at=0, error='')
+                        self._log('任务 #%s 僵死(%d 分钟未完成), 重新排队'
+                                  % (row['id'], limit // 60))
+                    out.append(row['id'])
+                except Exception:
+                    continue
                 continue
             try:
                 self._set(row['id'], status='failed', progress='失败',
