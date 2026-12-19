@@ -809,8 +809,22 @@ def build_director_prompt(user_text: str, seconds: int = 15, preset_label: str =
     return '\n'.join(parts)
 
 
+def _to_std_tags(text: str) -> str:
+    """界面统一写法 @图片N/@视频N/@音频N → MiniMax-H3 标准写法。
+
+    RB 国内版任务(RunningHub H3 工作流)只认 <Picture N>/<Video N>/<Audio N>;
+    其它菜单维持 @图片N 那套不动(ref_style='' → 不调这个)。
+    """
+    s = str(text or '')
+    s = re.sub(r'@图片(\d+|N)', r'<Picture \1>', s)
+    s = re.sub(r'@视频(\d+|N)', r'<Video \1>', s)
+    s = re.sub(r'@音频(\d+|N)', r'<Audio \1>', s)
+    return s
+
+
 def build_opt_prompt(user_text: str, seconds: int = 15, preset_label: str = '',
-                     mode: str = 'opt', mats: dict = None, style: str = '') -> str:
+                     mode: str = 'opt', mats: dict = None, style: str = '',
+                     ref_style: str = '') -> str:
     """拼「豆包把客户提示词改成 H3 六段式」的指令。
 
     mode='opt'    → 优化: 按官方写法改写成能直接出片的六段式
@@ -844,4 +858,8 @@ def build_opt_prompt(user_text: str, seconds: int = 15, preset_label: str = '',
         who, '',
         H3_OUTPUT_RULES,
     ]
-    return '\n'.join(parts)
+    prompt = '\n'.join(parts)
+    # RB: 指令里的素材编号也换成 H3 标准写法(豆包照着写, 回填就不用再转)
+    if str(ref_style or '').strip().lower() in ('std', 'standard'):
+        prompt = _to_std_tags(prompt)
+    return prompt

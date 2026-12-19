@@ -703,7 +703,8 @@ class Runner:
                 prompt, int(_opt_params.get('seconds') or 15),
                 str(_opt_params.get('preset_label') or ''),
                 _opt_mode, _opt_params.get('mats') or None,
-                str(_opt_params.get('style') or ''))
+                str(_opt_params.get('style') or ''),
+                str(_opt_params.get('ref_style') or ''))
             _opt_params['dest_dir'] = os.path.join(paths.downloads_dir(), 'ai_xcdh_opt')
             task['params'] = json.dumps(_opt_params, ensure_ascii=False)
             type_ = 'chat'

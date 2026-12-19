@@ -335,6 +335,8 @@ const app = createApp({
       // platform=当前平台页(rb_cn/rb_intl/rb_aisi/rb_vidu), account/pwd=登录凭据
       rb: { platform: 'rh_cn', account: '', password: '', busy: false, msg: '',
             loading: false, claiming: false,
+            // 2026-12-19: 提示词优化/润色(豆包)的任务号 + 忙碌态
+            optTaskId: 0, polishTaskId: 0, optBusy: false, polishBusy: false,
             accounts: [], allModels: [],
             cfg: { enabled: true, version: '', platforms: [], all: [] },
             status: [],
@@ -772,6 +774,7 @@ const app = createApp({
       // 2026-12-09(用户要求): 豆包视频的「创作模式」迁到「视频专区」——
       // 两个页面各自的模式互不干扰(剧本/详情数据共用)。
       xcdhMode: 'video',       // video(视频模式, 默认) | auto(自动剧本) | manual(剧本模式)
+      rbMode: 'video',         // RB任务-视频 的创作模式(2026-12-19 从视频专区-H3 搬来)
       // 2026-12-10(视频专区-豆包): 同一套三模式, 但逐集视频走豆包VIP通道
       dbgMode: 'video',        // video | auto | manual
       scr: {
@@ -1519,7 +1522,10 @@ const app = createApp({
       while ((m = re.exec(s))) out.push(parseInt(m[1], 10));
       return out;
     }
-    const XCDH_REF_TAG_RE = /@(图片|视频|音频)\d+/g;
+    // 素材编号: 界面统一 @图片N / @视频N / @音频N;
+    // RB 页面(RunningHub H3 工作流)用 MiniMax-H3 标准写法 <Picture N>/<Video N>/<Audio N>
+    // —— 两种都认, 体检/六段式重排对两边都对
+    const XCDH_REF_TAG_RE = /@(图片|视频|音频)\d+|<(Picture|Video|Audio)\s+\d+>/g;
     // 已经是成型的 H3 提示词了(自己写过/套了模板/豆包返回过) → 不再重排
     function xcdhIsSix(text) {
       const t = String(text || '');
@@ -1883,16 +1889,28 @@ const app = createApp({
       state.xcdhLintDlg = { show: true, items: items, before: f.prompt, after: f.prompt };
     }
     function xcdhLintFixApply() {
-      const f = state.typeForms.ai_xcdh;
-      f.prompt = xcdhLintFix(state.xcdhLintDlg.before);
-      state.xcdhLintDlg.after = f.prompt;
-      state.xcdhLintDlg.items = xcdhLint(f.prompt, xcdhMats(), 15);
+      const d = state.xcdhLintDlg;
+      // target='rb' → 体检的是 RB 表单的提示词(2026-12-19 从视频专区-H3 搬来)
+      if (d.target === 'rb') {
+        state.rb.form.prompt = rbPromptToStandard(xcdhLintFix(d.before));
+        d.after = state.rb.form.prompt;
+        d.items = xcdhLint(d.after, rbMats(), Number(state.rb.form.duration) || 15);
+      } else {
+        const f = state.typeForms.ai_xcdh;
+        f.prompt = xcdhLintFix(d.before);
+        d.after = f.prompt;
+        d.items = xcdhLint(f.prompt, xcdhMats(), 15);
+      }
       toast('已自动修正可修的问题, 其余请照着提示手改', 'success');
     }
     function xcdhLintApplyAll() {
-      const f = state.typeForms.ai_xcdh;
-      f.prompt = state.xcdhLintDlg.after;
-      state.xcdhLintDlg.show = false;
+      const d = state.xcdhLintDlg;
+      if (d.target === 'rb') {
+        state.rb.form.prompt = rbPromptToStandard(d.after);
+      } else {
+        state.typeForms.ai_xcdh.prompt = d.after;
+      }
+      d.show = false;
       toast('体检结果已写进提示词框', 'success');
     }
     // 当前档位允许的参考图数量(上游每个档位给的不一样: 15 秒档 7 张 / 20·30 秒档 9 张 …)
@@ -2797,6 +2815,129 @@ const app = createApp({
       }
     }
 
+    // ── RB 提示词工具(2026-12-19 从视频专区-H3 搬来) ──
+    // 本单实际有的素材(RB 用 <Picture N>/<Video N>/<Audio N>)
+    function rbMats() {
+      const f = state.rb.form;
+      return {
+        image: (f.refImages || []).length,
+        video: (f.refVideos || []).length,
+        audio: (f.refAudios || []).length,
+      };
+    }
+    // 一键优化提示词(本地秒出): 拆成 H3 六段式, 素材编号转标准写法
+    function rbPromptFix() {
+      const f = state.rb.form;
+      if (!String(f.prompt || '').trim()) return toast('先写点画面描述', 'warn');
+      const counts = rbMats();
+      const sec = Number(f.duration) || 15;
+      const r = xcdhOptimize(String(f.prompt || ''), counts);
+      const fixes = r.fixes.slice();
+      let after = r.text;
+      if (!xcdhIsSix(after)) {
+        after = xcdhSixSection(after, counts, sec);
+        fixes.unshift('按 MiniMax H3 官方六段式重排了提示词(subject_definitions / summary / '
+          + 'retention_analysis / detailed_description / overall_soundscape / non_diegetic_music)');
+      }
+      after = rbPromptToStandard(after);
+      f.prompt = after;
+      const bad = xcdhLint(after, counts, sec).filter(x => x.lv === 'bad');
+      toast('已按 MiniMax H3 六段式重排' + (fixes.length ? '(' + fixes.length + ' 处调整)' : '')
+        + (bad.length ? ', 还有 ' + bad.length + ' 处不合规范' : ''),
+        bad.length ? 'warn' : 'success');
+    }
+    // AI提示词优化(豆包): 跟视频专区-H3 同一套后端任务, 只是素材编号用标准写法
+    async function rbOptRun() {
+      const f = state.rb.form;
+      if (!String(f.prompt || '').trim()) {
+        return toast('先写点画面描述, 豆包才知道要优化什么', 'warn');
+      }
+      if (!state.accounts.length) { state.xcdhOptDlg = { show: true }; return; }
+      if (state.rb.optTaskId) return toast('上一个优化任务还在跑, 等它完成', 'info');
+      const p = rbPreset() || {};
+      const params = {
+        preset: f.preset || '',
+        preset_label: p.label || p.name || '',
+        seconds: Number(f.duration) || 15,
+        mode: 'opt',
+        mats: rbMats(),
+        style: state.xcdhStyle || '',
+        ref_style: 'std',     // ← 素材编号用 <Picture N>/<Video N>/<Audio N>
+      };
+      state.rb.optBusy = true;
+      state.xcdhOptOverlayHide = false;
+      try {
+        const r = await callApi('task_add', 'ai_xcdh_opt', f.prompt, '', params, 0);
+        if (!r.ok) { toast(r.msg || '提交失败', 'error'); return; }
+        state.rb.optTaskId = (r.data && r.data.id) || 0;
+        toast('已交给豆包优化提示词(按 H3 六段式 + 标准素材标签), 跑完自动填回', 'info');
+      } finally { state.rb.optBusy = false; }
+    }
+    // AI提示词润色(豆包): 意思不动, 只把画面详细化
+    async function rbPolishRun() {
+      const f = state.rb.form;
+      if (!String(f.prompt || '').trim()) {
+        return toast('先写点画面描述, 豆包才知道要润色什么', 'warn');
+      }
+      if (!state.accounts.length) { state.xcdhOptDlg = { show: true }; return; }
+      if (state.rb.polishTaskId) return toast('上一个润色任务还在跑, 等它完成', 'info');
+      const p = rbPreset() || {};
+      const params = {
+        preset: f.preset || '',
+        preset_label: p.label || p.name || '',
+        seconds: Number(f.duration) || 15,
+        mode: 'polish',
+        mats: rbMats(),
+        style: state.xcdhStyle || '',
+        ref_style: 'std',
+      };
+      state.rb.polishBusy = true;
+      state.xcdhOptOverlayHide = false;
+      try {
+        const r = await callApi('task_add', 'ai_xcdh_polish', f.prompt, '', params, 0);
+        if (!r.ok) { toast(r.msg || '提交失败', 'error'); return; }
+        state.rb.polishTaskId = (r.data && r.data.id) || 0;
+        toast('已交给豆包润色提示词(详细化, 同样按 H3 六段式), 跑完自动填回', 'info');
+      } finally { state.rb.polishBusy = false; }
+    }
+    // 豆包优化/润色结果 → 填回 RB 提示词框(素材编号兜底转标准写法)
+    function rbOptDone(task) {
+      const j = resultOf(task || {});
+      const sec = Number(state.rb.form.duration) || 15;
+      state.rb.optTaskId = 0;
+      let t = rbPromptToStandard(xcdhCleanReply(j.text || ''));
+      if (!t) { toast('豆包没返回内容, 可以在任务列表里看看', 'warn'); return; }
+      if (xcdhLint(t, rbMats(), sec).some(x => x.fix)) {
+        t = rbPromptToStandard(xcdhLintFix(t));
+      }
+      state.rb.form.prompt = t;
+      const bad = xcdhLint(t, rbMats(), sec).filter(x => x.lv === 'bad');
+      toast('豆包优化完成并已填回提示词框'
+        + (bad.length ? ', 还有 ' + bad.length + ' 处不合规范' : ''),
+        bad.length ? 'warn' : 'success');
+    }
+    function rbPolishDone(task) {
+      const j = resultOf(task || {});
+      const sec = Number(state.rb.form.duration) || 15;
+      state.rb.polishTaskId = 0;
+      let t = rbPromptToStandard(xcdhCleanReply(j.text || ''));
+      if (!t) { toast('豆包没返回内容, 可以在任务列表里看看', 'warn'); return; }
+      if (xcdhLint(t, rbMats(), sec).some(x => x.fix)) {
+        t = rbPromptToStandard(xcdhLintFix(t));
+      }
+      state.rb.form.prompt = t;
+      const bad = xcdhLint(t, rbMats(), sec).filter(x => x.lv === 'bad');
+      toast('豆包润色完成并已填回提示词框'
+        + (bad.length ? ', 还有 ' + bad.length + ' 处不合规范' : ''),
+        bad.length ? 'warn' : 'success');
+    }
+    // 提示词体检(RB): 复用视频专区-H3 的体检器, 改回 RB 提示词框
+    function rbLintRun() {
+      const f = state.rb.form;
+      const sec = Number(f.duration) || 15;
+      const items = xcdhLint(String(f.prompt || ''), rbMats(), sec);
+      state.xcdhLintDlg = { show: true, items: items, before: f.prompt, after: f.prompt, target: 'rb' };
+    }
     // 豆包那边回的素材编号是 @图片N 那套中文写法 → RB 页面统一用 MiniMax-H3 标准写法
     function rbPromptToStandard(text) {
       let s = String(text || '');
@@ -8335,16 +8476,19 @@ const app = createApp({
     // 豆包视频用 scr.mode, 视频专区用 xcdhMode, 两边互不干扰(剧本数据共用)。
     const scrMode = computed({
       get: () => (state.page === 'ai_xcdh' ? state.xcdhMode
-                : (state.page === 'ai_db_guest' ? state.dbgMode : state.scr.mode)),
+                : (state.page === 'ai_db_guest' ? state.dbgMode
+                : (state.page === 'rb_video' ? state.rbMode : state.scr.mode))),
       set: (v) => {
         if (state.page === 'ai_xcdh') state.xcdhMode = v;
         else if (state.page === 'ai_db_guest') state.dbgMode = v;
+        else if (state.page === 'rb_video') state.rbMode = v;
         else state.scr.mode = v;
       },
     });
-    // 剧本面板是否显示(视频专区/豆包视频, 模式≠视频模式时显示)
+    // 剧本面板是否显示(视频专区/豆包视频/RB任务-视频, 模式≠视频模式时显示)
     const scrPanelOn = computed(() =>
-      (state.page === 'video' || state.page === 'ai_xcdh' || state.page === 'ai_db_guest')
+      (state.page === 'video' || state.page === 'ai_xcdh' || state.page === 'ai_db_guest'
+        || state.page === 'rb_video')
       && scrMode.value !== 'video');
     function scrSwitchMode(m) {
       if (scrMode.value === m) return;
@@ -8399,6 +8543,14 @@ const app = createApp({
     // 转后台运行后收起遮罩, 任务照跑, 跑完照样自动填回提示词框。
     const xcdhOptOverlay = computed(() => {
       if (state.xcdhOptOverlayHide) return null;
+      if (state.rb.polishTaskId) {
+        return { key: 'polish', title: '豆包正在润色提示词…',
+          sub: '润色是在不改你原意的前提下把画面写细(外貌/动作/环境/光线/音景), 完成后自动填回提示词框。' };
+      }
+      if (state.rb.optTaskId) {
+        return { key: 'opt', title: '豆包正在优化提示词…',
+          sub: '优化是把你的画面描述改写成 H3 六段式写法, 完成后自动填回提示词框, 不用重复点击。' };
+      }
       if (state.xcdhPolishTaskId) {
         return { key: 'polish', title: '豆包正在润色提示词…',
           sub: '润色是在不改你原意的前提下把画面写细(外貌/动作/环境/光线/音景), 完成后自动填回提示词框。' };
@@ -11999,6 +12151,27 @@ const app = createApp({
               toast('提示词润色已取消', 'info');
             }
           }
+          // RB任务-视频(2026-12-19 从视频专区-H3 搬来): 优化/润色结果填回 RB 表单
+          if (_t && _t.type === 'ai_xcdh_opt' && _t.id && _t.id === state.rb.optTaskId) {
+            if (_t.status === 'done') rbOptDone(_t);
+            else if (_t.status === 'failed') {
+              state.rb.optTaskId = 0;
+              toast('提示词优化失败: ' + (_t.error || '未知原因'), 'error');
+            } else if (_t.status === 'canceled') {
+              state.rb.optTaskId = 0;
+              toast('提示词优化已取消', 'info');
+            }
+          }
+          if (_t && _t.type === 'ai_xcdh_polish' && _t.id && _t.id === state.rb.polishTaskId) {
+            if (_t.status === 'done') rbPolishDone(_t);
+            else if (_t.status === 'failed') {
+              state.rb.polishTaskId = 0;
+              toast('提示词润色失败: ' + (_t.error || '未知原因'), 'error');
+            } else if (_t.status === 'canceled') {
+              state.rb.polishTaskId = 0;
+              toast('提示词润色已取消', 'info');
+            }
+          }
         }
         if (isTypePage(state.page)) loadTypeTasks(state.page);
         else if (state.page === 'sb') sbTickSoon();   // 分镜视频终态 → 工作台原位刷新
@@ -12359,6 +12532,7 @@ const app = createApp({
              isRbTask, rbFailInfo, failAccName,
              rbFormDurations, rbFormHasAspect, rbFormSyncPreset,
              rbFormTemplate, rbFormSmartPrompt, rbFormSubmit, rbFormReset, rbEdRetryOpen,
+             rbMats, rbPromptFix, rbOptRun, rbPolishRun, rbOptDone, rbPolishDone, rbLintRun,
              rbCanvasLoad, rbCanvasSave, rbNewList, rbNewGroup, rbRemoveGroup, rbAssetToGroup,
              rbWs, rbProject, rbItems, rbAssets, rbGroups,
              rbLists, rbGroupsOf, rbFilesOf, rbAddAsset, rbAssetToCanvas, rbNewShot, rbRemoveNode,

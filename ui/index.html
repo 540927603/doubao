@@ -6648,6 +6648,17 @@
           <!-- RB国内版任务(2026-12-15): 表单式提交(跟「视频专区-H3」同款) + 任务列表
                画布(多镜头编排)收进下面的「进阶」折叠区, 默认不展开。 -->
           <template v-else-if="page === 'rb_video' || page === 'rb_image'">
+            <!-- 2026-12-19: 创作模式(视频模式 / 自动剧本 / 剧本模式) —— 从视频专区-H3 搬来
+                 剧本面板是跨页共享的(切到自动剧本/剧本模式就出现) -->
+            <div class="vrow mt12" v-if="rbPageKind() === 'video'">
+              <div class="vf wide"><span class="lb hud">创作模式</span>
+                <x-seg :model-value="scrMode" @update:model-value="scrSwitchMode" :options="[
+                  {value:'video',label:'视频模式'},{value:'auto',label:'自动剧本'},{value:'manual',label:'剧本模式'}]"></x-seg>
+              </div>
+            </div>
+            <div class="vhint" v-if="rbPageKind() === 'video' && scrModeHint" style="margin-top:8px">{{ scrModeHint }}</div>
+
+            <div v-show="rbPageKind() !== 'video' || scrMode === 'video'">
             <!-- 档位说明卡: 让客户一眼看出这个工作流(档位)是什么、适合什么、参数上限多少 -->
             <div class="panel panel-pad mb12" v-if="rbPreset()">
               <div class="panel-hd">
@@ -6733,6 +6744,11 @@
                 <button class="btn sm" @click="rbFormTemplate" v-if="rbFormHasPrompt()">
                   <x-ico n="film" :s="13"></x-ico>套用六段式模板
                 </button>
+                <!-- 2026-12-19: 从视频专区-H3 搬来的提示词工具(素材编号统一 H3 标准写法) -->
+                <button class="btn sm" @click="rbPromptFix" v-if="rbFormHasPrompt()">一键优化提示词</button>
+                <button class="btn sm" :disabled="rb.optBusy" @click="rbOptRun" v-if="rbFormHasPrompt()">AI提示词优化(豆包)</button>
+                <button class="btn sm" :disabled="rb.polishBusy" @click="rbPolishRun" v-if="rbFormHasPrompt()">AI提示词润色(豆包)</button>
+                <button class="btn sm" @click="rbLintRun" v-if="rbFormHasPrompt()">提示词体检</button>
                 <span class="vhint">{{ rbFormMaterialHint() }}</span>
               </div>
 
@@ -6779,6 +6795,8 @@
                   成片自动下载到本机下载目录, 下面任务列表看进度。</span>
               </div>
             </div>
+
+            </div><!-- /视频模式(创作模式≠视频模式时收起) -->
 
             <!-- 任务列表 -->
             <div class="panel panel-pad mb12">
