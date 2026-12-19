@@ -6682,8 +6682,8 @@
                         v-model="rb.form.prompt"
                         placeholder="提示词(建议按 H3 六段式: 主体定义 / 概述 / 保留分析 / 详细描述 / 声音 / 音乐)"></textarea>
               <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
-                <button class="btn sm" :disabled="rb.form.smarting" @click="rbFormSmartPrompt" v-if="rbFormHasPrompt()">
-                  <x-ico n="zap" :s="13"></x-ico>{{ rb.form.smarting ? '豆包写提示词中…' : '智能写提示词' }}
+                <button class="btn sm" :disabled="rb.form.smarting || !!rb.form.smartTask" @click="rbFormSmartPrompt" v-if="rbFormHasPrompt()">
+                  <x-ico n="zap" :s="13"></x-ico>{{ (rb.form.smarting || rb.form.smartTask) ? '豆包写提示词中…' : '智能写提示词' }}
                 </button>
                 <button class="btn sm" @click="rbFormTemplate" v-if="rbFormHasPrompt()">
                   <x-ico n="film" :s="13"></x-ico>套用六段式模板

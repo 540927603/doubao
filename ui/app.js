@@ -2647,6 +2647,7 @@ const app = createApp({
       const f = state.rb.form;
       if (!state.accounts.length) return toast('先在「豆包账号」里登录一个号, 豆包才能替你写提示词', 'warn');
       if (f.smarting) return;
+      if (Number(f.smartTask || 0)) return toast('豆包还在写, 等它写完再提交', 'warn');
       const params = {
         seconds: Number(f.duration) || 15,
         preset_label: rbFormPresetName(),
@@ -2669,6 +2670,34 @@ const app = createApp({
       }
     }
 
+    // 豆包那边回的素材编号是 @图片N 那套中文写法 → RB 页面统一用 MiniMax-H3 标准写法
+    function rbPromptToStandard(text) {
+      let s = String(text || '');
+      s = s.replace(/@图片(\d+)/g, (m, n) => '<Picture ' + n + '>');
+      s = s.replace(/@视频(\d+)/g, (m, n) => '<Video ' + n + '>');
+      s = s.replace(/@音频(\d+)/g, (m, n) => '<Audio ' + n + '>');
+      return s;
+    }
+    // RB 表单「智能写提示词」回填(跟着全局 3 秒轮询走)
+    async function rbFormSmartTick() {
+      const f = state.rb.form;
+      const tid = Number(f.smartTask || 0);
+      if (!tid) return;
+      const r = await callApi('task_list', 30, 0, '', '');
+      const tasks = (r && r.ok && r.data && r.data.tasks) || [];
+      const t = tasks.find(x => Number(x.id) === tid);
+      if (!t) return;
+      if (t.status === 'done' || t.status === 'success') {
+        f.smartTask = 0;
+        const txt = xcdhCleanReply((resultOf(t) || {}).text || '');
+        if (!txt) return toast('豆包写完了, 但没取到正文', 'warn');
+        f.prompt = rbPromptToStandard(txt);
+        toast('豆包写好的六段式提示词已填回', 'success');
+      } else if (t.status === 'failed' || t.status === 'cancelled') {
+        f.smartTask = 0;
+        toast('豆包写提示词失败: ' + (t.error || ''), 'error');
+      }
+    }
     // 每个档位的素材上限(后端 presets() 按工作流实际槽位算好)
     function rbFormMaxImages() {
       const p = rbPreset();
@@ -3633,7 +3662,7 @@ const app = createApp({
             // 短剧/漫剧兜底轮询(2026-11-19): nv_event 推送丢失时也能刷出章节/大纲状态
             if (state.page === 'manga') mnTick();
             // RB国内版任务画布: 节点状态/成片回填(2026-12-14)
-            if (state.page === 'rb_free') rbCanvasTick();
+            if (state.page === 'rb_free') { rbCanvasTick(); rbFormSmartTick(); }
           }
         }, 3000);
       }
