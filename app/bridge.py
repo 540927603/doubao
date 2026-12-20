@@ -33,7 +33,7 @@ from .engine.manager import AccountManager
 from .fail_reporter import FailReporter, summarize
 from .machine import device_id, device_name
 
-# 灵境创作视频模型族(2026-12-20): engine → 任务类型 / 显示名 / 参考图上限
+# 云端视频模型族(2026-12-20): engine → 任务类型 / 显示名 / 参考图上限
 #   h3s25=云端Seedance 2.5 / h3s26=云端Seedance 2.6 / happywan=云端HappyWan / pixverse=云端PixVerse V7
 #   (与 app/ui/app.js 的 LJ_ENG 表、服务端 t15_ai_lj_cfg 同口径)
 LJ_ENGINE_TYPE = {'h3': 'ai_h3', 'h3s': 'ai_h3s', 'h3s25': 'ai_h3s25',
@@ -145,7 +145,7 @@ NAV_LABEL_DEFAULTS = {
     'ai_image': 'AI绘图', 'ai_dh': 'AI数字人', 'ai_music': 'AI音乐',
     'ai_h3': 'Minimax-H3视频', 'ai_h3s': '云端Seedance 2.0 fast',
     'ai_h3s25': '云端Seedance 2.5',
-    # 2026-12-20: 灵境创作中转新增 3 个视频模型
+    # 2026-12-20: 云端视频中转新增 3 个视频模型
     'ai_h3s26': '云端Seedance 2.6', 'ai_happywan': '云端HappyWan', 'ai_pixverse': '云端PixVerse V7',
     'grp_create': '豆包创作', 'grp_sb': '分镜工作台', 'grp_tools': '视频工具',
     'grp_asset': '素材灵感', 'grp_ai': 'AI 应用',

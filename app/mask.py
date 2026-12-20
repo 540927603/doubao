@@ -10,6 +10,9 @@
 
 # 上游域名(运行时拼接 —— 不在源码/二进制里留完整明文)
 _HOST = '.'.join(('h3', 'xcdh32', 'asia'))
+# 2026-12-20: 补上云端视频专线域名 —— 以前只抹了短剧那条,
+# 云端视频(Seedance/HappyWan/PixVerse 等)的报错原文里会带出另一个域名。
+_HOST4 = '.'.join(('ai', 'ljvideo', 'cn'))
 # 2026-12-08(视频专区-排队多): 上游 API 站与产物 COS 主机一并抹掉
 _HOST2 = '.'.join(('api', 'agnes-ai', 'cn'))
 _HOST3 = '.'.join(('cos-platform-outputs', 'agnes-ai', 'cn'))
@@ -32,7 +35,7 @@ def mask_text(text) -> str:
         t = text if isinstance(text, str) else str(text)
     except Exception:  # noqa: BLE001 脱敏失败绝不影响业务
         return ''
-    for h in (_HOST, _HOST2, _HOST3):
+    for h in (_HOST, _HOST2, _HOST3, _HOST4):
         if h in t:
             t = t.replace(h, _MASK)
     if _SUFFIX in t:

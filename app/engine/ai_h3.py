@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Minimax-H3 视频(15 秒, ai.ljvideo.cn 中转)执行器(2026-11-23)。
+"""Minimax-H3 视频(15 秒, 云端视频中转)执行器(2026-11-23)。
 
 与 AI 音乐/数字人同款思路: 不占豆包账号、不碰浏览器, 直接调服务器
-/api/ai/h3_* 接口(总后台「AI 配置管理」的独立 key, 经灵境创作中转
-ljapi.php 调 ai.ljvideo.cn)。固定 15 秒成片, 按次预扣算力(0.8 算力/次)。
+/api/ai/h3_* 接口(总后台「AI 配置管理」的独立 key, 经云端视频中转转发)。固定 15 秒成片, 按次预扣算力(0.8 算力/次)。
 
 链路: 可选参考图 → ai/h3_ref_upload(base64 落盘临时文件名, 24 小时有效)
      → ai/h3_submit{prompt, ratio, ref_files} 拿 task_id(服务端把本站公网直链

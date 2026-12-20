@@ -87,7 +87,7 @@ const NAV_LABELS = {
   dsd: '带货短剧', tds: '探店短剧',
   vtpl: '视频模板', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐',
   ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5',
-  // 2026-12-20(灵境创作中转新增 3 个视频模型): 同中转同协议, 一律按秒计费
+  // 2026-12-20(云端视频中转新增 3 个视频模型): 同中转同协议, 一律按秒计费
   ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7',
   // 2026-12-06(无限量视频/图片专区): 中转通道
   ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区',
@@ -113,8 +113,8 @@ const NAV_LABELS = {
   fsg_tutorial: '使用教程',
 };
 
-/* ── 灵境创作视频模型族(2026-12-20) ──
- * 云端Seedance 2.5 / 2.6 / HappyWan / PixVerse V7: 同中转(ai.ljvideo.cn)同协议, 一律按秒计费。
+/* ── 云端视频模型族(2026-12-20) ──
+ * 云端Seedance 2.5 / 2.6 / HappyWan / PixVerse V7: 同中转()同协议, 一律按秒计费。
  * 引擎键 → 页面(=任务类型)/计费类型/时长档位/参考素材上限。
  * ★ 清晰度(480P/720P/1080P)由服务端固定, 页面**不出现任何分辨率选项**。
  * 与服务端 t15_ai_lj_cfg、客户端 app/engine/ai_ljvideo.py 同口径。
@@ -476,13 +476,13 @@ const app = createApp({
           // { key: 'ai_dh', ico: 'avatar', label: 'AI数字人' },
           // 2026-11-03(AI音乐): Suno V6 纯文本提交, 一次出 2 首自动下载到本机
           { key: 'ai_music', ico: 'music', label: 'AI音乐' },
-          // 2026-11-23(Minimax-H3视频): 灵境创作中转 ai.ljvideo.cn, 15 秒成片, 不占豆包账号
+          // 2026-11-23(Minimax-H3视频): 云端视频中转 , 15 秒成片, 不占豆包账号
           { key: 'ai_h3', ico: 'film', label: 'Minimax-H3视频' },
-          // 2026-11-27(云端Seedance 2.0 fast): 同灵境创作中转 seedance2.0 族特惠版, 成片 15 秒, 不占豆包账号
+          // 2026-11-27(云端Seedance 2.0 fast): 同云端视频中转 seedance2.0 族特惠版, 成片 15 秒, 不占豆包账号
           { key: 'ai_h3s', ico: 'film', label: '云端Seedance 2.0 fast' },
-          // 2026-11-30(云端Seedance 2.5): 同灵境创作中转 seedance2.5 族特惠版(按秒计费), 时长 4~15 秒
+          // 2026-11-30(云端Seedance 2.5): 同云端视频中转 seedance2.5 族特惠版(按秒计费), 时长 4~15 秒
           { key: 'ai_h3s25', ico: 'film', label: '云端Seedance 2.5' },
-          // 2026-12-20(灵境创作中转新增 3 个视频模型): 一律按秒计费, 页面不出现分辨率档位
+          // 2026-12-20(云端视频中转新增 3 个视频模型): 一律按秒计费, 页面不出现分辨率档位
           { key: 'ai_h3s26', ico: 'film', label: '云端Seedance 2.6' },
           { key: 'ai_happywan', ico: 'film', label: '云端HappyWan' },
           { key: 'ai_pixverse', ico: 'film', label: '云端PixVerse V7' },
@@ -897,17 +897,17 @@ const app = createApp({
         // 2026-11-03(AI音乐): Suno V6 纯文本提交, 风格描述与歌词至少填一个
         ai_music: { noun: 'AI音乐', hint: '风格描述 + 可选歌词 → Suno V6 一次生成 2 首, 自动下载到本机, 无需豆包账号',
                     ph: '输入音乐风格描述(留空则必须填歌词), 如: 流行电子风, 节奏轻快, 适合短视频卡点…' },
-        // 2026-11-23(Minimax-H3视频): 灵境创作中转, 15 秒成片; 全能参考(图≤8/视频≤3/音频≤3)
+        // 2026-11-23(Minimax-H3视频): 云端视频中转, 15 秒成片; 全能参考(图≤8/视频≤3/音频≤3)
         ai_h3: { noun: 'Minimax-H3视频', hint: '画面描述(可选参考图/视频/音频) → Minimax-H3 一次出 15 秒成片, 自动下载到本机, 无需豆包账号',
                  ph: '输入视频画面描述, 如: 一辆红色跑车在海边公路飞驰, 落日余晖, 电影质感…' },
-        // 2026-11-27(云端Seedance 2.0 fast): 同灵境创作中转 seedance2.0 族特惠版, 图≤9, 成片 15 秒
+        // 2026-11-27(云端Seedance 2.0 fast): 同云端视频中转 seedance2.0 族特惠版, 图≤9, 成片 15 秒
         ai_h3s: { noun: '云端Seedance 2.0 fast', hint: '画面描述(可选参考图≤9) → Seedance 2.0 fast 一次出片(15 秒), 自动下载到本机, 无需豆包账号',
                   ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
         // 2026-11-30(云端Seedance 2.5): 按秒计费(0.36 算力/秒), 时长 4~15 秒可选
         // 2026-12-20: 参考素材上限按上游目录放宽到 图≤10 / 视频≤5 / 音频≤5
         ai_h3s25: { noun: '云端Seedance 2.5', hint: '画面描述(可选参考图≤10/视频≤5/音频≤5) → Seedance 2.5 一次出片(4~15 秒), 自动下载到本机, 无需豆包账号',
                     ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
-        // 2026-12-20(灵境创作中转新增): 云端Seedance 2.6 / HappyWan / PixVerse V7
+        // 2026-12-20(云端视频中转新增): 云端Seedance 2.6 / HappyWan / PixVerse V7
         ai_h3s26: { noun: '云端Seedance 2.6', hint: '画面描述(可选参考图≤10/视频≤5/音频≤5) → Seedance 2.6 一次出片(4~30 秒), 自动下载到本机, 无需豆包账号',
                     ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
         ai_happywan: { noun: '云端HappyWan', hint: '画面描述(可选参考图≤50/视频≤10/音频≤10) → HappyWan 一次出片(5~45 秒), 自动下载到本机, 无需豆包账号',
@@ -974,7 +974,7 @@ const app = createApp({
         ai_h3s: { prompt: '', ratio: '16:9', duration: 15, refImages: [] },
         // 2026-11-30(云端Seedance 2.5): ratio 含 1:1, duration 4~15 秒, 参考图≤9 + 参考视频/音频≤3
         ai_h3s25: { prompt: '', ratio: '16:9', duration: 15, refImages: [], refVideos: [], refAudios: [] },
-        // 2026-12-20(灵境创作中转新增 3 个视频模型): 同样是 ratio + duration + 参考素材
+        // 2026-12-20(云端视频中转新增 3 个视频模型): 同样是 ratio + duration + 参考素材
         // (PixVerse V7 上游不收参考视频 → 表单里没有 refVideos)
         ai_h3s26: { prompt: '', ratio: '16:9', duration: 15, refImages: [], refVideos: [], refAudios: [] },
         ai_happywan: { prompt: '', ratio: '16:9', duration: 15, refImages: [], refVideos: [], refAudios: [] },
@@ -1500,7 +1500,7 @@ const app = createApp({
       if (isFinite(v)) return v;
       return POWER_PRICE_FALLBACK[key] !== undefined ? POWER_PRICE_FALLBACK[key] : 0;
     }
-    // ── 灵境创作视频模型族(2026-12-20)辅助: 时长(按各模型档位收敛)/单价 ──
+    // ── 云端视频模型族(2026-12-20)辅助: 时长(按各模型档位收敛)/单价 ──
     function ljDur(engine) {
       const c = LJ_ENG[engine];
       if (!c) return 15;
@@ -6965,7 +6965,7 @@ const app = createApp({
     function engSelFillH3s25(ctx) {
       engSelFillLj(ctx, 'h3s25');
     }
-    // 2026-12-20: 灵境创作视频模型族通用填充(2.5 / 2.6 / HappyWan / PixVerse V7)
+    // 2026-12-20: 云端视频模型族通用填充(2.5 / 2.6 / HappyWan / PixVerse V7)
     function engSelFillLj(ctx, engine) {
       const c = LJ_ENG[engine];
       if (!c) return;
@@ -12744,7 +12744,7 @@ const app = createApp({
              RB_RATIOS, RB_RESOLUTIONS, RB_PLATFORM_NAME, RB_RES_TIERS, RB_RES_SHORT,
              askConfirm, confirmResolve, fmtTime, fmtDur,
              loadPowerSummary, loadPowerLogs, powerLogReset, powerBizText, powerAiText, powerPrice,
-             // 2026-12-20: 灵境创作视频模型族(时长档位下拉/统一取值)
+             // 2026-12-20: 云端视频模型族(时长档位下拉/统一取值)
              ljDurOpts, ljIs, ljDur, ljUnit, LJ_ENG,
              rkxLoading, rkxStageText, rkxFramePct, rkxElapsedText, rkxHistRows, rkxHistPages,
              rkxEnter, rkxHistory, rkxPickVideo, rkxClearSession,

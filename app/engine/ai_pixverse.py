@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""云端PixVerse V7(特惠版PixVerse V7, 按秒计费, ai.ljvideo.cn 中转)执行器。
+"""云端PixVerse V7(特惠版PixVerse V7, 按秒计费, 云端视频中转)执行器。
 
 执行逻辑抽到通用模块 ai_ljvideo.py(与云端Seedance 2.5 / 2.6 / HappyWan / PixVerse V7
-共用同一套灵境协议), 本文件只声明本模型的配置与对外入口。
+共用同一套云端视频协议), 本文件只声明本模型的配置与对外入口。
 - 服务端接口: ai_pixverse
 - 参考素材: ai/h3_ref_upload(biz=pv)
 - 计费: 服务端按秒结算(本模块不碰), 断点续查键 pixverse 前缀

@@ -60,7 +60,7 @@ from . import ai_dh as ai_dh_mod
 from . import ai_h3 as ai_h3_mod
 from . import ai_h3s as ai_h3s_mod
 from . import ai_h3s25 as ai_h3s25_mod
-# 2026-12-20: 灵境创作中转新增 3 个视频模型(执行逻辑共用 ai_ljvideo.py)
+# 2026-12-20: 云端视频中转新增 3 个视频模型(执行逻辑共用 ai_ljvideo.py)
 from . import ai_ljvideo as ai_ljvideo_mod
 from . import ai_h3s26 as ai_h3s26_mod
 from . import ai_happywan as ai_happywan_mod

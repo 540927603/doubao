@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""灵境创作(ai.ljvideo.cn)视频模型族通用执行器(2026-12-20)。
+"""云端视频模型族通用执行器(2026-12-20)。
 
 云端Seedance 2.5 / 2.6 / HappyWan / PixVerse V7 四个模型同平台同协议(同中转 ljapi.php、
 同密钥、同一请求体 model/variant/prompt/aspect_ratio/duration/media), 差异只有:
