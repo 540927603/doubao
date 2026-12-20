@@ -5122,8 +5122,30 @@ const app = createApp({
           rkxClearSession();
           rkxFillVideo(prompt, images);
         },
+        // 2026-12-20: 云端模型族(2.0 fast / 2.5 / 2.6 / HappyWan / PixVerse V7)同样可选
+        goH3s: () => rkxUseCloud('h3s', prompt, images),
+        goH3s25: () => rkxUseCloud('h3s25', prompt, images),
+        goH3s26: () => rkxUseCloud('h3s26', prompt, images),
+        goHappywan: () => rkxUseCloud('happywan', prompt, images),
+        goPixverse: () => rkxUseCloud('pixverse', prompt, images),
         close: () => { rk.useDlg = false; rk.useRec = null; },
       });
+    }
+    // 复刻「使用」→ 云端模型族(2.0 fast / 2.5 / 2.6 / HappyWan / PixVerse V7):
+    // 带提示词 + 复刻帧参考图跳对应页(参考图按各模型上限裁, 提示词 @图片N 同步重排)
+    function rkxUseCloud(engine, prompt, images) {
+      const c = LJ_ENG[engine] || null;
+      rkxClearSession();
+      const ctx = {
+        prompt: prompt || '',
+        images: (images || []).filter(x => x.local).map(im => ({
+          path: im.local, name: '复刻帧_' + rkxFrameTs(im.ts) + '.png' })),
+      };
+      if (engine === 'h3s') engSelFillH3s(ctx);
+      else engSelFillLj(ctx, engine);
+      const nm = c ? c.label : '云端Seedance 2.0 fast';
+      const nf = (c ? state.typeForms[c.type] : state.typeForms.ai_h3s) || {};
+      toast('已填入 ' + nm + '(提示词+' + ((nf.refImages || []).length) + ' 张参考图), 确认后提交', 'success');
     }
     // 列表行缩略图(懒加载 + 按 rec.id 缓存, 渲染函数内调用安全: 占位防重复请求)
     function rkxRecThumb(rec) {
@@ -6483,8 +6505,25 @@ const app = createApp({
           engSelFillH3({ prompt });
           if (tips.length) toast('已填入 Minimax-H3视频(模板「' + v.cur.title + '」)。建议参考图: ' + tips.join('、'), 'info');
         },
+        // 2026-12-20: 云端模型族(2.0 fast / 2.5 / 2.6 / HappyWan / PixVerse V7)同样可选
+        goH3s: () => vtGoCloud('h3s', v.cur.title || '', prompt, tips),
+        goH3s25: () => vtGoCloud('h3s25', v.cur.title || '', prompt, tips),
+        goH3s26: () => vtGoCloud('h3s26', v.cur.title || '', prompt, tips),
+        goHappywan: () => vtGoCloud('happywan', v.cur.title || '', prompt, tips),
+        goPixverse: () => vtGoCloud('pixverse', v.cur.title || '', prompt, tips),
         close: () => { v.dlg = false; },
       });
+    }
+    // 视频模板 → 云端模型族: 带最终提示词跳对应页
+    // (模板只给「建议参考图」文案, 图由客户自己上传; 参考图建议一并提示)
+    function vtGoCloud(engine, title, prompt, tips) {
+      if (engine === 'h3s') engSelFillH3s({ prompt });
+      else engSelFillLj({ prompt }, engine);
+      const nm = engine === 'h3s' ? '云端Seedance 2.0 fast' : ((LJ_ENG[engine] || {}).label || '云端模型');
+      if (tips && tips.length)
+        toast('已填入 ' + nm + '(模板「' + title + '」)。建议参考图: ' + tips.join('、'), 'info');
+      else
+        toast('已填入 ' + nm + '(模板「' + title + '」), 确认后提交', 'success');
     }
     function vtTipsClose() {                         // 关闭豆包视频页的参考图建议横幅
       state.vt.tipsShow = false;
