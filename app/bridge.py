@@ -138,6 +138,9 @@ NAV_LABEL_DEFAULTS = {
     'home': '工作台', 'profile': '个人中心', 'accs': '豆包账号', 'chat': '豆包对话',
     'copywriter': '文案智能体', 'novel': '小说智能体', 'legal': '法务智能体',
     'image': '豆包图片', 'video': '豆包视频', 'merge': '视频拼接',
+    # 2026-12-20: 豆包批量视频(客户端 2026-12-15 新增)—— 之前漏在白名单外,
+    # 代理后台改这个名字会被当未知键丢掉 → "改了名 exe 没生效"
+    'bv': '豆包批量视频',
     'subtitle': '智能字幕', 'slice': '视频切片', 'tools': '视频工具箱',
     'drama': '短剧二创',
     'remake': '爆品复刻', 'svparse': '短视频解析', 'canvas': '无限画布', 'sb': '剧本分镜',
@@ -203,6 +206,38 @@ def _sanitize_nav_labels(raw) -> dict:
             v = v.strip()
             if v:
                 out[k] = v[:10]
+    return out
+
+
+# ── 菜单显示/隐藏(2026-12-20): 代理后台「EXE菜单名称自定义」可对客户隐藏菜单 ──
+# 白名单 = 左侧栏菜单键(一级+二级, 48 项), 与服务端 Clientcfg::navSidebarKeys() 一一对应。
+# 页头名(fsg_* 等 20 项)不在侧栏, 不能隐藏。
+NAV_SIDEBAR_KEYS = frozenset({
+    'home', 'profile', 'accs', 'manga', 'manga_lib',
+    'grp_xcdh', 'ai_xcdh', 'ai_agnes', 'ai_xcdh_img',
+    'grp_fsg', 'fsg_canvas',
+    'grp_rb', 'rb_cn', 'rb_video', 'rb_image',
+    'grp_dsd', 'dsd', 'tds',
+    'grp_create', 'chat', 'copywriter', 'novel', 'legal', 'image', 'video', 'bv',
+    'grp_sb', 'canvas', 'sb',
+    'grp_tools', 'merge', 'drama', 'subtitle', 'slice', 'tools',
+    'grp_asset', 'remake', 'svparse', 'vtpl',
+    'grp_ai', 'ai_image', 'ai_music', 'ai_h3', 'ai_h3s', 'ai_h3s25', 'ai_h3s26',
+    'ai_happywan', 'ai_pixverse',
+})
+
+
+def _sanitize_nav_hidden(raw) -> list:
+    """远程 nav_hidden 清洗: 只认侧栏菜单键, 去重保序; 非法输入 → []。"""
+    if not isinstance(raw, (list, tuple)):
+        return []
+    out = []
+    for k in raw:
+        if not isinstance(k, str):
+            continue
+        k = k.strip()
+        if k and k in NAV_SIDEBAR_KEYS and k not in out:
+            out.append(k)
     return out
 
 
@@ -361,6 +396,7 @@ class Bridge:
         self._prewarm_started = False   # scratch 浏览器后台预热只做一次/会话
         self._scratch_pinned = False    # 用户显式点过「打开豆包浏览器」= 不自动回收 scratch
         self._nav_labels = {}           # 菜单名自定义(2026-11-12): 远程 nav_labels 最新生效值
+        self._nav_hidden = []           # 菜单显示/隐藏(2026-12-20): 远程 nav_hidden 最新生效值
         self._chain_keeps = {}          # 终态任务链路快照(2026-11-12): {tid: dump_json} 供
                                         # 前端「查看失败」弹窗回看, 内存上限 30 个(FIFO)
         self._captcha_gates = {}       # account_key → CaptchaGate(人机校验人工处理门闩)
@@ -430,6 +466,12 @@ class Bridge:
             if self._push('nav_labels', dict(labels)):
                 self._nav_labels = labels
                 applied.append('nav_labels')
+        # 菜单显示/隐藏(2026-12-20): 代理后台把菜单对客户隐藏 → 推前端实时增减左侧栏
+        hidden = _sanitize_nav_hidden(cfg.get('nav_hidden'))
+        if hidden != self._nav_hidden:
+            if self._push('nav_hidden', list(hidden)):
+                self._nav_hidden = hidden
+                applied.append('nav_hidden')
         return ','.join(applied)
 
     def _refresh_remote_config(self, log_ok: bool = True):
@@ -997,6 +1039,8 @@ class Bridge:
         # 菜单名自定义(2026-11-12): 首屏渲染兜底 —— 启动时推送可能因窗口未就绪丢失,
         # 前端 onMounted 先 get_brand 再渲染, 这里附带最新生效值保证自定义名必达。
         data['nav_labels'] = dict(self._nav_labels)
+        # 菜单显示/隐藏(2026-12-20): 首屏渲染兜底, 与 nav_labels 同理
+        data['nav_hidden'] = list(self._nav_hidden)
         return self._call(lambda: {'ok': True, 'data': data})
 
     def get_state(self) -> dict:

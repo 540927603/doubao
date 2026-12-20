@@ -761,7 +761,8 @@
       </div>
       <nav class="rail-nav">
         <!-- 2026-11-19 菜单二级化: 单页直接渲染, 分组渲染手风琴(标题点击展开/收起, 子项缩进) -->
-        <template v-for="n in nav" :key="n.key">
+        <!-- 2026-12-20: 渲染过滤后的菜单(navVisible = 按远程 nav_hidden 隐藏后的一级/二级) -->
+        <template v-for="n in navVisible" :key="n.key">
           <!-- 分组(带 children): 标题 + 可展开子菜单 -->
           <template v-if="n.children">
             <div class="nav-i nav-grp" :class="{open: navOpen[n.key], hasOn: groupHasOn(n)}" @click="toggleGroup(n.key)">

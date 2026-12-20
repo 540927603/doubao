@@ -81,6 +81,8 @@ const NAV_LABELS = {
   home: '工作台', profile: '个人中心', accs: '豆包账号', chat: '豆包对话',
   copywriter: '文案智能体', novel: '小说智能体', legal: '法务智能体',
   image: '豆包图片', video: '豆包视频', merge: '视频拼接',
+  // 2026-12-20: 豆包批量视频 —— 之前漏在这里, 代理后台改了名, 菜单变了但页头标题不变
+  bv: '豆包批量视频',
   subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', drama: '短剧二创',
   remake: '爆品复刻', svparse: '短视频解析', canvas: '无限画布', sb: '剧本分镜',
   manga: '短剧/漫剧制作', manga_lib: '剧本资产库',
@@ -390,6 +392,9 @@ const app = createApp({
                        draft: '', messages: [], dirty: false, drag: null, optTasks: {},
                        preview: '' } },
       rbTasks: [],
+
+      // 2026-12-20: 代理后台「EXE菜单名称自定义」可把一级/二级菜单对客户隐藏(远程 nav_hidden 下发)
+      navHidden: [],
 
       nav: [
         { key: 'home', ico: 'home', label: '工作台' },
@@ -4752,6 +4757,12 @@ const app = createApp({
     }
 
     function goPage(p) {
+      // 2026-12-20: 被代理隐藏的菜单进不去(当前页刚好被隐藏 → 拉回可见页)
+      if (navPageHidden(p)) {
+        toast('该功能已被隐藏', 'warn');
+        state.page = navFallbackPage();
+        return;
+      }
       // 2026-12-11: 短剧/漫剧制作 与 剧本资产库 共用同一页(不同子页签)。
       // 同页再点另一个入口时不能直接 return, 得把子页签切回去,
       // 否则点「短剧/漫剧制作」还停在「全局素材库」页签上。
@@ -12237,11 +12248,51 @@ const app = createApp({
         state.pageNames[k] = String(labels[k] || NAV_LABELS[k]);
       });
     }
-    // get_brand 吸收: nav_labels 单独走 applyNavLabels, 不混入 brand 对象
+    // ── 菜单显示/隐藏(2026-12-20): 代理后台「EXE菜单名称自定义」可对客户隐藏菜单 ──
+    // 规则: 一级单页被隐藏 → 不显示; 一级分组被隐藏 → 整组不显示;
+    //       分组下子项全被隐藏 → 分组也自动消失(不留空壳)
+    function applyNavHidden(keys) {
+      const arr = Array.isArray(keys) ? keys.map(k => String(k || '')).filter(Boolean) : [];
+      state.navHidden = arr;
+      // 当前页被隐藏 → 拉回一个可见页(别把客户留在看不见的页面上, 会以为程序坏了)
+      if (navPageHidden(state.page)) state.page = navFallbackPage();
+    }
+    // 侧栏实际渲染的菜单: 按 navHidden 过滤后的树(一级/二级都在里面)
+    const navVisible = computed(() => {
+      const hid = state.navHidden || [];
+      return (state.nav || []).map(n => {
+        if (!n.children || !n.children.length) {
+          return hid.indexOf(n.key) >= 0 ? null : n;
+        }
+        if (hid.indexOf(n.key) >= 0) return null;            // 整组隐藏
+        const kids = (n.children || []).filter(c => hid.indexOf(c.key) < 0);
+        if (!kids.length) return null;                        // 子项全隐藏 → 组也消失
+        return Object.assign({}, n, { children: kids });
+      }).filter(Boolean);
+    });
+    // 某页是不是被隐藏了(自己被隐藏, 或所在分组被隐藏)
+    function navPageHidden(p) {
+      if (!p) return false;
+      const hid = state.navHidden || [];
+      if (hid.indexOf(p) >= 0) return true;
+      const parent = NAV_PARENT[p];
+      return !!(parent && hid.indexOf(parent) >= 0);
+    }
+    // 兜底页: 当前页被隐藏时拉回的第一个可见页
+    function navFallbackPage() {
+      const list = navVisible.value || [];
+      for (const n of list) {
+        if (!n.children || !n.children.length) return n.key;
+        return (n.children[0] || {}).key;
+      }
+      return 'home';
+    }
+    // get_brand 吸收: nav_labels / nav_hidden 单独走各自的函数, 不混入 brand 对象
     function absorbBrand(data) {
-      const { nav_labels, theme, ...rest } = data || {};
+      const { nav_labels, nav_hidden, theme, ...rest } = data || {};
       Object.assign(state.brand, rest);
       applyNavLabels(nav_labels);
+      applyNavHidden(nav_hidden);
       // 主题(2026-11-19): get_brand 运行时双保险 —— URL 参数已在首帧设置,
       // 这里兜底同步(brand.json 手改/热更新场景), 仅 light/dark 两个合法值
       if (theme === 'light' || theme === 'dark') applyTheme(theme);
@@ -12351,6 +12402,9 @@ const app = createApp({
       } else if (ev.event === 'nav_labels') {
         // 菜单名自定义(2026-11-12): 代理后台改完 → bridge 周期刷新推送 → 运行中热生效
         applyNavLabels(ev.payload);
+      } else if (ev.event === 'nav_hidden') {
+        // 菜单显示/隐藏(2026-12-20): 代理后台隐藏/恢复菜单 → 左侧栏实时增减
+        applyNavHidden(ev.payload);
       } else if (ev.event === 'task_event') {
         // AI提示词优化(豆包): 跑完自动把结果填回提示词框
         {
@@ -12708,7 +12762,7 @@ const app = createApp({
     }
 
     return { ...toRefs(state), memberActive, memberLockOn, memberPerm, dlEta, greeting, freeFeatures, accountOptions, imageRatioOptions, videoRatioOptions, aiRatioOptions,
-             xcdhPresetOptions, loadXcdhPresets, loadXcdhSub, xcdhSubOpen, xcdhSubBuy, navLabel,
+             xcdhPresetOptions, loadXcdhPresets, loadXcdhSub, xcdhSubOpen, xcdhSubBuy, navLabel, navVisible,
              xcdhMaxImg, xcdhOptRun, xcdhOptGoAcc, xcdhOptDone,
              xcdhPolishRun, xcdhPolishDone, xcdhMats, xcdhSixSection, xcdhIsSix,
              xcdhOptOverlay, xcdhOptOverlayBack,
