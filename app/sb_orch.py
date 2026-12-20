@@ -103,7 +103,8 @@ class StoryboardOrch:
             # 2026-11-27 补 h3s: 原来只认 'h3', 'h3s' 落 doubao → 一键成片跑成豆包(引擎错+扣错费)
             # 2026-11-30 补 h3s25(云端Seedance 2.5)
             _eng = str(engine or '').strip().lower()
-            self._engine = _eng if _eng in ('h3', 'h3s', 'h3s25') else 'doubao'
+            # 2026-12-20: 追加 h3s26/happywan/pixverse(灵境创作中转新增的 3 个云端模型)
+            self._engine = _eng if _eng in ('h3', 'h3s', 'h3s25', 'h3s26', 'happywan', 'pixverse') else 'doubao'
             self._account = str(account_key or '')
             self._duration = int(duration or 15)
             self._resolution = str(resolution or '')

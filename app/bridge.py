@@ -33,6 +33,15 @@ from .engine.manager import AccountManager
 from .fail_reporter import FailReporter, summarize
 from .machine import device_id, device_name
 
+# 灵境创作视频模型族(2026-12-20): engine → 任务类型 / 显示名 / 参考图上限
+#   h3s25=云端Seedance 2.5 / h3s26=云端Seedance 2.6 / happywan=云端HappyWan / pixverse=云端PixVerse V7
+#   (与 app/ui/app.js 的 LJ_ENG 表、服务端 t15_ai_lj_cfg 同口径)
+LJ_ENGINE_TYPE = {'h3': 'ai_h3', 'h3s': 'ai_h3s', 'h3s25': 'ai_h3s25',
+                  'h3s26': 'ai_h3s26', 'happywan': 'ai_happywan', 'pixverse': 'ai_pixverse'}
+LJ_ENGINE_NAME = {'h3': 'H3', 'h3s': 'Seedance2.0', 'h3s25': 'Seedance2.5',
+                  'h3s26': 'Seedance2.6', 'happywan': 'HappyWan', 'pixverse': 'PixVerseV7'}
+LJ_ENGINE_REF_IMG_MAX = {'h3s25': 10, 'h3s26': 10, 'happywan': 50, 'pixverse': 30}
+
 
 def engine_logger(tag: str):
     """引擎日志通道: stdout + 滚动文件双写(2026-10-28 修复落盘失效)。
@@ -136,6 +145,8 @@ NAV_LABEL_DEFAULTS = {
     'ai_image': 'AI绘图', 'ai_dh': 'AI数字人', 'ai_music': 'AI音乐',
     'ai_h3': 'Minimax-H3视频', 'ai_h3s': '云端Seedance 2.0 fast',
     'ai_h3s25': '云端Seedance 2.5',
+    # 2026-12-20: 灵境创作中转新增 3 个视频模型
+    'ai_h3s26': '云端Seedance 2.6', 'ai_happywan': '云端HappyWan', 'ai_pixverse': '云端PixVerse V7',
     'grp_create': '豆包创作', 'grp_sb': '分镜工作台', 'grp_tools': '视频工具',
     'grp_asset': '素材灵感', 'grp_ai': 'AI 应用',
     # 2026-12-06(无限量视频/图片专区): 中转通道
@@ -464,7 +475,10 @@ class Bridge:
             ttype = {'image': '图片', 'video': '视频', 'ai_image': 'AI绘图',
                      'ai_dh': 'AI数字人', 'ai_music': 'AI音乐',
                      'ai_h3': 'Minimax-H3视频', 'ai_h3s': '云端Seedance 2.0 fast',
-                     'ai_h3s25': '云端Seedance 2.5'}.get(
+                     'ai_h3s25': '云端Seedance 2.5',
+                     'ai_h3s26': '云端Seedance 2.6',
+                     'ai_happywan': '云端HappyWan',
+                     'ai_pixverse': '云端PixVerse V7'}.get(
                 task.get('type') or '', '任务')
             if status == 'done':
                 title, msg = '%s生成完成' % ttype, '任务 #%s 已完成, 可在客户端"文件"面板查看' % tid
@@ -4351,9 +4365,9 @@ class Bridge:
             eng = str(engine or '').strip().lower()
             is_h3 = eng == 'h3'
             is_h3s = eng == 'h3s'
-            is_h3s25 = eng == 'h3s25'
-            is_seed = is_h3s or is_h3s25
-            ttype = 'ai_h3s25' if is_h3s25 else ('ai_h3s' if is_h3s else ('ai_h3' if is_h3 else 'video'))
+            # 2026-12-20: 云端模型族扩到 2.5/2.6/HappyWan/PixVerse V7(都按秒计费)
+            is_seed = eng in ('h3s', 'h3s25', 'h3s26', 'happywan', 'pixverse')
+            ttype = LJ_ENGINE_TYPE.get(eng, 'video')
             try:
                 ratio_s = str(ratio or '').strip()
                 if ratio_s not in ('16:9', '9:16', '1:1'):
@@ -4375,7 +4389,9 @@ class Bridge:
                 # 「发起视频」单组全毙的口径不同 —— 批量场景要尽量多镜上车。
                 # ⚠ 丢图会让**服务端拼的 @图片N 编号错位**(编号 = 服务端 images 顺序),
                 #   所以这里按"实际下载到几张"把提示词里的 @图片N 重排(见 runner)。
-                img_list = list(s.get('images') or [])[:8 if is_h3 else 9]
+                # 参考图上限: ai_h3 8 张, 豆包 9 张, 云端模型族按上游目录(10/10/50/30)
+                lj_max = LJ_ENGINE_REF_IMG_MAX.get(eng, 9)
+                img_list = list(s.get('images') or [])[:8 if is_h3 else lj_max]
                 refs = []
                 kept = []
                 for j, u in enumerate(img_list):
@@ -4404,9 +4420,7 @@ class Bridge:
                 if not is_h3 and not is_seed:
                     # 豆包链路清晰度档位非法值归一; H3/Seedance 按次计费无档位概念
                     params['resolution'] = quality.normalize(resolution)
-                if is_h3s:
-                    params['duration'] = int(duration or 15)
-                if is_h3s25:
+                if is_seed:
                     params['duration'] = int(duration or 15)
                 if refs:
                     params['ref_images'] = refs
@@ -4415,7 +4429,7 @@ class Bridge:
                     '' if (is_h3 or is_seed) else str(account_key or ''), params)
                 done += 1
                 bridge_log('画布逐镜发布 镜%d → 任务 #%d (%s, 参考图 %d 张)'
-                           % (i, tid, 'Seedance2.5' if is_h3s25 else ('Seedance2.0' if is_h3s else ('H3' if is_h3 else '豆包')), len(refs)))
+                           % (i, tid, LJ_ENGINE_NAME.get(eng, '豆包'), len(refs)))
             if not done:
                 return {'ok': False, 'msg': '没有镜头入队成功: ' + '; '.join(errs[:3])}
             msg = '已逐镜入队 %d 镜, 队列串行生成' % done
@@ -5674,9 +5688,9 @@ class Bridge:
             eng = str(engine or '').strip().lower()
             is_h3 = eng == 'h3'
             is_h3s = eng == 'h3s'
-            is_h3s25 = eng == 'h3s25'
-            is_seed = is_h3s or is_h3s25
-            ttype = 'ai_h3s25' if is_h3s25 else ('ai_h3s' if is_h3s else ('ai_h3' if is_h3 else 'video'))
+            # 2026-12-20: 云端模型族扩到 2.5/2.6/HappyWan/PixVerse V7(都按秒计费)
+            is_seed = eng in ('h3s', 'h3s25', 'h3s26', 'happywan', 'pixverse')
+            ttype = LJ_ENGINE_TYPE.get(eng, 'video')
             ratio_s = str(proj.get('ratio') or '9:16')
             if ratio_s == '1:1' and not is_seed:
                 ratio_s = '16:9'
@@ -5686,13 +5700,12 @@ class Bridge:
             if not is_h3 and not is_seed:
                 # 豆包链路清晰度档位(2026-11-25): 非法值归一, H3/Seedance 按次计费不带
                 params['resolution'] = quality.normalize(resolution)
-            if is_h3s:
-                params['duration'] = int(duration or 15)
-            if is_h3s25:
+            if is_seed:
                 params['duration'] = int(duration or 15)
             if composed.get('ref_images'):
                 # ai_h3 引擎参考图上限 8 张(豆包/Seedance 9 张), 入队前截断
-                params['ref_images'] = composed['ref_images'][:8 if is_h3 else 9]
+                lj_max = LJ_ENGINE_REF_IMG_MAX.get(eng, 9)
+                params['ref_images'] = composed['ref_images'][:8 if is_h3 else lj_max]
             tid = self._queue.add_task(ttype, composed['prompt'],
                                        '' if (is_h3 or is_seed) else str(account_key or ''),
                                        params)

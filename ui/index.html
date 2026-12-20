@@ -938,7 +938,8 @@
               <button class="lnk" @click="edRetryCancel">取消</button>
             </div>
             <div class="row">
-              <div style="flex:1;min-width:220px" v-if="accounts.length && page!=='ai_image' && page!=='ai_dh' && page!=='ai_music' && page!=='ai_h3' && page!=='ai_h3s' && page!=='ai_h3s25' && page!=='ai_xcdh' && page!=='ai_xcdh_img' && page!=='ai_agnes' && page!=='ai_db_guest' && !scrPanelOn">
+              <div style="flex:1;min-width:220px" v-if="accounts.length && page!=='ai_image' && page!=='ai_dh' && page!=='ai_music' && page!=='ai_h3' && page!=='ai_h3s' && page!=='ai_h3s25' && page!=='ai_h3s26'
+                && page!=='ai_happywan' && page!=='ai_pixverse' && page!=='ai_xcdh' && page!=='ai_xcdh_img' && page!=='ai_agnes' && page!=='ai_db_guest' && !scrPanelOn">
                 <x-select v-model="typeForms[page].account_key" :options="accountOptions" placeholder="豆包账号(默认自动分配)" clearable></x-select>
               </div>
               <div style="width:180px" v-if="page==='image'">
@@ -1342,7 +1343,10 @@
                           {value:'dbguest',label:'豆包VIP通道(不占账号额度 · 720P)'},
                           {value:'h3',label:'Minimax-H3(' + powerPrice('ai_h3') + ' 算力/集)'},
                           {value:'h3s',label:'云端Seedance 2.0 fast(' + powerPrice('ai_h3s') + ' 算力/集)'},
-                          {value:'h3s25',label:'云端Seedance 2.5(' + powerPrice('ai_h3s25') + ' 算力/秒)'}]"></x-select></div>
+                          {value:'h3s25',label:'云端Seedance 2.5(' + powerPrice('ai_h3s25') + ' 算力/秒)'},
+                          {value:'h3s26',label:'云端Seedance 2.6(' + powerPrice('ai_h3s26') + ' 算力/秒)'},
+                          {value:'happywan',label:'云端HappyWan(' + powerPrice('ai_happywan') + ' 算力/秒)'},
+                          {value:'pixverse',label:'云端PixVerse V7(' + powerPrice('ai_pixverse') + ' 算力/秒)'}]"></x-select></div>
                       <div class="vf"><span class="lb hud">画面比例</span>
                         <x-select v-model="scr.genForm.ratio" :options="videoRatioOptions"></x-select></div>
                       <div class="vf"><span class="lb hud">人声</span>
@@ -1693,7 +1697,7 @@
                 </div>
               </div>
               <div class="vpanel">
-                <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 9 张)</div>
+                <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 10 张)</div>
                 <div class="ref-col">
                   <div class="ref-strip">
                     <div class="ref-item" v-for="(it, i) in typeForms.ai_h3s25.refImages" :key="it.path">
@@ -1702,7 +1706,7 @@
                       <button class="ref-x" @click="removeRefImage(i)" title="移除">✕</button>
                       <div class="ref-nm" :title="it.name">{{ it.name }}</div>
                     </div>
-                    <button class="ref-add" v-if="typeForms.ai_h3s25.refImages.length < 9" @click="pickRefImages">
+                    <button class="ref-add" v-if="typeForms.ai_h3s25.refImages.length < 10" @click="pickRefImages">
                       <x-ico n="plus" :s="20"></x-ico>
                       <span class="plus-t">添加参考图</span>
                     </button>
@@ -1712,7 +1716,7 @@
               </div>
               <!-- 2026-11-30 全能参考: 参考视频≤3 / 参考音频≤3(同 H3, 桥层已挡大小/扩展名, 超限弹错) -->
               <div class="vpanel">
-                <div class="vpanel-t"><x-ico n="film" :s="14"></x-ico>参考视频(可选 · 最多 3 段)</div>
+                <div class="vpanel-t"><x-ico n="film" :s="14"></x-ico>参考视频(可选 · 最多 5 段)</div>
                 <div class="ref-col">
                   <div class="ref-strip">
                     <div class="ref-item" v-for="(it, i) in typeForms.ai_h3s25.refVideos" :key="it.path">
@@ -1723,7 +1727,7 @@
                       <button class="ref-x" @click="h3RemoveMedia('video', i)" title="移除">✕</button>
                       <div class="ref-nm" :title="it.name">{{ it.name }}</div>
                     </div>
-                    <button class="ref-add" v-if="typeForms.ai_h3s25.refVideos.length < 3" @click="h3PickMedia('video')">
+                    <button class="ref-add" v-if="typeForms.ai_h3s25.refVideos.length < 5" @click="h3PickMedia('video')">
                       <x-ico n="plus" :s="20"></x-ico>
                       <span class="plus-t">添加参考视频</span>
                     </button>
@@ -1732,7 +1736,7 @@
                 <div class="vhint">MP4 / WebM / MOV · 每段 ≤30MB · 提示词里用 <b>@视频1</b> 引用第 1 段参考视频(参考其运镜/动作)。</div>
               </div>
               <div class="vpanel">
-                <div class="vpanel-t"><x-ico n="music" :s="14"></x-ico>参考音频(可选 · 最多 3 段)</div>
+                <div class="vpanel-t"><x-ico n="music" :s="14"></x-ico>参考音频(可选 · 最多 5 段)</div>
                 <div class="ref-col">
                   <div class="ref-strip">
                     <div class="ref-item" v-for="(it, i) in typeForms.ai_h3s25.refAudios" :key="it.path">
@@ -1743,7 +1747,7 @@
                       <button class="ref-x" @click="h3RemoveMedia('audio', i)" title="移除">✕</button>
                       <div class="ref-nm" :title="it.name">{{ it.name }}</div>
                     </div>
-                    <button class="ref-add" v-if="typeForms.ai_h3s25.refAudios.length < 3" @click="h3PickMedia('audio')">
+                    <button class="ref-add" v-if="typeForms.ai_h3s25.refAudios.length < 5" @click="h3PickMedia('audio')">
                       <x-ico n="plus" :s="20"></x-ico>
                       <span class="plus-t">添加参考音频</span>
                     </button>
@@ -1752,6 +1756,208 @@
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
               </div>
               <div class="vhint mt8">按秒计费 {{ powerPrice('ai_h3s25') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 4~15 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。</div>
+            </template>
+
+            <!-- 云端Seedance 2.6 配置(2026-12-20): 同灵境创作中转(ai.ljvideo.cn), 走 ai_h3s26 队列服务器中转(不占豆包账号)
+                 **按秒计费** · 参考图≤10 / 视频≤5 / 音频≤5 · 时长 4~30 秒可选
+                 ★ 档位(清晰度)由服务端固定, 页面**不显示任何分辨率/清晰度选项** -->
+            <template v-if="page==='ai_h3s26'">
+              <div class="vrow mt12">
+                <div class="vf"><span class="lb hud">画面比例</span>
+                  <x-select v-model="typeForms.ai_h3s26.ratio" :options="[
+                    {value:'16:9',label:'16:9 横屏'},{value:'9:16',label:'9:16 竖屏'},{value:'1:1',label:'1:1 方形'}]"></x-select>
+                </div>
+                <div class="vf"><span class="lb hud">成片时长</span>
+                  <x-select v-model="typeForms.ai_h3s26.duration" :options="ljDurOpts('h3s26')"></x-select>
+                </div>
+              </div>
+              <div class="vpanel">
+                <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 10 张)</div>
+                <div class="ref-col">
+                  <div class="ref-strip">
+                    <div class="ref-item" v-for="(it, i) in typeForms.ai_h3s26.refImages" :key="it.path">
+                      <img v-if="it.url" :src="it.url" alt="">
+                      <div v-else class="ref-ph"><span class="spin"></span></div>
+                      <button class="ref-x" @click="removeRefImage(i)" title="移除">✕</button>
+                      <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                    </div>
+                    <button class="ref-add" v-if="typeForms.ai_h3s26.refImages.length < 10" @click="pickRefImages">
+                      <x-ico n="plus" :s="20"></x-ico>
+                      <span class="plus-t">添加参考图</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="vhint">PNG / JPG / WebP · 每张 ≤10MB · 提示词里用 <b>@图片1</b> 引用第 1 张参考图 · 参考图仅临时上传(2 小时后自动清理), 成片直接下载到本机。</div>
+              </div>
+              <div class="vpanel">
+                <div class="vpanel-t"><x-ico n="film" :s="14"></x-ico>参考视频(可选 · 最多 5 段)</div>
+                <div class="ref-col">
+                  <div class="ref-strip">
+                    <div class="ref-item" v-for="(it, i) in typeForms.ai_h3s26.refVideos" :key="it.path">
+                      <div class="ref-ph" style="flex-direction:column;gap:6px">
+                        <x-ico n="film" :s="22"></x-ico>
+                        <span style="font-size:9.5px">{{ h3Size(it.size) }}</span>
+                      </div>
+                      <button class="ref-x" @click="h3RemoveMedia('video', i)" title="移除">✕</button>
+                      <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                    </div>
+                    <button class="ref-add" v-if="typeForms.ai_h3s26.refVideos.length < 5" @click="h3PickMedia('video')">
+                      <x-ico n="plus" :s="20"></x-ico>
+                      <span class="plus-t">添加参考视频</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="vhint">MP4 / WebM / MOV · 每段 ≤30MB · 提示词里用 <b>@视频1</b> 引用第 1 段参考视频(参考其运镜/动作)。</div>
+              </div>
+              <div class="vpanel">
+                <div class="vpanel-t"><x-ico n="music" :s="14"></x-ico>参考音频(可选 · 最多 5 段)</div>
+                <div class="ref-col">
+                  <div class="ref-strip">
+                    <div class="ref-item" v-for="(it, i) in typeForms.ai_h3s26.refAudios" :key="it.path">
+                      <div class="ref-ph" style="flex-direction:column;gap:6px">
+                        <x-ico n="music" :s="22"></x-ico>
+                        <span style="font-size:9.5px">{{ h3Size(it.size) }}</span>
+                      </div>
+                      <button class="ref-x" @click="h3RemoveMedia('audio', i)" title="移除">✕</button>
+                      <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                    </div>
+                    <button class="ref-add" v-if="typeForms.ai_h3s26.refAudios.length < 5" @click="h3PickMedia('audio')">
+                      <x-ico n="plus" :s="20"></x-ico>
+                      <span class="plus-t">添加参考音频</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
+              </div>
+              <div class="vhint mt8">按秒计费 {{ powerPrice('ai_h3s26') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 4~30 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。</div>
+            </template>
+
+            <!-- 云端HappyWan 配置(2026-12-20): 同灵境创作中转(ai.ljvideo.cn), 走 ai_happywan 队列服务器中转(不占豆包账号)
+                 **按秒计费** · 参考图≤50 / 视频≤10 / 音频≤10 · 时长 5~45 秒可选
+                 ★ 档位(清晰度)由服务端固定, 页面**不显示任何分辨率/清晰度选项** -->
+            <template v-if="page==='ai_happywan'">
+              <div class="vrow mt12">
+                <div class="vf"><span class="lb hud">画面比例</span>
+                  <x-select v-model="typeForms.ai_happywan.ratio" :options="[
+                    {value:'16:9',label:'16:9 横屏'},{value:'9:16',label:'9:16 竖屏'},{value:'1:1',label:'1:1 方形'}]"></x-select>
+                </div>
+                <div class="vf"><span class="lb hud">成片时长</span>
+                  <x-select v-model="typeForms.ai_happywan.duration" :options="ljDurOpts('happywan')"></x-select>
+                </div>
+              </div>
+              <div class="vpanel">
+                <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 50 张)</div>
+                <div class="ref-col">
+                  <div class="ref-strip">
+                    <div class="ref-item" v-for="(it, i) in typeForms.ai_happywan.refImages" :key="it.path">
+                      <img v-if="it.url" :src="it.url" alt="">
+                      <div v-else class="ref-ph"><span class="spin"></span></div>
+                      <button class="ref-x" @click="removeRefImage(i)" title="移除">✕</button>
+                      <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                    </div>
+                    <button class="ref-add" v-if="typeForms.ai_happywan.refImages.length < 50" @click="pickRefImages">
+                      <x-ico n="plus" :s="20"></x-ico>
+                      <span class="plus-t">添加参考图</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="vhint">PNG / JPG / WebP · 每张 ≤10MB · 提示词里用 <b>@图片1</b> 引用第 1 张参考图 · 参考图仅临时上传(2 小时后自动清理), 成片直接下载到本机。</div>
+              </div>
+              <div class="vpanel">
+                <div class="vpanel-t"><x-ico n="film" :s="14"></x-ico>参考视频(可选 · 最多 10 段)</div>
+                <div class="ref-col">
+                  <div class="ref-strip">
+                    <div class="ref-item" v-for="(it, i) in typeForms.ai_happywan.refVideos" :key="it.path">
+                      <div class="ref-ph" style="flex-direction:column;gap:6px">
+                        <x-ico n="film" :s="22"></x-ico>
+                        <span style="font-size:9.5px">{{ h3Size(it.size) }}</span>
+                      </div>
+                      <button class="ref-x" @click="h3RemoveMedia('video', i)" title="移除">✕</button>
+                      <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                    </div>
+                    <button class="ref-add" v-if="typeForms.ai_happywan.refVideos.length < 10" @click="h3PickMedia('video')">
+                      <x-ico n="plus" :s="20"></x-ico>
+                      <span class="plus-t">添加参考视频</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="vhint">MP4 / WebM / MOV · 每段 ≤30MB · 提示词里用 <b>@视频1</b> 引用第 1 段参考视频(参考其运镜/动作)。</div>
+              </div>
+              <div class="vpanel">
+                <div class="vpanel-t"><x-ico n="music" :s="14"></x-ico>参考音频(可选 · 最多 10 段)</div>
+                <div class="ref-col">
+                  <div class="ref-strip">
+                    <div class="ref-item" v-for="(it, i) in typeForms.ai_happywan.refAudios" :key="it.path">
+                      <div class="ref-ph" style="flex-direction:column;gap:6px">
+                        <x-ico n="music" :s="22"></x-ico>
+                        <span style="font-size:9.5px">{{ h3Size(it.size) }}</span>
+                      </div>
+                      <button class="ref-x" @click="h3RemoveMedia('audio', i)" title="移除">✕</button>
+                      <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                    </div>
+                    <button class="ref-add" v-if="typeForms.ai_happywan.refAudios.length < 10" @click="h3PickMedia('audio')">
+                      <x-ico n="plus" :s="20"></x-ico>
+                      <span class="plus-t">添加参考音频</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
+              </div>
+              <div class="vhint mt8">按秒计费 {{ powerPrice('ai_happywan') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 5~45 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。</div>
+            </template>
+
+            <!-- 云端PixVerse V7 配置(2026-12-20): 同灵境创作中转(ai.ljvideo.cn), 走 ai_pixverse 队列服务器中转(不占豆包账号)
+                 **按秒计费** · 参考图≤30 / 音频≤5(上游不收参考视频) · 时长 10~60 秒可选
+                 ★ 档位(清晰度)由服务端固定, 页面**不显示任何分辨率/清晰度选项** -->
+            <template v-if="page==='ai_pixverse'">
+              <div class="vrow mt12">
+                <div class="vf"><span class="lb hud">画面比例</span>
+                  <x-select v-model="typeForms.ai_pixverse.ratio" :options="[
+                    {value:'16:9',label:'16:9 横屏'},{value:'9:16',label:'9:16 竖屏'},{value:'1:1',label:'1:1 方形'}]"></x-select>
+                </div>
+                <div class="vf"><span class="lb hud">成片时长</span>
+                  <x-select v-model="typeForms.ai_pixverse.duration" :options="ljDurOpts('pixverse')"></x-select>
+                </div>
+              </div>
+              <div class="vpanel">
+                <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 30 张)</div>
+                <div class="ref-col">
+                  <div class="ref-strip">
+                    <div class="ref-item" v-for="(it, i) in typeForms.ai_pixverse.refImages" :key="it.path">
+                      <img v-if="it.url" :src="it.url" alt="">
+                      <div v-else class="ref-ph"><span class="spin"></span></div>
+                      <button class="ref-x" @click="removeRefImage(i)" title="移除">✕</button>
+                      <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                    </div>
+                    <button class="ref-add" v-if="typeForms.ai_pixverse.refImages.length < 30" @click="pickRefImages">
+                      <x-ico n="plus" :s="20"></x-ico>
+                      <span class="plus-t">添加参考图</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="vhint">PNG / JPG / WebP · 每张 ≤10MB · 提示词里用 <b>@图片1</b> 引用第 1 张参考图 · 参考图仅临时上传(2 小时后自动清理), 成片直接下载到本机。</div>
+              </div>
+              <div class="vpanel">
+                <div class="vpanel-t"><x-ico n="music" :s="14"></x-ico>参考音频(可选 · 最多 5 段)</div>
+                <div class="ref-col">
+                  <div class="ref-strip">
+                    <div class="ref-item" v-for="(it, i) in typeForms.ai_pixverse.refAudios" :key="it.path">
+                      <div class="ref-ph" style="flex-direction:column;gap:6px">
+                        <x-ico n="music" :s="22"></x-ico>
+                        <span style="font-size:9.5px">{{ h3Size(it.size) }}</span>
+                      </div>
+                      <button class="ref-x" @click="h3RemoveMedia('audio', i)" title="移除">✕</button>
+                      <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                    </div>
+                    <button class="ref-add" v-if="typeForms.ai_pixverse.refAudios.length < 5" @click="h3PickMedia('audio')">
+                      <x-ico n="plus" :s="20"></x-ico>
+                      <span class="plus-t">添加参考音频</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
+              </div>
+              <div class="vhint mt8">按秒计费 {{ powerPrice('ai_pixverse') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 10~60 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。</div>
             </template>
 
             <!-- 无限量视频专区(2026-12-06): 中转通道, 画面描述+可选参考素材 → 免费档 H3 出片
@@ -4244,6 +4450,21 @@
                     <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
                     <span class="eo-bd"><span class="eo-t">云端Seedance 2.5</span>
                       <span class="eo-d">按秒计费 {{ powerPrice('ai_h3s25') }} 算力/秒 · 4~15 秒成片</span></span>
+                  </button>
+                  <button class="engsel-opt h3" :class="{on: sb.orchCfg.engine==='h3s26'}" @click="sb.orchCfg.engine='h3s26'">
+                    <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
+                    <span class="eo-bd"><span class="eo-t">云端Seedance 2.6</span>
+                      <span class="eo-d">按秒计费 {{ powerPrice('ai_h3s26') }} 算力/秒 · 4~30 秒成片</span></span>
+                  </button>
+                  <button class="engsel-opt h3" :class="{on: sb.orchCfg.engine==='happywan'}" @click="sb.orchCfg.engine='happywan'">
+                    <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
+                    <span class="eo-bd"><span class="eo-t">云端HappyWan</span>
+                      <span class="eo-d">按秒计费 {{ powerPrice('ai_happywan') }} 算力/秒 · 5~45 秒成片</span></span>
+                  </button>
+                  <button class="engsel-opt h3" :class="{on: sb.orchCfg.engine==='pixverse'}" @click="sb.orchCfg.engine='pixverse'">
+                    <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
+                    <span class="eo-bd"><span class="eo-t">云端PixVerse V7</span>
+                      <span class="eo-d">按秒计费 {{ powerPrice('ai_pixverse') }} 算力/秒 · 10~60 秒成片</span></span>
                   </button>
                 </div>
                 <template v-if="sb.orchCfg.engine==='doubao'">
@@ -7212,6 +7433,21 @@
         <video class="dh-preview" :src="resultOf(prodRow).videos[0]" controls preload="metadata"
                referrerpolicy="no-referrer" @error="$event.target.style.display='none'"></video>
       </template>
+      <template v-if="prodRow.type==='ai_h3s26' && (resultOf(prodRow).videos || []).length">
+        <!-- 云端Seedance 2.6(2026-12-20): 视频预览(上游临时直链有时效; 失效时自动隐藏) -->
+        <video class="dh-preview" :src="resultOf(prodRow).videos[0]" controls preload="metadata"
+               referrerpolicy="no-referrer" @error="$event.target.style.display='none'"></video>
+      </template>
+      <template v-if="prodRow.type==='ai_happywan' && (resultOf(prodRow).videos || []).length">
+        <!-- 云端HappyWan(2026-12-20): 视频预览(上游临时直链有时效; 失效时自动隐藏) -->
+        <video class="dh-preview" :src="resultOf(prodRow).videos[0]" controls preload="metadata"
+               referrerpolicy="no-referrer" @error="$event.target.style.display='none'"></video>
+      </template>
+      <template v-if="prodRow.type==='ai_pixverse' && (resultOf(prodRow).videos || []).length">
+        <!-- 云端PixVerse V7(2026-12-20): 视频预览(上游临时直链有时效; 失效时自动隐藏) -->
+        <video class="dh-preview" :src="resultOf(prodRow).videos[0]" controls preload="metadata"
+               referrerpolicy="no-referrer" @error="$event.target.style.display='none'"></video>
+      </template>
       <template v-if="prodRow.type==='ai_agnes' && (resultOf(prodRow).videos || []).length">
         <!-- 视频专区-排队多(2026-12-08): 视频预览(上游直链有时效; 失效时自动隐藏, 用下方"打开位置"看本机文件) -->
         <video class="dh-preview" :src="resultOf(prodRow).videos[0]" controls preload="metadata"
@@ -7312,6 +7548,30 @@
         <span class="eo-bd">
           <span class="eo-t">云端Seedance 2.5</span>
           <span class="eo-d">服务器中转 · 按秒计费 {{ powerPrice('ai_h3s25') }} 算力/秒 · 成片 4~15 秒 · 无需豆包账号</span>
+        </span>
+        <span class="eo-arrow">›</span>
+      </button>
+      <button class="engsel-opt h3" @click="engSelPick('h3s26')">
+        <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
+        <span class="eo-bd">
+          <span class="eo-t">云端Seedance 2.6</span>
+          <span class="eo-d">服务器中转 · 按秒计费 {{ powerPrice('ai_h3s26') }} 算力/秒 · 成片 4~30 秒 · 无需豆包账号</span>
+        </span>
+        <span class="eo-arrow">›</span>
+      </button>
+      <button class="engsel-opt h3" @click="engSelPick('happywan')">
+        <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
+        <span class="eo-bd">
+          <span class="eo-t">云端HappyWan</span>
+          <span class="eo-d">服务器中转 · 按秒计费 {{ powerPrice('ai_happywan') }} 算力/秒 · 成片 5~45 秒 · 无需豆包账号</span>
+        </span>
+        <span class="eo-arrow">›</span>
+      </button>
+      <button class="engsel-opt h3" @click="engSelPick('pixverse')">
+        <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
+        <span class="eo-bd">
+          <span class="eo-t">云端PixVerse V7</span>
+          <span class="eo-d">服务器中转 · 按秒计费 {{ powerPrice('ai_pixverse') }} 算力/秒 · 成片 10~60 秒 · 无需豆包账号</span>
         </span>
         <span class="eo-arrow">›</span>
       </button>

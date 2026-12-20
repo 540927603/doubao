@@ -39,6 +39,8 @@ _TIER_SHORT = {'720p': 720, '1080p': 1080, '2k': 1440, '4k': 2160}
 # 2026-12-10: ai_db_guest(视频专区-豆包) —— 豆包游客通道(直连豆包, 不占豆包账号)
 TYPES = ('chat', 'image', 'video', 'ai_image', 'ai_dh', 'ai_music',
          'novel', 'legal', 'copywriter', 'ai_h3', 'ai_h3s', 'ai_h3s25',
+         # 2026-12-20: 云端Seedance 2.6 / HappyWan / PixVerse V7(同中转链路, 按秒计费)
+         'ai_h3s26', 'ai_happywan', 'ai_pixverse',
          'ai_xcdh', 'ai_xcdh_img', 'ai_xcdh_opt', 'ai_xcdh_polish', 'ai_agnes',
          # 2026-12-13: RB工作流(RunningHub 国内/国际, 客户自带账号, 免积分通道)
          'ai_rb',
@@ -725,7 +727,8 @@ class QueueManager:
                     # 任务根本没派出去(工作流也没导入 RH)。ai_rb_director 不在此列:
                     # 它走豆包对话, 确实要豆包号。
                     if row['type'] in ('ai_agnes', 'ai_image', 'ai_dh', 'ai_music', 'ai_h3',
-                                       'ai_h3s', 'ai_h3s25', 'ai_xcdh', 'ai_xcdh_img',
+                                       'ai_h3s', 'ai_h3s25', 'ai_h3s26', 'ai_happywan',
+                                       'ai_pixverse', 'ai_xcdh', 'ai_xcdh_img',
                                        'ai_rb'):
                         want = ''
                     elif row['type'] == 'ai_db_guest':

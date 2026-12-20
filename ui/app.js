@@ -87,6 +87,8 @@ const NAV_LABELS = {
   dsd: '带货短剧', tds: '探店短剧',
   vtpl: '视频模板', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐',
   ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5',
+  // 2026-12-20(灵境创作中转新增 3 个视频模型): 同中转同协议, 一律按秒计费
+  ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7',
   // 2026-12-06(无限量视频/图片专区): 中转通道
   ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区',
   // 2026-12-08(视频专区-排队多): 中转通道
@@ -110,6 +112,32 @@ const NAV_LABELS = {
   fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递',
   fsg_tutorial: '使用教程',
 };
+
+/* ── 灵境创作视频模型族(2026-12-20) ──
+ * 云端Seedance 2.5 / 2.6 / HappyWan / PixVerse V7: 同中转(ai.ljvideo.cn)同协议, 一律按秒计费。
+ * 引擎键 → 页面(=任务类型)/计费类型/时长档位/参考素材上限。
+ * ★ 清晰度(480P/720P/1080P)由服务端固定, 页面**不出现任何分辨率选项**。
+ * 与服务端 t15_ai_lj_cfg、客户端 app/engine/ai_ljvideo.py 同口径。
+ */
+const LJ_ENG = {
+  h3s25:    { key: 'h3s25',    type: 'ai_h3s25',    label: '云端Seedance 2.5', price: 0.36,
+               defDur: 15, minDur: 4,  maxDur: 15, maxImg: 10, maxVid: 5,  maxAud: 5 },
+  h3s26:    { key: 'h3s26',    type: 'ai_h3s26',    label: '云端Seedance 2.6', price: 0.20,
+               defDur: 10, minDur: 4,  maxDur: 30, maxImg: 10, maxVid: 5,  maxAud: 5 },
+  happywan: { key: 'happywan', type: 'ai_happywan', label: '云端HappyWan',    price: 0.24,
+               defDur: 10, minDur: 5,  maxDur: 45, maxImg: 50, maxVid: 10, maxAud: 10 },
+  pixverse: { key: 'pixverse', type: 'ai_pixverse', label: '云端PixVerse V7', price: 0.20,
+               defDur: 10, minDur: 10, maxDur: 60, maxImg: 30, maxVid: 0,  maxAud: 5 },
+};
+function ljIs(engine) { return !!LJ_ENG[engine]; }
+// 时长档位下拉选项(与服务端该模型的可用区间同口径)
+function ljDurOpts(engine) {
+  const c = LJ_ENG[engine];
+  if (!c) return [];
+  const out = [];
+  for (let i = c.minDur; i <= c.maxDur; i++) out.push({ value: i, label: i + ' 秒' });
+  return out;
+}
 
 // ── 小说/法务智能体模板库(2026-11-16): 纯客户端拼结构化提示词, 走豆包对话链路采集 ──
 const NOVEL_TPLS = [
@@ -454,6 +482,10 @@ const app = createApp({
           { key: 'ai_h3s', ico: 'film', label: '云端Seedance 2.0 fast' },
           // 2026-11-30(云端Seedance 2.5): 同灵境创作中转 seedance2.5 族特惠版(按秒计费), 时长 4~15 秒
           { key: 'ai_h3s25', ico: 'film', label: '云端Seedance 2.5' },
+          // 2026-12-20(灵境创作中转新增 3 个视频模型): 一律按秒计费, 页面不出现分辨率档位
+          { key: 'ai_h3s26', ico: 'film', label: '云端Seedance 2.6' },
+          { key: 'ai_happywan', ico: 'film', label: '云端HappyWan' },
+          { key: 'ai_pixverse', ico: 'film', label: '云端PixVerse V7' },
         ]},
       ],
       // 分组展开状态(手风琴): 持久化到 localStorage, goPage 进子页时自动展开所在组
@@ -469,7 +501,7 @@ const app = createApp({
         pendingAll: '', pendingRound: '', reworkList: '', pendingMerge: '',
         rejectInput: '', notice: '', busy: '', tutOpen: false,
       },
-      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '无限画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片' },
+      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '无限画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片' },
       // 初始值先占位: get_brand 回来前 cvImgSrc() 拿不到域名会返回裸相对路径(裂图)
       brand: { app_name: '豆包工作台', version: '', agent_code: '',
                site_url: '', api_base: '', icon_png_url: '' },
@@ -872,7 +904,15 @@ const app = createApp({
         ai_h3s: { noun: '云端Seedance 2.0 fast', hint: '画面描述(可选参考图≤9) → Seedance 2.0 fast 一次出片(15 秒), 自动下载到本机, 无需豆包账号',
                   ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
         // 2026-11-30(云端Seedance 2.5): 按秒计费(0.36 算力/秒), 时长 4~15 秒可选
-        ai_h3s25: { noun: '云端Seedance 2.5', hint: '画面描述(可选参考图≤9/视频≤3/音频≤3) → Seedance 2.5 一次出片(4~15 秒), 自动下载到本机, 无需豆包账号',
+        // 2026-12-20: 参考素材上限按上游目录放宽到 图≤10 / 视频≤5 / 音频≤5
+        ai_h3s25: { noun: '云端Seedance 2.5', hint: '画面描述(可选参考图≤10/视频≤5/音频≤5) → Seedance 2.5 一次出片(4~15 秒), 自动下载到本机, 无需豆包账号',
+                    ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
+        // 2026-12-20(灵境创作中转新增): 云端Seedance 2.6 / HappyWan / PixVerse V7
+        ai_h3s26: { noun: '云端Seedance 2.6', hint: '画面描述(可选参考图≤10/视频≤5/音频≤5) → Seedance 2.6 一次出片(4~30 秒), 自动下载到本机, 无需豆包账号',
+                    ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
+        ai_happywan: { noun: '云端HappyWan', hint: '画面描述(可选参考图≤50/视频≤10/音频≤10) → HappyWan 一次出片(5~45 秒), 自动下载到本机, 无需豆包账号',
+                    ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
+        ai_pixverse: { noun: '云端PixVerse V7', hint: '画面描述(可选参考图≤30/参考音频≤5, 不收参考视频) → PixVerse V7 一次出片(10~60 秒), 自动下载到本机, 无需豆包账号',
                     ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
         // 2026-12-06(无限量视频/图片专区): 中转通道, 档位动态下发(拉取一次)
         ai_xcdh: { noun: '视频专区-H3', hint: '画面描述(可选参考图/视频/音频) → 免费档 H3 一次出片, 自动下载到本机, 无需豆包账号',
@@ -934,6 +974,11 @@ const app = createApp({
         ai_h3s: { prompt: '', ratio: '16:9', duration: 15, refImages: [] },
         // 2026-11-30(云端Seedance 2.5): ratio 含 1:1, duration 4~15 秒, 参考图≤9 + 参考视频/音频≤3
         ai_h3s25: { prompt: '', ratio: '16:9', duration: 15, refImages: [], refVideos: [], refAudios: [] },
+        // 2026-12-20(灵境创作中转新增 3 个视频模型): 同样是 ratio + duration + 参考素材
+        // (PixVerse V7 上游不收参考视频 → 表单里没有 refVideos)
+        ai_h3s26: { prompt: '', ratio: '16:9', duration: 10, refImages: [], refVideos: [], refAudios: [] },
+        ai_happywan: { prompt: '', ratio: '16:9', duration: 10, refImages: [], refVideos: [], refAudios: [] },
+        ai_pixverse: { prompt: '', ratio: '16:9', duration: 10, refImages: [], refAudios: [] },
         // 2026-12-06(无限量视频专区): preset=上游档位(动态下发), resolution=清晰度(720p~4k, 本机增强),
         // refImages≤7(跟档位走)/refVideos≤1/refAudios≤1
         ai_xcdh: { prompt: '', preset: '', resolution: '720p', refImages: [], refVideos: [], refAudios: [] },
@@ -984,9 +1029,9 @@ const app = createApp({
       // 无限量视频专区: 提示词模板 + 一键优化
       xcdhTplDlg: { show: false, cur: null },
       xcdhFixDlg: { show: false, fixes: [], warns: [], before: '', after: '' },
-      typeTasks: { chat: [], image: [], video: [], ai_image: [], ai_dh: [], ai_music: [], ai_h3: [], ai_h3s: [], ai_h3s25: [], ai_xcdh: [], ai_xcdh_img: [], ai_agnes: [], ai_db_guest: [], novel: [], legal: [], copywriter: [] },
-      typeLimits: { chat: 20, image: 20, video: 20, ai_image: 20, ai_dh: 20, ai_music: 20, ai_h3: 20, ai_h3s: 20, ai_h3s25: 20, ai_xcdh: 20, ai_xcdh_img: 20, ai_agnes: 20, ai_db_guest: 20, novel: 20, legal: 20, copywriter: 20 },
-      typeHasMore: { chat: false, image: false, video: false, ai_image: false, ai_dh: false, ai_music: false, ai_h3: false, ai_h3s: false, ai_h3s25: false, ai_xcdh: false, ai_xcdh_img: false, ai_agnes: false, ai_db_guest: false, novel: false, legal: false, copywriter: false },
+      typeTasks: { chat: [], image: [], video: [], ai_image: [], ai_dh: [], ai_music: [], ai_h3: [], ai_h3s: [], ai_h3s25: [], ai_h3s26: [], ai_happywan: [], ai_pixverse: [], ai_xcdh: [], ai_xcdh_img: [], ai_agnes: [], ai_db_guest: [], novel: [], legal: [], copywriter: [] },
+      typeLimits: { chat: 20, image: 20, video: 20, ai_image: 20, ai_dh: 20, ai_music: 20, ai_h3: 20, ai_h3s: 20, ai_h3s25: 20, ai_h3s26: 20, ai_happywan: 20, ai_pixverse: 20, ai_xcdh: 20, ai_xcdh_img: 20, ai_agnes: 20, ai_db_guest: 20, novel: 20, legal: 20, copywriter: 20 },
+      typeHasMore: { chat: false, image: false, video: false, ai_image: false, ai_dh: false, ai_music: false, ai_h3: false, ai_h3s: false, ai_h3s25: false, ai_h3s26: false, ai_happywan: false, ai_pixverse: false, ai_xcdh: false, ai_xcdh_img: false, ai_agnes: false, ai_db_guest: false, novel: false, legal: false, copywriter: false },
       typeAdding: false, taskTimer: null,
       engineDone: 0, engineTotal: 0,
       qrOpening: false,          // 扫码成功 → 账号浏览器启动 loading
@@ -1448,12 +1493,23 @@ const app = createApp({
     }
     // 动态算力单价(2026-11-30): 一律读服务端生效价(后台调价/代理自定义即时跟随), 未加载时回退内置默认值,
     // 杜绝客户端写死单价与后台配置不一致(如云端Seedance 2.0 fast 后台 2.40 而文案仍写 1.6)。
-    const POWER_PRICE_FALLBACK = { ai_h3: 0.8, ai_h3s: 1.6, ai_h3s25: 0.36, sb_ai: 0.10 };
+    const POWER_PRICE_FALLBACK = { ai_h3: 0.8, ai_h3s: 1.6, ai_h3s25: 0.36, ai_h3s26: 0.20, ai_happywan: 0.24, ai_pixverse: 0.20, sb_ai: 0.10 };
     function powerPrice(key) {
       const t = (state.power.types || []).find(x => x.key === key);
       const v = t ? parseFloat(t.price) : NaN;
       if (isFinite(v)) return v;
       return POWER_PRICE_FALLBACK[key] !== undefined ? POWER_PRICE_FALLBACK[key] : 0;
+    }
+    // ── 灵境创作视频模型族(2026-12-20)辅助: 时长(按各模型档位收敛)/单价 ──
+    function ljDur(engine) {
+      const c = LJ_ENG[engine];
+      if (!c) return 15;
+      const d = Number((state.typeForms[c.type] || {}).duration);
+      return (d >= c.minDur && d <= c.maxDur) ? d : c.defDur;
+    }
+    function ljUnit(engine) {
+      const c = LJ_ENG[engine];
+      return c ? powerPrice(c.type) : 0;
     }
     async function loadPowerLogs() {
       state.powerLogs.loading = true;
@@ -3705,6 +3761,10 @@ const app = createApp({
       if (row.type === 'ai_h3') return 'AI云端';      // H3 不占豆包账号
       if (row.type === 'ai_h3s') return 'AI云端';     // Seedance 2.0 fast 同样不占豆包账号
       if (row.type === 'ai_h3s25') return 'AI云端';   // Seedance 2.5 同样不占豆包账号
+      // 2026-12-20: 新增 3 个云端模型同样不占豆包账号
+      if (row.type === 'ai_h3s26') return 'AI云端';
+      if (row.type === 'ai_happywan') return 'AI云端';
+      if (row.type === 'ai_pixverse') return 'AI云端';
       if (row.type === 'ai_xcdh') return '视频专区-H3'; // 视频专区-H3 不占豆包账号
       if (row.type === 'ai_xcdh_img') return '无限量图片'; // 无限量图片专区不占豆包账号
       if (row.type === 'ai_agnes') return '视频专区-排队多'; // 视频专区-排队多不占豆包账号
@@ -3751,6 +3811,12 @@ const app = createApp({
         // 2026-11-30(云端Seedance 2.5): lastText 引擎已拼 "云端Seedance 2.5 · 16:9 · 15秒"
         const n = (j.files || []).length;
         const tag = j.lastText || '云端Seedance 2.5';
+        return n ? (tag + ' · 产物×' + n) : tag;
+      }
+      if (row.type === 'ai_h3s26' || row.type === 'ai_happywan' || row.type === 'ai_pixverse') {
+        // 2026-12-20(新增 3 个云端模型): lastText 引擎已拼 "<模型名> · 16:9 · N秒"
+        const n = (j.files || []).length;
+        const tag = j.lastText || (NAV_LABELS[row.type] || row.type);
         return n ? (tag + ' · 产物×' + n) : tag;
       }
       if (row.type === 'ai_xcdh_opt' || row.type === 'ai_xcdh_polish') {
@@ -4699,7 +4765,8 @@ const app = createApp({
       const parent = NAV_PARENT[p];
       if (parent && !state.navOpen[parent]) { state.navOpen[parent] = true; navPersist(); }
       // 付费 H3/Seedance 页面: 进页刷新一次生效单价(代理改价后无需重登)
-      if (p === 'ai_h3' || p === 'ai_h3s' || p === 'ai_h3s25') loadPowerSummary();
+      if (p === 'ai_h3' || p === 'ai_h3s' || p === 'ai_h3s25' || p === 'ai_h3s26'
+          || p === 'ai_happywan' || p === 'ai_pixverse') loadPowerSummary();
       // 2026-12-06: 无限量视频专区 —— 档位由中转下发, 进页拉一次(每次进页刷新, 档位变了立刻生效)
       if (p === 'drama') drEnter();
       // 剧本资产库: 跳到短剧/漫剧页的「全局素材库」子页(独立菜单 → 同页不同 tab)
@@ -6070,6 +6137,10 @@ const app = createApp({
         goH3: () => cvApplyPick('h3', d),
         goH3s: () => cvApplyPick('h3s', d),      // 云端Seedance 2.0 fast(2026-11-27)
         goH3s25: () => cvApplyPick('h3s25', d),  // 云端Seedance 2.5(2026-11-30)
+        // 2026-12-20: 新增 3 个云端模型(画布发起也按引擎分流)
+        goH3s26: () => cvApplyPick('h3s26', d),
+        goHappywan: () => cvApplyPick('happywan', d),
+        goPixverse: () => cvApplyPick('pixverse', d),
       });
       return true;
     }
@@ -6103,16 +6174,17 @@ const app = createApp({
         toast('已带提示词和 ' + f.refImages.length + ' 张参考图跳转 云端Seedance 2.0 fast, 确认后提交', 'success');
         return true;
       }
-      if (engine === 'h3s25') {
-        // 云端Seedance 2.5: 只收图(≤9), 比例多 1:1, 时长 4~15 秒
-        const f = state.typeForms.ai_h3s25;
-        const kept = items.slice(0, 9);
+      if (engine === 'h3s25' || engine === 'h3s26' || engine === 'happywan' || engine === 'pixverse') {
+        // 云端模型族(2.5/2.6/HappyWan/PixVerse V7): 只收图, 比例多 1:1, 时长按各模型档位
+        const c = LJ_ENG[engine];
+        const f = state.typeForms[c.type];
+        const kept = items.slice(0, c.maxImg);
         f.prompt = renumberAtImages(d.prompt || '', kept.map((_, i) => i + 1));
         f.refImages = kept.map(it => ({ path: it.local, name: '画布参考_' + it.name + '.png', url: '' }));
         for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
-        goPage('ai_h3s25');
-        if (items.length > 9) toast('参考图超出 9 张上限, 只带了前 9 张(提示词里的 @图片N 已重排)', 'warn');
-        toast('已带提示词和 ' + f.refImages.length + ' 张参考图跳转 云端Seedance 2.5, 确认后提交', 'success');
+        goPage(c.type);
+        if (items.length > c.maxImg) toast('参考图超出 ' + c.maxImg + ' 张上限, 只带了前 ' + c.maxImg + ' 张(提示词里的 @图片N 已重排)', 'warn');
+        toast('已带提示词和 ' + f.refImages.length + ' 张参考图跳转 ' + c.label + ', 确认后提交', 'success');
         return true;
       }
       const f = state.typeForms.video;
@@ -6152,22 +6224,26 @@ const app = createApp({
           goH3: () => cvBatchPublishGo(shots, 'h3', '', null),
           goH3s: () => cvBatchPublishGo(shots, 'h3s', '', null),
           goH3s25: () => cvBatchPublishGo(shots, 'h3s25', '', null),
+          // 2026-12-20: 新增 3 个云端模型(按秒计费, 逐镜各一条任务)
+          goH3s26: () => cvBatchPublishGo(shots, 'h3s26', '', null),
+          goHappywan: () => cvBatchPublishGo(shots, 'happywan', '', null),
+          goPixverse: () => cvBatchPublishGo(shots, 'pixverse', '', null),
         });
       } finally { cv.batchBusy = false; }
     }
     async function cvBatchPublishGo(shots, engine, resolution, acc) {
       const n = shots.length;
-      if (engine === 'h3' || engine === 'h3s' || engine === 'h3s25') {
-        // H3 0.8 算力/镜 / Seedance2.0 1.6 算力/镜 / Seedance2.5 0.36 算力/秒 × 秒数
+      if (engine === 'h3' || engine === 'h3s' || ljIs(engine)) {
+        // H3 0.8 算力/镜 / Seedance2.0 1.6 算力/镜 / 云端模型族按秒计费(单价 × 秒数)
         const isS = engine === 'h3s';
-        const isS25 = engine === 'h3s25';
-        const form = isS25 ? state.typeForms.ai_h3s25 : (isS ? state.typeForms.ai_h3s : state.typeForms.ai_h3);
-        const secs = isS25 ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15) : 15;
-        const unit = isS25 ? powerPrice('ai_h3s25') : (isS ? powerPrice('ai_h3s') : powerPrice('ai_h3'));
-        const cost = (isS25 ? (n * unit * secs) : (n * unit)).toFixed(2).replace(/\.00$/, '');
-        const engName = isS25 ? '云端Seedance 2.5' : (isS ? '云端Seedance 2.0 fast' : 'Minimax-H3');
-        const billText = isS25 ? ('按秒计费 ' + unit + ' 算力/秒 × ' + secs + ' 秒')
-                               : ('按次计费 ' + unit + ' 算力/镜');
+        const ljc = LJ_ENG[engine] || null;
+        const form = ljc ? state.typeForms[ljc.type] : (isS ? state.typeForms.ai_h3s : state.typeForms.ai_h3);
+        const secs = ljc ? ljDur(engine) : 15;
+        const unit = ljc ? powerPrice(ljc.type) : (isS ? powerPrice('ai_h3s') : powerPrice('ai_h3'));
+        const cost = (ljc ? (n * unit * secs) : (n * unit)).toFixed(2).replace(/\.00$/, '');
+        const engName = ljc ? ljc.label : (isS ? '云端Seedance 2.0 fast' : 'Minimax-H3');
+        const billText = ljc ? ('按秒计费 ' + unit + ' 算力/秒 × ' + secs + ' 秒')
+                             : ('按次计费 ' + unit + ' 算力/镜');
         const yes = await askConfirm({ title: '逐镜批量发布(' + engName + ')', okText: '发布 ' + n + ' 镜',
           message: '将逐镜发起 ' + n + ' 镜 ' + engName + ' 视频, ' + billText
                  + ', 预计消耗 ' + cost
@@ -6183,12 +6259,15 @@ const app = createApp({
                  + '。' + (accText ? accText + '\n' : '') + '确认发布?' });
         if (!yes) return;
       }
-      const form = engine === 'h3s25' ? state.typeForms.ai_h3s25
+      const ljc2 = LJ_ENG[engine] || null;
+      const form = ljc2 ? state.typeForms[ljc2.type]
+                 : engine === 'h3s25' ? state.typeForms.ai_h3s25
                  : engine === 'h3s' ? state.typeForms.ai_h3s
                  : engine === 'h3' ? state.typeForms.ai_h3 : state.typeForms.video;
       const ratio = (form && form.ratio) || '16:9';
-      const account = (engine === 'h3' || engine === 'h3s' || engine === 'h3s25') ? '' : engAccKeyOf(acc, '');
-      const duration = engine === 'h3s25' ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
+      const account = (engine === 'h3' || engine === 'h3s' || ljIs(engine)) ? '' : engAccKeyOf(acc, '');
+      const duration = ljc2 ? ljDur(engine)
+                      : engine === 'h3s25' ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
                       : engine === 'h3s' ? (Number((state.typeForms.ai_h3s || {}).duration) || 15) : 15;
       const r = await callApi('canvas_batch_publish', shots, engine, resolution || '', ratio, account, duration);
       toast(r.msg || (r.ok ? '已逐镜入队' : '发布失败'), r.ok ? 'success' : 'error');
@@ -6437,6 +6516,9 @@ const app = createApp({
       ai_h3: ['prompt', 'ratio', 'refImages', 'refVideos', 'refAudios'],
       ai_h3s: ['prompt', 'ratio', 'duration', 'refImages'],
       ai_h3s25: ['prompt', 'ratio', 'duration', 'refImages', 'refVideos', 'refAudios'],
+      ai_h3s26: ['prompt', 'ratio', 'duration', 'refImages', 'refVideos', 'refAudios'],
+      ai_happywan: ['prompt', 'ratio', 'duration', 'refImages', 'refVideos', 'refAudios'],
+      ai_pixverse: ['prompt', 'ratio', 'duration', 'refImages', 'refAudios'],
       ai_xcdh: ['prompt', 'preset', 'resolution', 'refImages', 'refVideos', 'refAudios'],
       ai_xcdh_img: ['prompt', 'ratio', 'refImages'],
       ai_agnes: ['prompt', 'seconds', 'ratio', 'resolution', 'refImages', 'refVideos', 'refAudios'],
@@ -6555,9 +6637,12 @@ const app = createApp({
         s.refImages = (p.ref_images || []).map(x => ({ path: x, name: '' }));
         return s;
       }
-      if (t === 'ai_h3s25') {
+      if (t === 'ai_h3s25' || t === 'ai_h3s26' || t === 'ai_happywan' || t === 'ai_pixverse') {
+        // 2026-12-20: 云端模型族统一回填(时长按各模型档位收敛)
+        const c = LJ_ENG[t.replace('ai_', '')] || null;
+        const dd = Number(p.duration);
         s.prompt = raw; s.ratio = p.ratio || '16:9';
-        s.duration = (Number(p.duration) >= 4 && Number(p.duration) <= 15) ? Number(p.duration) : 15;
+        s.duration = (c && dd >= c.minDur && dd <= c.maxDur) ? dd : (c ? c.defDur : 15);
         s.refImages = (p.ref_images || []).map(x => ({ path: x, name: '' }));
         s.refVideos = (p.ref_videos || []).map(x => ({ path: x, name: '' }));
         s.refAudios = (p.ref_audios || []).map(x => ({ path: x, name: '' }));
@@ -6837,18 +6922,26 @@ const app = createApp({
       if (![5, 10, 15].includes(Number(f.duration) || 5)) f.duration = 5;
       goPage('ai_h3s');
     }
-    // 云端Seedance 2.5 填充: 提示词 + 参考图(≤9) + 比例(多 1:1) + 时长(4~15 秒)
+    // 云端Seedance 2.5 填充: 提示词 + 参考图 + 比例(多 1:1) + 时长(4~15 秒)
     function engSelFillH3s25(ctx) {
-      const f = state.typeForms.ai_h3s25;
-      const imgs = (ctx.images || []).filter(x => x.path || x.local).slice(0, 9);
+      engSelFillLj(ctx, 'h3s25');
+    }
+    // 2026-12-20: 灵境创作视频模型族通用填充(2.5 / 2.6 / HappyWan / PixVerse V7)
+    function engSelFillLj(ctx, engine) {
+      const c = LJ_ENG[engine];
+      if (!c) return;
+      const f = state.typeForms[c.type];
+      if (!f) return;
+      const imgs = (ctx.images || []).filter(x => x.path || x.local).slice(0, c.maxImg);
       f.prompt = promptTrimRefs(ctx.prompt || '', imgs.length, '图片');
       f.refImages = imgs
         .map(im => ({ path: im.path || im.local,
                       name: im.name || (im.path || im.local || '').split(/[\\/]/).pop(), url: '' }));
       for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
       if (['16:9', '9:16', '1:1'].includes(String(ctx.ratio || ''))) f.ratio = ctx.ratio;
-      if (!(Number(f.duration) >= 4 && Number(f.duration) <= 15)) f.duration = 15;
-      goPage('ai_h3s25');
+      const d = Number(f.duration);
+      if (!(d >= c.minDur && d <= c.maxDur)) f.duration = c.defDur;
+      goPage(c.type);
     }
     function engSelPick(engine) {
       const ctx = state.engSelCtx || {};
@@ -6881,6 +6974,15 @@ const app = createApp({
         if (ctx.goH3s25) { ctx.goH3s25(); return; }  // 分镜等强关联入口: 直接入队
         engSelFillH3s25(ctx);
         toast('已填入 云端Seedance 2.5 页, 确认后提交', 'success');
+        return;
+      }
+      // 2026-12-20: 新增 3 个云端模型(2.6 / HappyWan / PixVerse V7)同款分流
+      if (engine === 'h3s26' || engine === 'happywan' || engine === 'pixverse') {
+        const cbName = engine === 'h3s26' ? 'goH3s26' : (engine === 'happywan' ? 'goHappywan' : 'goPixverse');
+        const cb = ctx[cbName];
+        if (cb) { cb(); return; }                    // 分镜等强关联入口: 直接入队
+        engSelFillLj(ctx, engine);
+        toast('已填入 ' + LJ_ENG[engine].label + ' 页, 确认后提交', 'success');
         return;
       }
       // 豆包链路: 弹窗选的档位回写视频页表单(画布/模板等"填表单"类入口自动继承),
@@ -7758,6 +7860,10 @@ const app = createApp({
       if (state.page === 'ai_h3') return state.typeForms.ai_h3;
       if (state.page === 'ai_h3s') return state.typeForms.ai_h3s;
       if (state.page === 'ai_h3s25') return state.typeForms.ai_h3s25;
+      // 2026-12-20: 新增 3 个云端模型页(素材操作落到各自的表单)
+      if (state.page === 'ai_h3s26') return state.typeForms.ai_h3s26;
+      if (state.page === 'ai_happywan') return state.typeForms.ai_happywan;
+      if (state.page === 'ai_pixverse') return state.typeForms.ai_pixverse;
       if (state.page === 'ai_xcdh') return state.typeForms.ai_xcdh;
       if (state.page === 'ai_agnes') return state.typeForms.ai_agnes;
       if (state.page === 'ai_xcdh_img') return state.typeForms.ai_xcdh_img;
@@ -7769,6 +7875,10 @@ const app = createApp({
       // 无限量视频专区: 上游每个档位给的上限不一样(7 / 9 …) → 跟档位走;
       // 视频专区-排队多 参考图上限 5(上游硬限制)
       if (state.page === 'ai_h3') return 8;
+      // 2026-12-20: 云端模型族按上游目录上限(2.5/2.6 图≤10, HappyWan 图≤50, PixVerse 图≤30)
+      if (state.page === 'ai_h3s25' || state.page === 'ai_h3s26') return 10;
+      if (state.page === 'ai_happywan') return 50;
+      if (state.page === 'ai_pixverse') return 30;
       if (state.page === 'ai_agnes') return 5;
       if (state.page === 'ai_xcdh_img') return 3;   // 图片专区: 官方「最多 3 张」
       if (state.page === 'ai_xcdh') return xcdhMaxImg.value;
@@ -7812,6 +7922,11 @@ const app = createApp({
       let max = 3;
       if (state.page === 'ai_xcdh') max = 1;
       else if (state.page === 'ai_agnes') max = (kind === 'video') ? 1 : 3;
+      // 2026-12-20: 云端模型族按上游目录上限(2.5/2.6 视频≤5 音频≤5, HappyWan ≤10/≤10;
+      // PixVerse V7 上游不收参考视频 → 视频上限 0, 音频≤5)
+      else if (state.page === 'ai_h3s25' || state.page === 'ai_h3s26') max = 5;
+      else if (state.page === 'ai_happywan') max = 10;
+      else if (state.page === 'ai_pixverse') max = (kind === 'video') ? 0 : 5;
       const cname = kind === 'video' ? '参考视频' : '参考音频';
       if (list.length >= max) return toast(cname + '最多 ' + max + ' 段', 'warn');
       const r = await callApi('pick_h3_media', kind);
@@ -7832,6 +7947,10 @@ const app = createApp({
     function h3CurForm() {
       // 云端Seedance 2.5 也有参考视频/音频面板(同 H3), 素材操作落到各自的表单
       if (state.page === 'ai_h3s25') return state.typeForms.ai_h3s25;
+      // 2026-12-20: 新增 3 个云端模型页(素材操作落到各自的表单)
+      if (state.page === 'ai_h3s26') return state.typeForms.ai_h3s26;
+      if (state.page === 'ai_happywan') return state.typeForms.ai_happywan;
+      if (state.page === 'ai_pixverse') return state.typeForms.ai_pixverse;
       if (state.page === 'ai_xcdh') return state.typeForms.ai_xcdh;
       if (state.page === 'ai_agnes') return state.typeForms.ai_agnes;
       return state.typeForms.ai_h3;
@@ -7847,7 +7966,8 @@ const app = createApp({
       if (p === 'video') return state.scr.mode === 'video';
       if (p === 'ai_xcdh') return !scrPanelOn.value;
       if (p === 'image' || p === 'ai_image') return state.typeForms[p].mode === 'i2i';
-      return p === 'ai_h3' || p === 'ai_h3s' || p === 'ai_h3s25' || p === 'ai_xcdh' || p === 'ai_agnes'
+      return p === 'ai_h3' || p === 'ai_h3s' || p === 'ai_h3s25' || p === 'ai_h3s26'
+        || p === 'ai_happywan' || p === 'ai_pixverse' || p === 'ai_xcdh' || p === 'ai_agnes'
         || p === 'ai_db_guest';
     }
     function promptCaretSave() {
@@ -7908,12 +8028,16 @@ const app = createApp({
       const f = state.typeForms[page];
       if (!f) return null;
       const ta = document.getElementById(page === 'ai_image' ? 'aiImgPromptTa' : 'promptTa');
-        const media = page === 'ai_h3' || page === 'ai_h3s25' || page === 'ai_xcdh' || page === 'ai_agnes';
-        // 各页参考图上限不一样(H3 8 / 排队多 5 / 视频专区跟档位走 / 其它 9) —— 跟 refMax() 同口径,
-        // 不然这里能加到 9 张, 提交时又被上限拦下, 白忙活
+        const media = page === 'ai_h3' || page === 'ai_h3s25' || page === 'ai_h3s26'
+          || page === 'ai_happywan' || page === 'ai_xcdh' || page === 'ai_agnes';
+        // 各页参考图上限不一样(H3 8 / 排队多 5 / 视频专区跟档位走 / 云端模型族按上游目录 / 其它 9)
+        // —— 跟 refMax() 同口径, 不然这里能加到 9 张, 提交时又被上限拦下, 白忙活
         const maxRef = (page === 'ai_h3') ? 8
           : (page === 'ai_agnes') ? 5
-          : (page === 'ai_xcdh') ? (xcdhMaxImg.value || 7) : 9;
+          : (page === 'ai_xcdh') ? (xcdhMaxImg.value || 7)
+          : (page === 'ai_h3s25' || page === 'ai_h3s26') ? 10
+          : (page === 'ai_happywan') ? 50
+          : (page === 'ai_pixverse') ? 30 : 9;
       return {
         kind: 'form', page, ta,
         get: () => f.prompt || '',
@@ -8597,7 +8721,7 @@ const app = createApp({
         // 2026-11-27: 剧本模式也能选引擎(豆包/H3/Seedance 2.0), 之前硬编码豆包
         // 2026-11-30: 追加 云端Seedance 2.5(按秒计费)
         // 2026-12-10: 追加 豆包VIP通道(dbguest, 不占豆包账号额度, 固定 720P)
-        engine: ['doubao', 'dbguest', 'h3', 'h3s', 'h3s25'].indexOf(String(g.engine || '')) >= 0
+        engine: ['doubao', 'dbguest', 'h3', 'h3s', 'h3s25', 'h3s26', 'happywan', 'pixverse'].indexOf(String(g.engine || '')) >= 0
           ? g.engine : (state.page === 'ai_db_guest' ? 'dbguest' : 'doubao'),
       };
     }
@@ -8801,7 +8925,7 @@ const app = createApp({
       const sEng = String((state.scr.genForm && state.scr.genForm.engine) || 'doubao');
       const sEngTxt = sEng === 'h3' ? 'Minimax-H3 视频(按次计费 ' + powerPrice('ai_h3') + ' 算力/集, 不占账号额度)'
                       : sEng === 'h3s' ? '云端Seedance 2.0 fast(按次计费 ' + powerPrice('ai_h3s') + ' 算力/集, 不占账号额度)'
-                      : sEng === 'h3s25' ? '云端Seedance 2.5 视频(按秒计费 ' + powerPrice('ai_h3s25') + ' 算力/秒, 不占账号额度)'
+                      : LJ_ENG[sEng] ? (LJ_ENG[sEng].label + ' 视频(按秒计费 ' + powerPrice(LJ_ENG[sEng].type) + ' 算力/秒, 不占账号额度)')
                       : '豆包视频(每集占 1 次账号额度)';
       const yes = await askConfirm({ title: '批量提交分集', danger: false,
         message: '将把 ' + todo + ' 个没完成的集(待生成 + 失败)全部加入队列逐集生成(每集=1 条' + sEngTxt
@@ -10399,6 +10523,10 @@ const app = createApp({
         goH3: () => sbShotVideoGo(s, 'h3'),
         goH3s: () => sbShotVideoGo(s, 'h3s'),     // 云端Seedance 2.0 fast(2026-11-27)
         goH3s25: () => sbShotVideoGo(s, 'h3s25'), // 云端Seedance 2.5(2026-11-30)
+        // 2026-12-20: 新增 3 个云端模型
+        goH3s26: () => sbShotVideoGo(s, 'h3s26'),
+        goHappywan: () => sbShotVideoGo(s, 'happywan'),
+        goPixverse: () => sbShotVideoGo(s, 'pixverse'),
       });
     }
     async function sbShotVideoGo(s, engine, resolution) {
@@ -10409,21 +10537,22 @@ const app = createApp({
         return toast('分镜 ' + (s.shot_no || '') + ' 正在发起中, 请勿重复点击', 'warn');
       SB_VID_INFLIGHT.add(s.id);
       try {
-        if (engine === 'h3' || engine === 'h3s' || engine === 'h3s25') {
-          // 与批量发起同口径: H3 0.8 / Seedance2.0 1.6 算力/次 / Seedance2.5 0.36 算力/秒
+        const ljc = LJ_ENG[engine] || null;
+        if (engine === 'h3' || engine === 'h3s' || ljc) {
+          // 与批量发起同口径: H3 0.8 / Seedance2.0 1.6 算力/次 / 云端模型族按秒计费
           const isS = engine === 'h3s';
-          const isS25 = engine === 'h3s25';
-          const unit = isS25 ? powerPrice('ai_h3s25') : (isS ? powerPrice('ai_h3s') : powerPrice('ai_h3'));
-          const nm = isS25 ? '云端Seedance 2.5' : (isS ? '云端Seedance 2.0 fast' : 'Minimax-H3');
-          const secs = isS25 ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15) : 15;
-          const billText = isS25 ? ('按秒计费 ' + unit + ' 算力/秒 × ' + secs + ' 秒')
-                                 : ('按次计费 ' + unit + ' 算力/次');
+          const unit = ljc ? powerPrice(ljc.type) : (isS ? powerPrice('ai_h3s') : powerPrice('ai_h3'));
+          const nm = ljc ? ljc.label : (isS ? '云端Seedance 2.0 fast' : 'Minimax-H3');
+          const secs = ljc ? ljDur(engine) : 15;
+          const billText = ljc ? ('按秒计费 ' + unit + ' 算力/秒 × ' + secs + ' 秒')
+                               : ('按次计费 ' + unit + ' 算力/次');
           const yes = await askConfirm({ title: '发起视频(' + nm + ')', okText: '发起',
             message: '把分镜发到 ' + nm + '视频队列, ' + billText
                    + ', 不占豆包账号额度。确认发起?' });
           if (!yes) return;
         }
-        const duration = engine === 'h3s25' ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
+        const duration = ljc ? ljDur(engine)
+                      : engine === 'h3s25' ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
                       : engine === 'h3s' ? (Number((state.typeForms.ai_h3s || {}).duration) || 15) : 15;
         const r = await callApi('sb_shot_video', s.id, '', engine, resolution || '', duration);
         if (!r.ok) return toast(r.msg || '发起失败', 'error');
@@ -10445,32 +10574,38 @@ const app = createApp({
         goH3: () => sbShotsVideoAllGo('h3'),
         goH3s: () => sbShotsVideoAllGo('h3s'),
         goH3s25: () => sbShotsVideoAllGo('h3s25'),
+        // 2026-12-20: 新增 3 个云端模型
+        goH3s26: () => sbShotsVideoAllGo('h3s26'),
+        goHappywan: () => sbShotsVideoAllGo('happywan'),
+        goPixverse: () => sbShotsVideoAllGo('pixverse'),
       }));
     }
     function sbShotsVideoAllGo(engine, resolution, acc) {
       const sb = state.sb;
       const n = sb.shots.filter(s => s.status === 'draft' || s.status === 'failed').length;
-      const engName = engine === 'h3' ? 'Minimax-H3(按次计费)'
-                     : engine === 'h3s' ? '云端Seedance 2.0 fast(按次计费)'
-                     : engine === 'h3s25' ? '云端Seedance 2.5(按秒计费)' : '豆包';
+      const ljc = LJ_ENG[engine] || null;
+      const engName = ljc ? (ljc.label + '(按秒计费)')
+                     : engine === 'h3' ? 'Minimax-H3(按次计费)'
+                     : engine === 'h3s' ? '云端Seedance 2.0 fast(按次计费)' : '豆包';
       const resName = { '720p': '720P', '1080p': '1080P', '2k': '2K', '4k': '4K' }[resolution] || '720P';
       if (SB_VID_INFLIGHT.has('__batch__')) return toast('批量发起已在进行中, 请勿重复点击', 'warn');
       SB_VID_INFLIGHT.add('__batch__');
       // 豆包账号模式说明(2026-11-26): 轮换=LRU摊匀防风控 / 单号=固定一号串行, 如实预告
-      const accText = (engine === 'h3' || engine === 'h3s' || engine === 'h3s25') ? '' : engAccModeText(acc, n);
+      const accText = (engine === 'h3' || engine === 'h3s' || ljc) ? '' : engAccModeText(acc, n);
       askConfirm({ title: '批量发起视频', okText: '发起 ' + n + ' 镜',
         message: '把 ' + n + ' 个草稿/失败分镜逐镜发到' + engName + '视频队列?' + accText
                  + '\n队列串行生成, 每镜一条任务'
-                 + ((engine === 'h3' || engine === 'h3s' || engine === 'h3s25')
-                    ? (engine === 'h3s25'
-                       ? ', 按秒计费 ' + powerPrice('ai_h3s25') + ' 算力/秒 × ' + (Number((state.typeForms.ai_h3s25 || {}).duration) || 15) + ' 秒/镜。'
+                 + ((engine === 'h3' || engine === 'h3s' || ljc)
+                    ? (ljc
+                       ? ', 按秒计费 ' + powerPrice(ljc.type) + ' 算力/秒 × ' + ljDur(engine) + ' 秒/镜。'
                        : ', 按次计费 ' + (engine === 'h3s' ? powerPrice('ai_h3s') : powerPrice('ai_h3')) + ' 算力/镜。')
                     : ', 全程本机执行, 清晰度 ' + resName + '。') })
         .then(async yes => {
           try {
             if (!yes) return;
             const account = engAccKeyOf(acc, sb.account || '');
-            const duration = engine === 'h3s25' ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
+            const duration = ljc ? ljDur(engine)
+                          : engine === 'h3s25' ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
                           : engine === 'h3s' ? (Number((state.typeForms.ai_h3s || {}).duration) || 15) : 15;
             const r = await callApi('sb_shots_video_all', sb.id, account, engine, resolution || '', duration);
             toast(r.msg || (r.ok ? '已入队' : '发起失败'), r.ok ? 'success' : 'error');
@@ -10531,12 +10666,13 @@ const app = createApp({
       if (c.engine === 'doubao') return { text: '豆包引擎不消耗算力, 但会占用豆包账号的免费生成额度', num: 0 };
       let n = sb.shots.filter(s => s.status === 'draft' || s.status === 'failed').length;
       if (!n && !sb.shots.length) n = Number(sb.aiCount) || 4;
-      const isS = c.engine === 'h3s', isS25 = c.engine === 'h3s25';
-      const unit = isS25 ? powerPrice('ai_h3s25') : (isS ? powerPrice('ai_h3s') : powerPrice('ai_h3'));
-      const secs = isS25 ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15) : 15;
-      const num = isS25 ? (n * unit * secs) : (n * unit);
-      const per = isS25 ? ('按秒计费 ' + unit + ' 算力/秒 × ' + secs + ' 秒/镜')
-                        : ('按次计费 ' + unit + ' 算力/镜');
+      const isS = c.engine === 'h3s';
+      const ljc = LJ_ENG[c.engine] || null;
+      const unit = ljc ? powerPrice(ljc.type) : (isS ? powerPrice('ai_h3s') : powerPrice('ai_h3'));
+      const secs = ljc ? ljDur(c.engine) : 15;
+      const num = ljc ? (n * unit * secs) : (n * unit);
+      const per = ljc ? ('按秒计费 ' + unit + ' 算力/秒 × ' + secs + ' 秒/镜')
+                      : ('按次计费 ' + unit + ' 算力/镜');
       return { text: n + ' 镜 · ' + per + ' · 预计 ' + num.toFixed(2).replace(/\.00$/, '') + ' 算力',
                num: num };
     }
@@ -10553,7 +10689,7 @@ const app = createApp({
       const c = sb.orchCfg;
       const acc = c.accMode === 'single' ? String(c.accKey || '') : '';
       // H3 按次计费(0.8 算力/镜): 启动前按真实待生成镜数报总价, 防误触烧钱
-      if (engine === 'h3' || engine === 'h3s' || engine === 'h3s25') {
+      if (engine === 'h3' || engine === 'h3s' || LJ_ENG[engine]) {
         const cost = sbOrchCfgCost();
         const yes = await askConfirm({ title: '启动一键成片', okText: '启动',
           message: (cost.text || '') + '\n\n'
@@ -10561,7 +10697,8 @@ const app = createApp({
         if (!yes) return;
       }
       // 账号固定传空 = 调度器 LRU 自动轮换健康号(2026-11-24), 不跟随工作台手动选号锁死
-      const duration = engine === 'h3s25' ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
+      const duration = LJ_ENG[engine] ? ljDur(engine)
+                      : engine === 'h3s25' ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
                       : engine === 'h3s' ? (Number((state.typeForms.ai_h3s || {}).duration) || 15) : 15;
       const r = await callApi('sb_orch_start', sb.id, engine, acc,
                               c.jy, c.merge, c.assets, resolution || '', duration,
@@ -10586,6 +10723,7 @@ const app = createApp({
       if (o.engine === 'h3') return 'Minimax-H3';
       if (o.engine === 'h3s') return '云端Seedance 2.0 fast';
       if (o.engine === 'h3s25') return '云端Seedance 2.5';
+      if (LJ_ENG[o.engine]) return LJ_ENG[o.engine].label;
       const tier = { '720p': '720P', '1080p': '1080P', '2k': '2K', '4k': '4K' }[o.resolution] || '720P';
       return '豆包 · ' + tier;
     }
@@ -11430,22 +11568,26 @@ const app = createApp({
         goH3: () => dsdPublishGo(shots, 'h3', '', null),
         goH3s: () => dsdPublishGo(shots, 'h3s', '', null),
         goH3s25: () => dsdPublishGo(shots, 'h3s25', '', null),
+        // 2026-12-20: 新增 3 个云端模型
+        goH3s26: () => dsdPublishGo(shots, 'h3s26', '', null),
+        goHappywan: () => dsdPublishGo(shots, 'happywan', '', null),
+        goPixverse: () => dsdPublishGo(shots, 'pixverse', '', null),
       });
     }
     async function dsdPublishGo(shots, engine, resolution, acc) {
       const d = state.dsd;
       const n = shots.length;
-      if (engine === 'h3' || engine === 'h3s' || engine === 'h3s25') {
-        // H3 0.8 / Seedance2.0 1.6 算力/镜 / Seedance2.5 0.36 算力/秒 × 秒数
+      const ljc = LJ_ENG[engine] || null;
+      if (engine === 'h3' || engine === 'h3s' || ljc) {
+        // H3 0.8 / Seedance2.0 1.6 算力/镜 / 云端模型族按秒计费(单价 × 秒数)
         const isS = engine === 'h3s';
-        const isS25 = engine === 'h3s25';
-        const unit = isS25 ? powerPrice('ai_h3s25') : (isS ? powerPrice('ai_h3s') : powerPrice('ai_h3'));
-        const nm = isS25 ? '云端Seedance 2.5' : (isS ? '云端Seedance 2.0 fast' : 'Minimax-H3');
-        const dur = isS25 ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
+        const unit = ljc ? powerPrice(ljc.type) : (isS ? powerPrice('ai_h3s') : powerPrice('ai_h3'));
+        const nm = ljc ? ljc.label : (isS ? '云端Seedance 2.0 fast' : 'Minimax-H3');
+        const dur = ljc ? ljDur(engine)
                     : isS ? (Number((state.typeForms.ai_h3s || {}).duration) || 15) : 15;
-        const cost = (isS25 ? (n * unit * dur) : (n * unit)).toFixed(2).replace(/\.00$/, '');
-        const billText = isS25 ? ('按秒计费 ' + unit + ' 算力/秒 × ' + dur + ' 秒/镜')
-                               : ('按次计费 ' + unit + ' 算力/镜');
+        const cost = (ljc ? (n * unit * dur) : (n * unit)).toFixed(2).replace(/\.00$/, '');
+        const billText = ljc ? ('按秒计费 ' + unit + ' 算力/秒 × ' + dur + ' 秒/镜')
+                             : ('按次计费 ' + unit + ' 算力/镜');
         const yes = await askConfirm({ title: '逐镜发布(' + nm + ')', okText: '发布 ' + n + ' 镜',
           message: '将逐镜发起 ' + n + ' 镜 ' + nm + ' 视频, ' + billText + ', 预计消耗 ' + cost
                  + ' 算力, 比例 9:16, 每镜固定 ' + dur + ' 秒(成片约 ' + (n * dur) + ' 秒)。\n每镜独立任务, 提交撞限流自动排队重试, 出片落本机 downloads。确认发布?' });
@@ -11461,8 +11603,9 @@ const app = createApp({
       }
       d.applyBusy = true;
       try {
-        const account = (engine === 'h3' || engine === 'h3s' || engine === 'h3s25') ? '' : engAccKeyOf(acc, '');
-        const duration = engine === 'h3s25' ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
+        const account = (engine === 'h3' || engine === 'h3s' || ljc) ? '' : engAccKeyOf(acc, '');
+        const duration = ljc ? ljDur(engine)
+                      : engine === 'h3s25' ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
                       : engine === 'h3s' ? (Number((state.typeForms.ai_h3s || {}).duration) || 15) : 15;
         const r = await callApi('canvas_batch_publish', shots, engine, resolution || '', '9:16', account, duration);
         toast(r.msg || (r.ok ? '已逐镜入队' : '发布失败'), r.ok ? 'success' : 'error');
@@ -11518,17 +11661,19 @@ const app = createApp({
         if (![5, 10, 15].includes(Number(f.duration) || 5)) f.duration = 5;
         const badH3sRef = promptRefValidate(f.prompt, { image: f.refImages.length });
         if (badH3sRef) return toast('提示词引用了 ' + badH3sRef + ', 请删除该引用或补传素材', 'warn');
-      } else if (t === 'ai_h3s25') {
-        // 2026-11-30(云端Seedance 2.5): 提示词必填, 图≤9/视频≤3/音频≤3, 时长 4~15 秒
+      } else if (t === 'ai_h3s25' || t === 'ai_h3s26' || t === 'ai_happywan' || t === 'ai_pixverse') {
+        // 2026-12-20: 云端模型族(2.5/2.6/HappyWan/PixVerse V7)统一校验
+        // 提示词必填; 参考素材上限按上游目录; 时长按该模型档位; PixVerse V7 不收参考视频
+        const c = LJ_ENG[t.replace('ai_', '')];
         if (!f.prompt.trim()) return toast('请输入视频画面描述', 'warn');
-        if (f.refImages.length > 9) return toast('参考图最多 9 张, 当前 ' + f.refImages.length + ' 张', 'warn');
-        if (f.refVideos.length > 3) return toast('参考视频最多 3 段, 当前 ' + f.refVideos.length + ' 段', 'warn');
-        if (f.refAudios.length > 3) return toast('参考音频最多 3 段, 当前 ' + f.refAudios.length + ' 段', 'warn');
-        const d = Number(f.duration) || 15;
-        if (d < 4 || d > 15) f.duration = 15;
-        const badH3s25Ref = promptRefValidate(f.prompt, {
-          image: f.refImages.length, video: f.refVideos.length, audio: f.refAudios.length });
-        if (badH3s25Ref) return toast('提示词引用了 ' + badH3s25Ref + ', 请删除该引用或补传素材', 'warn');
+        if (f.refImages.length > c.maxImg) return toast('参考图最多 ' + c.maxImg + ' 张, 当前 ' + f.refImages.length + ' 张', 'warn');
+        if ((f.refVideos || []).length > c.maxVid) return toast('参考视频最多 ' + c.maxVid + ' 段, 当前 ' + (f.refVideos || []).length + ' 段', 'warn');
+        if (f.refAudios.length > c.maxAud) return toast('参考音频最多 ' + c.maxAud + ' 段, 当前 ' + f.refAudios.length + ' 段', 'warn');
+        const d = Number(f.duration) || c.defDur;
+        if (d < c.minDur || d > c.maxDur) f.duration = c.defDur;
+        const badLjRef = promptRefValidate(f.prompt, {
+          image: f.refImages.length, video: (f.refVideos || []).length, audio: f.refAudios.length });
+        if (badLjRef) return toast('提示词引用了 ' + badLjRef + ', 请删除该引用或补传素材', 'warn');
       } else if (t === 'ai_xcdh') {
         // 2026-12-06(无限量视频专区): 提示词必填; 参考图≤9 / 参考视频≤1 / 参考音频≤1
         if (!f.prompt.trim()) return toast('请输入视频画面描述', 'warn');
@@ -11624,7 +11769,8 @@ const app = createApp({
       }
       // 2026-11-02(AI绘图/数字人): 云端出图不依赖豆包账号, 无账号也能用
       if (t !== 'ai_image' && t !== 'ai_dh' && t !== 'ai_music' && t !== 'ai_h3' && t !== 'ai_h3s'
-          && t !== 'ai_h3s25' && t !== 'ai_xcdh' && t !== 'ai_xcdh_img' && t !== 'ai_agnes'
+          && t !== 'ai_h3s25' && t !== 'ai_h3s26' && t !== 'ai_happywan' && t !== 'ai_pixverse'
+          && t !== 'ai_xcdh' && t !== 'ai_xcdh_img' && t !== 'ai_agnes'
           && !(t === 'ai_db_guest' && f.dbg_mode === 'guest')
           && !state.accounts.length && !f.account_key) {
         return toast('请先扫码登录一个豆包账号', 'warn');
@@ -11695,12 +11841,13 @@ const app = createApp({
         params = { ratio: f.ratio || '16:9',
                    duration: Number(f.duration) || 5,
                    ref_images: f.refImages.map(x => x.path) };
-      } else if (t === 'ai_h3s25') {
-        // 云端Seedance 2.5(2026-11-30): 同 H3 中转链路, 参考图/视频/音频走同一 ai/h3_ref_upload
+      } else if (t === 'ai_h3s25' || t === 'ai_h3s26' || t === 'ai_happywan' || t === 'ai_pixverse') {
+        // 2026-12-20: 云端模型族(2.5/2.6/HappyWan/PixVerse V7): 同 H3 中转链路,
+        // 参考图/视频/音频走同一 ai/h3_ref_upload(PixVerse V7 不收参考视频)
         params = { ratio: f.ratio || '16:9',
                    duration: Number(f.duration) || 15,
                    ref_images: f.refImages.map(x => x.path),
-                   ref_videos: f.refVideos.map(x => x.path),
+                   ref_videos: (f.refVideos || []).map(x => x.path),
                    ref_audios: f.refAudios.map(x => x.path) };
       } else if (t === 'ai_xcdh') {
         // 2026-12-06(无限量视频专区): 参考素材带本地绝对路径, 引擎逐个上传换上游素材标识再提交
@@ -12543,6 +12690,8 @@ const app = createApp({
              RB_RATIOS, RB_RESOLUTIONS, RB_PLATFORM_NAME, RB_RES_TIERS, RB_RES_SHORT,
              askConfirm, confirmResolve, fmtTime, fmtDur,
              loadPowerSummary, loadPowerLogs, powerLogReset, powerBizText, powerAiText, powerPrice,
+             // 2026-12-20: 灵境创作视频模型族(时长档位下拉/统一取值)
+             ljDurOpts, ljIs, ljDur, ljUnit, LJ_ENG,
              rkxLoading, rkxStageText, rkxFramePct, rkxElapsedText, rkxHistRows, rkxHistPages,
              rkxEnter, rkxHistory, rkxPickVideo, rkxClearSession,
              rkxFrameStatus, rkxFrameTs, rkxUseOpen, rkxUseGo,

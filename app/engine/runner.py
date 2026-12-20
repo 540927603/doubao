@@ -60,6 +60,11 @@ from . import ai_dh as ai_dh_mod
 from . import ai_h3 as ai_h3_mod
 from . import ai_h3s as ai_h3s_mod
 from . import ai_h3s25 as ai_h3s25_mod
+# 2026-12-20: 灵境创作中转新增 3 个视频模型(执行逻辑共用 ai_ljvideo.py)
+from . import ai_ljvideo as ai_ljvideo_mod
+from . import ai_h3s26 as ai_h3s26_mod
+from . import ai_happywan as ai_happywan_mod
+from . import ai_pixverse as ai_pixverse_mod
 from . import ai_image as ai_image_mod
 from . import ai_music as ai_music_mod
 from . import ai_rb as ai_rb_mod
@@ -620,6 +625,13 @@ class Runner:
         # 2026-11-30: 云端Seedance 2.5 同 H3 中转链路(4~15 秒可选, 按秒计费, 不占豆包账号)
         if type_ == 'ai_h3s25':
             return self._run_ai_h3s25(task, on_progress)
+        # 2026-12-20: 云端Seedance 2.6 / HappyWan / PixVerse V7 同 H3 中转链路(按秒计费)
+        if type_ == 'ai_h3s26':
+            return self._run_ai_lj(task, on_progress, ai_h3s26_mod)
+        if type_ == 'ai_happywan':
+            return self._run_ai_lj(task, on_progress, ai_happywan_mod)
+        if type_ == 'ai_pixverse':
+            return self._run_ai_lj(task, on_progress, ai_pixverse_mod)
         # 2026-12-13: RB工作流(RunningHub 国内/国际) —— 客户自带账号, 本机登录后回传服务器
         if type_ == 'ai_rb':
             return self._run_ai_rb(task, on_progress)
@@ -1172,14 +1184,19 @@ class Runner:
 
     # ── 云端Seedance 2.5(2026-11-30, 与 H3 同中转链路, 4~15 秒可选, 按秒计费) ──
     def _run_ai_h3s25(self, task: dict, on_progress) -> dict:
+        return self._run_ai_lj(task, on_progress, ai_h3s25_mod)
+
+    # ── 云端视频模型族(2026-12-20): 2.6 / HappyWan / PixVerse V7 ──
+    # 与 H3 / 2.5 同一条服务器中转链路, 一律按秒计费(计费在服务端, 本模块不碰)
+    def _run_ai_lj(self, task: dict, on_progress, mod) -> dict:
         _t0 = time.time()
         prompt = (task.get('prompt') or '').strip()
-        _label = '云端Seedance 2.5'
+        _label = getattr(mod, 'label', '云端视频')
         log_fn('任务 #%s 开始: type=%s prompt=%d字 (%s · 服务器中转, 不占豆包账号)'
-               % (task['id'], task.get('type') or 'ai_h3s25', len(prompt), _label))
+               % (task['id'], task.get('type') or '', len(prompt), _label))
         try:
-            result = ai_h3s25_mod.run(task, self._api, on_progress,
-                                      save_params=self._save_params)
+            result = mod.run(task, self._api, on_progress,
+                             save_params=self._save_params)
         except Exception as e:
             log_fn('任务 #%s 执行异常: %s' % (task['id'], e))
             if self.report_fn:

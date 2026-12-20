@@ -1420,12 +1420,16 @@ class ScriptOrch:
         #   h3s=云端Seedance 2.0 fast(1.6 算力/集, 5/10/15s, 只收图≤9)
         #   h3s25=云端Seedance 2.5(0.36 算力/秒 × 秒数, 4~15s, 图≤9/视频≤3/音频≤3)
         engine = str(gen.get('engine') or 'doubao').strip().lower()
-        if engine not in ('h3', 'h3s', 'h3s25', 'dbguest'):
+        # 2026-12-20: 追加 h3s26/happywan/pixverse(灵境创作中转新增的 3 个云端模型)
+        if engine not in ('h3', 'h3s', 'h3s25', 'h3s26', 'happywan', 'pixverse', 'dbguest'):
             engine = 'doubao'
-        ttype = ('ai_h3s25' if engine == 'h3s25' else
-                 ('ai_h3s' if engine == 'h3s' else
-                  ('ai_h3' if engine == 'h3' else
-                   ('ai_db_guest' if engine == 'dbguest' else 'video'))))
+        ttype = ('ai_h3s26' if engine == 'h3s26' else
+                 ('ai_happywan' if engine == 'happywan' else
+                  ('ai_pixverse' if engine == 'pixverse' else
+                   ('ai_h3s25' if engine == 'h3s25' else
+                    ('ai_h3s' if engine == 'h3s' else
+                     ('ai_h3' if engine == 'h3' else
+                      ('ai_db_guest' if engine == 'dbguest' else 'video')))))))
         composed = self._episode_prompt(script, ep, gen, engine)
         params = {'ratio': str(gen.get('ratio') or '16:9'), 'script_id': sid,
                   'script_role': 'ep_video', 'ep_id': int(ep_id),
@@ -1448,7 +1452,8 @@ class ScriptOrch:
             params['portrait_stylize'] = 'auto'
         if composed['ref_images']:
             # 参考图上限: ai_h3 8 张, 豆包/豆包VIP通道/ai_h3s 9 张
-            params['ref_images'] = composed['ref_images'][:8 if engine == 'h3' else 9]
+            lj_max = {'h3s25': 10, 'h3s26': 10, 'happywan': 50, 'pixverse': 30}.get(engine, 9)
+            params['ref_images'] = composed['ref_images'][:8 if engine == 'h3' else lj_max]
         tid = self._queue.add_task(ttype, composed['prompt'], '', params)
         self.store.update_episode(ep_id, status='submitted', video_task_id=tid,
                                   video_path='', error='',
