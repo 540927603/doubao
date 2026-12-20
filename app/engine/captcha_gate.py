@@ -15,20 +15,30 @@
 import ctypes
 import sys
 import threading
+import time
 
 CHROME_CLASS_PREFIX = 'Chrome_WidgetWin_1'
 HWND_TOPMOST = -1
 HWND_NOTOPMOST = -2
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
+SWP_NOACTIVATE = 0x0010
 SWP_SHOWWINDOW = 0x0040
 SW_RESTORE = 9
 SW_MINIMIZE = 6
+GWL_EXSTYLE = -20
+WS_EX_TOPMOST = 0x00000008
 # 豆包页面标题标记: 弹校验时给页面打的账号标记(「收回浏览器」按它认领窗口)
 CAPTCHA_MARKER = '【待人机校验】'
 # manager._move_window 把窗口放到屏幕的哪个位置 —— 置顶兜底时按这个位置认领窗口
 MOVE_LEFT = 30
 MOVE_TOP = 30
+# 2026-12-20 复查: EXE 遮罩上的「收回浏览器」卡片在**屏幕正中间**(EXE 窗口居中,
+# 卡片在窗口居中)。浏览器一旦置顶就正好压住它 → 客户看不见也点不到那个按钮,
+# 功能等于没有。所以置顶前把浏览器挪到屏幕一侧, 给中间让出位置。
+CARD_KEEP_CLEAR_W = 300     # 卡片半宽(按 560 宽估)
+CARD_KEEP_CLEAR_H = 200     # 卡片半高
+MIN_DOCK_WIDTH = 520        # 浏览器窄于此就别挪了(九宫格会显示不下)
 
 
 class CaptchaGate:
@@ -104,6 +114,21 @@ def _user32():
                                         ctypes.c_int, ctypes.c_int, ctypes.c_int,
                                         ctypes.c_uint]
         user32.SetWindowPos.restype = ctypes.c_bool
+        # 2026-12-20 复查: 「收回浏览器」要**真的收回才算成功**。Win32 失败只返回
+        # FALSE、不抛异常 → 光看返回值会误判成功(遮罩被解锁, 浏览器还压着 EXE)。
+        # 收回后回头校验窗口状态: 窗口还在? 最小化了? 置顶摘掉了?
+        user32.IsIconic.argtypes = [wintypes.HWND]
+        user32.IsIconic.restype = ctypes.c_bool
+        user32.IsWindow.argtypes = [wintypes.HWND]
+        user32.IsWindow.restype = ctypes.c_bool
+        try:
+            user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+            user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+        except Exception:  # noqa: BLE001 老系统没有 64 位版本 → 退 32 位接口
+            user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+            user32.GetWindowLongW.restype = ctypes.c_long
+        user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+        user32.GetSystemMetrics.restype = ctypes.c_int
         user32.SetForegroundWindow.argtypes = [wintypes.HWND]
         user32.SetForegroundWindow.restype = ctypes.c_bool
         user32.EnumWindows.argtypes = [
@@ -188,7 +213,8 @@ def restore_page_title(page, old_title: str) -> bool:
         return False
 
 
-def _pick_chrome_window(hint: str = '', marker: str = '', allow_positional: bool = True):
+def _pick_chrome_window(hint: str = '', marker: str = '', allow_positional: bool = True,
+                        allow_foreground: bool = True):
     """认领要操作的那个豆包浏览器窗口 → (hwnd, title, pid, rect) 或 None。
 
     认领策略(与「置顶」共用, 抽出来给「收回」复用):
@@ -198,6 +224,13 @@ def _pick_chrome_window(hint: str = '', marker: str = '', allow_positional: bool
       ④ 兜底: 屏幕上、且最靠近 manager 调屏用的 (30, 30) 的那个窗口
          (别的账号窗口还留在屏幕外 -32000, 会被这一条筛掉)。
          「收回」时关掉这条 —— 收回会动到别的账号的窗口。
+
+    2026-12-20 复查补:
+      · allow_foreground=False → 连「前台窗口」都不认。收回是 UI 线程调的, 那一刻
+        焦点不一定在 EXE 上(客户刚点完按钮、或者别的窗口抢了焦点), 前台分支会
+        误抓客户自己的 Chrome 或别的账号的窗口。
+      · 「收回」时 marker 也要置空: 目标窗口标题含 hint, hint 分支必然先命中 →
+        marker 分支数学上**只会命中别的账号的窗口**(等于随机收走别人的校验窗口)。
     """
     user32 = _user32()
     if user32 is None:
@@ -210,7 +243,7 @@ def _pick_chrome_window(hint: str = '', marker: str = '', allow_positional: bool
         fg = int(user32.GetForegroundWindow() or 0)
     except Exception:  # noqa: BLE001
         fg = 0
-    if fg:
+    if fg and allow_foreground:
         for w in wins:
             if w[0] == fg:
                 target = w
@@ -241,6 +274,48 @@ def _pick_chrome_window(hint: str = '', marker: str = '', allow_positional: bool
     return target
 
 
+def _dock_chromium_aside(user32, hwnd) -> bool:
+    """把浏览器窗口挪到屏幕左侧, 给屏幕正中间(EXE 的提示卡片)让出位置。
+
+    背景: 校验弹窗里那个「收回浏览器」按钮在 EXE 窗口正中间, 而浏览器被置顶后
+    正好盖住整个屏幕中央 → 客户根本点不到那个按钮, 整个「收回浏览器」就废了。
+    这里把浏览器挪到左边一块, 卡片区域就露出来了(两边同时可见)。
+
+    屏幕太窄(挪完宽度不够显示九宫格)时**不挪**, 保持原样, 别把校验页搞得更难用。
+    """
+    try:
+        from ctypes import wintypes
+        sw = int(user32.GetSystemMetrics(0) or 0)      # SM_CXSCREEN
+        sh = int(user32.GetSystemMetrics(1) or 0)      # SM_CYSCREEN
+    except Exception:  # noqa: BLE001
+        return False
+    if sw <= 0 or sh <= 0:
+        return False
+    try:
+        rect = wintypes.RECT()
+        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            return False
+        cur_w = int(rect.right - rect.left)
+        cur_h = int(rect.bottom - rect.top)
+    except Exception:  # noqa: BLE001
+        return False
+    if cur_w <= 0 or cur_h <= 0:
+        return False
+    zone_l = sw // 2 - CARD_KEEP_CLEAR_W
+    dock_w = min(cur_w, zone_l - 20)
+    if dock_w < MIN_DOCK_WIDTH:
+        return False          # 屏幕太窄, 挪了九宫格显示不下 → 保持原样
+    dock_h = min(cur_h, max(200, sh - 40))
+    x = 10
+    y = max(0, min(int(rect.top), max(0, sh - dock_h)))
+    try:
+        # HWND_NOTOPMOST 顺带把置顶摘掉, 等下再置顶(顺序: 先挪位置, 再置顶)
+        return bool(user32.SetWindowPos(hwnd, HWND_NOTOPMOST, x, y, dock_w, dock_h,
+                                        SWP_NOACTIVATE))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def raise_chromium_above_exe(hint: str = '') -> dict:
     """把豆包浏览器窗口提到 EXE 之上(HWND_TOPMOST)。
 
@@ -259,6 +334,9 @@ def raise_chromium_above_exe(hint: str = '') -> dict:
     hwnd = target[0]
     try:
         user32.ShowWindow(hwnd, SW_RESTORE)
+        # 2026-12-20 复查: 置顶前先把窗口挪到一侧 —— 不挪的话浏览器会正好压住
+        # EXE 遮罩上那个「收回浏览器」按钮(在屏幕正中间), 客户点不到。
+        docked = _dock_chromium_aside(user32, hwnd)
         user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
                             SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
         try:
@@ -267,7 +345,7 @@ def raise_chromium_above_exe(hint: str = '') -> dict:
             pass
     except Exception as e:  # noqa: BLE001
         return {'ok': False, 'msg': '置顶失败: %s' % str(e)[:80]}
-    return {'ok': True, 'hwnd': hwnd, 'title': target[1]}
+    return {'ok': True, 'hwnd': hwnd, 'title': target[1], 'docked': bool(docked)}
 
 
 def retract_chromium(hint: str = '', marker: str = CAPTCHA_MARKER) -> dict:
@@ -282,18 +360,49 @@ def retract_chromium(hint: str = '', marker: str = CAPTCHA_MARKER) -> dict:
     user32 = _user32()
     if user32 is None:
         return {'ok': False, 'msg': '非 Windows 平台, 无法收回浏览器窗口'}
-    target = _pick_chrome_window(hint, marker=marker, allow_positional=False)
+    # ⚠ 2026-12-20 复查: marker 兜底分支数学上只会命中别的账号的窗口 → 收回时不认。
+    #   前台窗口也不认(收回是 UI 线程调的, 焦点不一定在 EXE 上)。
+    target = _pick_chrome_window(hint, marker='', allow_positional=False,
+                                 allow_foreground=False)
     if target is None:
         return {'ok': False, 'msg': '没有找到可收回的浏览器窗口'}
     hwnd = target[0]
     try:
+        if not user32.IsWindow(hwnd):
+            return {'ok': False, 'msg': '浏览器窗口已不存在, 请重新打开校验'}
         # 先摘置顶再最小化: 只最小化的话, 窗口仍可能压在 EXE 上面
+        # SWP_NOACTIVATE: 收回的瞬间别把焦点抢走(否则 EXE 闪一下)
         user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
-                            SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
         user32.ShowWindow(hwnd, SW_MINIMIZE)
     except Exception as e:  # noqa: BLE001
         return {'ok': False, 'msg': '收回失败: %s' % str(e)[:80]}
+    # ⚠ 2026-12-20 复查(需求原话「收回成功才解锁」): Win32 失败只返回 FALSE 不抛异常,
+    #   原来这里无条件 return ok=True → 收回失败前端也会把遮罩关掉, 浏览器还压着 EXE,
+    #   而且按钮已经消失没法重试 = 卡死。现在回头校验窗口状态, 真的收回了才算成功。
+    try:
+        time.sleep(0.08)          # 等窗口状态落定
+        if not user32.IsWindow(hwnd):
+            return {'ok': False, 'msg': '浏览器窗口已不存在, 请重新打开校验'}
+        if not user32.IsIconic(hwnd):
+            return {'ok': False, 'msg': '浏览器窗口没能最小化(可能被系统拦截), 请重试'}
+        st = _ex_style(user32, hwnd)
+        if st is not None and (int(st) & WS_EX_TOPMOST):
+            return {'ok': False, 'msg': '没能摘掉置顶, 浏览器仍压在程序上, 请重试'}
+    except Exception as e:  # noqa: BLE001
+        return {'ok': False, 'msg': '收回状态校验失败: %s' % str(e)[:80]}
     return {'ok': True, 'hwnd': hwnd, 'title': target[1]}
+
+
+def _ex_style(user32, hwnd) -> int:
+    """取窗口的扩展样式(判断还挂着 TOPMOST 没有); 取不到返回 None。"""
+    try:
+        fn = getattr(user32, 'GetWindowLongPtrW', None) or getattr(user32, 'GetWindowLongW', None)
+        if fn is None:
+            return None
+        return int(fn(int(hwnd), GWL_EXSTYLE))
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def restore_chromium_zorder() -> dict:

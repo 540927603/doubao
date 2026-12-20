@@ -737,6 +737,7 @@ const app = createApp({
         libPullLoading: false,
         pullRows: [],           // 收藏弹窗里的分镜作品候选(sb_projects 全量)
         _mkTitle: '',           // 转漫剧弹窗里来源书名(占位符展示用)
+        _mkNovel: null,         // 转漫剧弹窗的目标小说(不在列表里时单独兜底, 不污染 novels)
       },
       // ── 无限画布(2026-11-05): 分镜板拖拽编排 → 拼提示词 → 复用豆包视频链路建单 ──
       // 数据口径与服务端 CanvasProject 对齐: 节点={id,x,y,title,prompt,duration,
@@ -1140,6 +1141,20 @@ const app = createApp({
       const j = resultOf(state.prodRow);
       return String(j.lastText || j.text || '').slice(0, 3000);
     });
+    // 本机文件 → file:// URL(2026-12-20 视频专区-H3「成片播不出来」根因修复)
+    // 客户端界面是 pywebview 加载的 file://…/ui/index.html; 直接把 Windows 绝对路径
+    // 当 <video>/<img> 的 src, Chromium 按 WHATWG URL 解析会当成 "c:xxx" 未知协议 →
+    // 媒体加载静默失败(界面上就是一个黑方块, 文件其实早就下到本机了)。
+    // 这里统一转成 file:///C:/… 形式, Windows/macOS 通吃。
+    function localFileUrl(p) {
+      let s = String(p == null ? '' : p).trim();
+      if (!s) return '';
+      if (/^(https?:|file:|blob:|data:)/i.test(s)) return s;
+      s = s.replace(/\\/g, '/');
+      if (/^[a-zA-Z]:\//.test(s)) return 'file:///' + s;   // C:/... → file:///C:/...
+      if (s.charAt(0) !== '/') s = '/' + s;                 // 相对路径 → 绝对
+      return 'file://' + s;
+    }
     const accountOptions = computed(() =>
       state.accounts.map(a => {
         const label = a.name || a.key.slice(0, 10);
@@ -11032,8 +11047,11 @@ const app = createApp({
       if (!r.ok) return toast(r.msg || '保存失败', 'error');
       state.manga.nvDlg = false;
       toast(f.id ? '设定已保存' : '小说已创建, 先「生成大纲」或手动加章', 'success');
-      if (!f.id && r.data && r.data.id) { mnNovels(); mnOpen(r.data.id); }   // 新书要先进列表, 否则「一键转漫剧」的下拉里没有它(2026-12-20)
-      else { mnNovels(); if (state.manga.id) mnDetail(); }
+      // 新书要先进列表, 否则「一键转漫剧」的下拉里没有它(2026-12-20)
+      // ⚠ 2026-12-20 复查: 这两个调用原来都没 await → 新建完立刻点「一键转漫剧」时
+      //   mg.proj 可能还是 null(列表还没回包), 只能靠兜底救。改成串行, 时序上有保证。
+      if (!f.id && r.data && r.data.id) { await mnNovels(); await mnOpen(r.data.id); }
+      else { await mnNovels(); if (state.manga.id) await mnDetail(); }
     }
     async function mnOpen(id) {
       state.manga.id = id;
@@ -11172,21 +11190,33 @@ const app = createApp({
       const mg = state.manga;
       const nid = nv ? nv.id : (mg.proj ? mg.proj.id : 0);
       const ntitle = nv ? nv.title : (mg.proj ? mg.proj.title : '');
-      // 2026-12-20(客户反馈「一键转漫剧默认选到旧小说」): 没有明确来源时默认选**最新一本**
-      // (列表按 updated_at DESC, 第 0 项即最新); 并且保证这本出现在下拉选项里 ——
-      // 目标不在选项里时 x-select 匹配不到, 下拉框会显示空白或显示成上一本。
-      const latest = (mg.novels || [])[0] || null;
+      // 2026-12-20(客户反馈「一键转漫剧默认选到旧小说」): 没有明确来源时默认选**最新建的一本**。
+      // ⚠ 复查修正: 列表服务端是按 updated_at DESC 排的, 而"最近更新"≠"最近创建" ——
+      //   旧书的后台任务(大纲/正文)一完成就会把它的 updated_at 顶到最新, 于是这里
+      //   又选回旧书, 客户报的原问题在另一条路径上复现。这里自己按 created_at DESC 重排。
+      const byNewest = (mg.novels || []).slice().sort((a, b) => {
+        const ca = Number(a.created_at || 0), cb = Number(b.created_at || 0);
+        if (ca && cb && ca !== cb) return cb - ca;
+        return (Number(b.id || 0) - Number(a.id || 0));
+      });
+      const latest = byNewest[0] || null;
       const pickId = nid || (latest ? latest.id : 0);
       const pickTitle = ntitle || (latest ? latest.title : '');
-      if (pickId && !(mg.novels || []).some(n => n.id === pickId)) {
-        mg.novels = [{ id: pickId, title: pickTitle || ('小说 #' + pickId) }].concat(mg.novels || []);
-      }
+      // 目标不在列表里(刚建还没刷新) → 只把它加进下拉选项, **不污染 mg.novels**
+      // (污染会在小说列表里多出一行"题材—、状态草稿、更新时间空"的假行)
+      mg._mkNovel = (pickId && !(mg.novels || []).some(n => Number(n.id) === Number(pickId)))
+        ? { id: pickId, title: pickTitle || ('小说 #' + pickId) } : null;
       mg.mkForm = { novel_id: pickId, title: '', preset_key: 'xianxia3d', style_custom: '' };
       mg._mkTitle = pickTitle || '';
       mg.mkDlg = true;
     }
     async function mnMkSave() {
-      const f = state.manga.mkForm;
+      // ⚠ 2026-12-20 复查修一个致命 bug: 原来这里直接用 state.manga.mkForm, 函数里
+      //   根本没有 mg 这个变量 → 走到下面 mg.nextDlg = {...} 就抛 ReferenceError,
+      //   结果: 作品建好了、页面也跳过去了, 但「下一步: 正文怎么变成分镜」那张卡
+      //   **永远弹不出来** —— 客户被扔进陌生工作台, 正是"看不懂"的根因。
+      const mg = state.manga;
+      const f = mg.mkForm;
       const nid = Number(f.novel_id) || 0;
       if (!nid) return toast('请选择要转漫剧的小说', 'warn');
       state.manga.mkSaving = true;
@@ -11204,8 +11234,11 @@ const app = createApp({
       const pid = (r.data && r.data.project_id) || 0;
       if (pid) {
         goPage('sb'); sbOpen(pid);
+        // 作品名兜底用**下拉里选的那本小说**的书名(不是当前打开的那本, 否则选别的书会显示错)
+        const _nv = (mg.novels || []).find(n => Number(n.id) === nid)
+                  || (mg._mkNovel && Number(mg._mkNovel.id) === nid ? mg._mkNovel : null);
         mg.nextDlg = { show: true, pid: pid,
-                       title: (f.title || '').trim() || (mg.proj && mg.proj.title) || '',
+                       title: (f.title || '').trim() || (_nv && _nv.title) || (mg.proj && mg.proj.title) || '',
                        chapters: (r.data && r.data.chapters) || 0,
                        truncated: !!(r.data && r.data.truncated) };
       }
@@ -11230,6 +11263,118 @@ const app = createApp({
       sbAiOpen('generate');
     }
     function mnNextClose() { state.manga.nextDlg.show = false; }
+    // ═══ 漫剧流程步骤条(2026-12-20 客户第二次反馈「流程还是看不懂」) ═══
+    // 原来顶部只有一堵 ①②③ 的文字墙 —— 现在换成 7 张卡片, 每张都写清四件事:
+    //   这一步做什么 / 收什么钱 / 现在到哪一步 / 点了直接跳过去。
+    // 状态全部来自真实数据(小说列表 / 大纲 / 章节统计 / 漫剧作品 / 分镜), 不写死。
+    function mnFlowSteps() {
+      const mg = state.manga;
+      const novels = mg.novels || [];
+      const proj = mg.proj || null;
+      const stats = mg.stats || null;
+      const works = mg.works || [];
+      const work = works[0] || null;                 // 最近一个漫剧作品
+      const pid = (work && work.id) || (mg.nextDlg && mg.nextDlg.pid) || 0;
+      const inWork = (state.page === 'sb' && state.sb.id === pid && !!state.sb.proj);
+      const shots = inWork ? (state.sb.shots || []) : [];
+      const shotAll = shots.length;
+      const shotDone = shots.filter(s => s.status === 'done' && s.video_path).length;
+      const shotRun = shots.filter(s => s.status === 'queued' || s.status === 'processing').length;
+      const shotKnown = (work && Number(work.shot_count)) || shotAll;
+      const S = [];
+
+      S.push({
+        key: 'novel', no: 1, title: '写小说设定',
+        desc: '填书名、主角、性格、世界观、冲突、文风 —— 存在本机，不花钱',
+        fee: 'free', feeText: '免费',
+        state: novels.length ? 'done' : 'todo',
+        stateText: novels.length ? ('已建 ' + novels.length + ' 本') : '还没开始',
+        actText: mg.id ? '回到列表' : (novels.length ? '管理小说' : '新建小说'),
+        primary: !novels.length,
+        act: function () { if (mg.id) mnBack(); else if (!novels.length) mnNewOpen(); else mnNovels(); }
+      });
+
+      const bpDoing = !!(proj && proj.status === 'blueprinting');
+      const bpDone = !!(proj && proj.blueprint);
+      S.push({
+        key: 'bp', no: 2, title: '生成全书大纲',
+        desc: 'AI 按你的设定先排出章节结构 —— 这一步只排结构，不写正文',
+        fee: 'dou', feeText: '用豆包号额度',
+        state: bpDoing ? 'doing' : (bpDone ? 'done' : 'todo'),
+        stateText: bpDoing ? '生成中…' : (bpDone ? '大纲已生成' : (proj ? '待生成' : '先完成第 1 步')),
+        actText: bpDone ? '看 / 改大纲' : (proj ? '生成大纲' : ''),
+        primary: !!proj && !bpDone && !bpDoing,
+        act: function () { if (bpDone) mnBpOpen(); else if (proj) mnBlueprint(); }
+      });
+
+      const cc = (stats && Number(stats.chapter_count)) || 0;
+      const cd = (stats && Number(stats.chapter_done)) || 0;
+      S.push({
+        key: 'text', no: 3, title: '逐章写正文',
+        desc: '按大纲一章一章写正文，中途可停、随时能改',
+        fee: 'dou', feeText: '用豆包号额度',
+        state: cc ? (cd >= cc ? 'done' : 'doing') : 'todo',
+        stateText: cc ? ('已写 ' + cd + ' / ' + cc + ' 章') : (proj ? '待生成' : '先做第 2 步'),
+        actText: (proj && cc && cd < cc) ? '批量写正文' : '',
+        primary: !!(proj && cc && cd < cc),
+        act: function () { mnStartAll(); }
+      });
+
+      S.push({
+        key: 'mk', no: 4, title: '转成漫剧',
+        desc: '用正文建一个分镜作品并套一套画面风格 —— 这一步不花钱',
+        fee: 'free', feeText: '免费',
+        state: works.length ? 'done' : 'todo',
+        stateText: works.length ? ('已建 ' + works.length + ' 个作品') : '还没转',
+        actText: '一键转漫剧', primary: !works.length,
+        act: function () { mnMkOpen(); }
+      });
+
+      S.push({
+        key: 'split', no: 5, title: '把正文拆分镜',
+        desc: '正文切成一句一镜：按标点拆免费零扣费，AI 分镜更准但扣算力',
+        fee: 'mix', feeText: '免费 或 扣算力',
+        state: shotKnown ? 'done' : 'todo',
+        stateText: shotKnown ? ('已拆 ' + shotKnown + ' 镜') : (pid ? '还没拆' : '先做第 4 步'),
+        actText: pid ? '免费拆镜' : '',
+        primary: !!pid && !shotKnown,
+        act: function () { mnGoSplit(pid); }
+      });
+
+      S.push({
+        key: 'video', no: 6, title: '逐镜生成视频',
+        desc: '每一镜单独出一条视频：走豆包号，或用云端算力',
+        fee: 'mix', feeText: '豆包额度 或 算力',
+        state: shotAll ? (shotDone >= shotAll ? 'done' : (shotRun ? 'doing' : 'todo')) : 'todo',
+        stateText: shotAll ? ('已出 ' + shotDone + ' / ' + shotAll + ' 条') : (pid ? '还没发起' : '先做第 5 步'),
+        actText: pid ? '去逐镜发起' : '',
+        primary: !!pid && !!shotAll && shotDone < shotAll,
+        act: function () { mnGoSb(pid); }
+      });
+
+      S.push({
+        key: 'export', no: 7, title: '导出成片',
+        desc: '把分镜拼成一条完整视频，导出剪映草稿',
+        fee: 'free', feeText: '免费',
+        state: (shotAll && shotDone >= shotAll) ? 'done' : 'todo',
+        stateText: (shotAll && shotDone >= shotAll) ? '可以导出了' : '等视频出完',
+        actText: pid ? '去导出' : '',
+        primary: false,
+        act: function () { mnGoSb(pid); }
+      });
+      return S;
+    }
+    function mnGoSb(pid) {
+      if (!pid) return;
+      goPage('sb');
+      sbOpen(pid);
+    }
+    async function mnGoSplit(pid) {
+      if (!pid) return;
+      goPage('sb');
+      await sbOpen(pid);        // sbOpen 里已 await sbLoadDetail(正文/分镜都到齐)
+      sbSplitOpen();
+    }
     // ── 漫剧作品(source=manga 分镜作品) ──
     async function mnWorks() {
       state.manga.worksLoading = true;
@@ -11371,7 +11516,13 @@ const app = createApp({
     function mnChCn(s) { return MN_CH_CN[s] || s || '待生成'; }
     function mnKindCn(k) { return MN_KIND_CN[k] || k || ''; }
     function mnNovelOpts() {
-      return state.manga.novels.map(n => ({ value: n.id, label: n.title || ('#' + n.id) }));
+      const rows = (state.manga.novels || []).map(n => ({ value: n.id, label: n.title || ('#' + n.id) }));
+      // 转漫剧弹窗的目标小说可能还没进列表 → 补进选项首位(只补选项, 不动 novels 本身)
+      const extra = state.manga._mkNovel;
+      if (extra && !rows.some(o => String(o.value) === String(extra.id))) {
+        rows.unshift({ value: extra.id, label: extra.title || ('#' + extra.id) });
+      }
+      return rows;
     }
     function mnPresetName(key) {
       const p = (state.manga.presets || []).find(x => x.key === key);
@@ -11783,6 +11934,16 @@ const app = createApp({
         // 白占一个队列位。这里补拉一次档位, 还是空就直接拦住。
         if (!f.preset) {
           await loadXcdhPresets(true);
+          if (!f.preset) return toast('请先选择档位(档位列表拉取失败, 请稍后再试)', 'warn');
+        } else if ((state.xcdhPresets || []).length
+                   && !state.xcdhPresets.some(p => p.preset === f.preset)) {
+          // 档位 id 可能已被上游下架(「一键重试」旧任务时最常见) → 确认它还在当前列表里。
+          // loadXcdhPresets 会把失效档位自动换成第一个可用档位, 这里负责告诉用户换了。
+          const _oldPreset = f.preset;
+          await loadXcdhPresets(true);
+          if (f.preset !== _oldPreset) {
+            toast('原来选的档位已失效, 已自动换成当前可用档位, 请确认后再提交', 'warn');
+          }
           if (!f.preset) return toast('请先选择档位(档位列表拉取失败, 请稍后再试)', 'warn');
         }
         // 本板块单独按套餐开通(不拦卡密激活): 没开通直接弹购买框
@@ -12289,6 +12450,10 @@ const app = createApp({
     // run_ms = 队列层累加的本机实际运行时间(毫秒); 运行中的任务 = run_ms + 当前这一段。
     // 老记录没有 run_ms → 退回原来的墙钟口径(created_at → finished_at)。
     function fmtDur(row) {
+      // 2026-12-20 复查: 退回 pending 的任务(僵死重排 / 自动重试)还没真正开跑,
+      // 但它的 started_at 还留着旧值 → 耗时列会一路涨, 重新派发时又突然变小。
+      // 这里直接按"没开跑"处理(服务端那两处回队列也会清 started_at, 双保险)。
+      if (String((row || {}).status || '') === 'pending') return '未开始';
       // 2026-12-20(视频专区-H3 用户反馈「耗时算得不对」): 之前用 run_ms>0 判断分支,
       // 第一段还没累加(run_ms 还是 0)时退回了墙钟(created_at→now) —— 把「本地队列
       // 等位 + exe 关掉的那段时间」也算进去了, 任务一结束数字还会突然变小。
@@ -12331,9 +12496,17 @@ const app = createApp({
     function taskChip(row) {
       const r = row || {};
       const p = String(r.progress || '');
+      // 等位中(上游任务位满): 引擎进度文案见 ai_xcdh.py submit_with_queue
       if (r.status === 'running' && (p.indexOf('排队等待') >= 0 || p.indexOf('任务位已满') >= 0
-          || p.indexOf('前面还有') >= 0 || p.indexOf('提交排队中') >= 0)) {
+          || p.indexOf('前面还有') >= 0 || p.indexOf('提交排队中') >= 0
+          || p.indexOf('并发位已满') >= 0 || p.indexOf('上游限流') >= 0
+          || p.indexOf('还在排队') >= 0)) {
         return { cls: 'warn', txt: '等位中' };
+      }
+      // 提交阶段(还没发出去 / 在重试): 别谎报"生成中" —— 客户会以为已经在出片
+      if (r.status === 'running' && (p.indexOf('提交重试中') >= 0
+          || p.indexOf('恢复上次任务') >= 0 || p.indexOf('正在提交') >= 0)) {
+        return { cls: 'warn', txt: '提交中' };
       }
       if (r.status === 'pending') return { cls: '', txt: '排队等位' };
       return statusChip(r.status);
@@ -12911,7 +13084,7 @@ const app = createApp({
              // 豆包批量视频(2026-12-15)
              bvRefresh, bvPickProject, bvPickPrompts, bvPickAssets, bvBuild, bvStart, bvStop, bvRetryPrepare, bvMarkRework, bvOpenFolder, bvCreateSample, bvChip, bvBatchLabel, bvCopy,
              aiBatchCount,
-             prodNowmFiles, prodWmFiles, prodText, fmtWait, taskChip,
+             prodNowmFiles, prodWmFiles, prodText, fmtWait, taskChip, localFileUrl,
              toast, toastIcon, toastIcoName, doLogin, doRegister, doLogout, doRedeem, doChangePwd, refreshMe,
              backToLogin, openRedeem, doUpdate, updateOpenInstaller, updateOpenFolder, retryUpdate, exportDiagnose, openTutorial, tutPrev, tutNext, goPage,
              toggleGroup, groupHasOn,
@@ -13088,6 +13261,7 @@ const app = createApp({
              mnChOpen, mnChSave, mnChDel, mnChGen,
              mnStartAll, mnStopAuto, mnExport, mnMkOpen, mnMkSave,
              mnNextSplit, mnNextAi, mnNextClose,
+             mnFlowSteps, mnGoSb, mnGoSplit,
              mnWorks, mnWorksOpen, mnWorksDel,
              mnLib, mnLibOpen, mnLibSave, mnLibDel, mnLibImg,
              mnLibToggle, mnLibSelCount, mnLibToProjOpen, mnLibToProjGo,

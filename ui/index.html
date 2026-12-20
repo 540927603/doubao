@@ -2380,7 +2380,7 @@
                   <span class="chip" :class="taskChip(row).cls"><span class="d"></span>{{ taskChip(row).txt }}</span>
                   <button v-if="row.status==='failed'" class="lnk fd-view-lnk" @click="openFailView(row)">查看失败</button>
                 </span>
-                <span class="c dim" :title="row.progress">{{ row.progress || fmtWait(row) || '—' }}</span>
+                <span class="c dim" :title="row.progress">{{ fmtWait(row) || row.progress || '—' }}</span>
                 <span class="c dim" :title="fmtResult(row)">{{ fmtResult(row) || '—' }}</span>
                 <span class="c dim">{{ fmtDur(row) }}</span>
                 <span class="c dim">{{ fmtTime(row.created_at) }}</span>
@@ -3544,19 +3544,19 @@
               </div>
               <div class="sb-flow">
                 <div class="sb-step"><span class="no">1</span>
-                  <div><div class="tt">剧本文案</div><div class="dd">粘贴脚本 / 剧情梗概</div></div></div>
+                  <div><div class="tt">剧本文案<span class="fee free">免费</span></div><div class="dd">粘贴脚本 / 剧情梗概</div></div></div>
                 <span class="sb-arrow">→</span>
                 <div class="sb-step"><span class="no">2</span>
-                  <div><div class="tt">AI 分镜</div><div class="dd">自动拆镜头 + 归纳资产</div></div></div>
+                  <div><div class="tt">拆分镜<span class="fee free">按标点免费</span></div><div class="dd">按句读切成一镜一句；想更准可用 AI 分镜（扣算力）</div></div></div>
                 <span class="sb-arrow">→</span>
                 <div class="sb-step"><span class="no">3</span>
-                  <div><div class="tt">资产库 @引用</div><div class="dd">角色 / 场景 / 道具统一形象</div></div></div>
+                  <div><div class="tt">资产库 @引用<span class="fee free">免费</span></div><div class="dd">角色 / 场景 / 道具统一形象</div></div></div>
                 <span class="sb-arrow">→</span>
                 <div class="sb-step"><span class="no">4</span>
-                  <div><div class="tt">逐镜视频</div><div class="dd">本机豆包串行生成, 不经服务器</div></div></div>
+                  <div><div class="tt">逐镜视频<span class="fee dou">豆包额度</span></div><div class="dd">本机豆包串行生成, 不经服务器</div></div></div>
                 <span class="sb-arrow">→</span>
                 <div class="sb-step"><span class="no">5</span>
-                  <div><div class="tt">剪映草稿</div><div class="dd">直写本地草稿, 打开剪映即见</div></div></div>
+                  <div><div class="tt">剪映草稿<span class="fee free">免费</span></div><div class="dd">直写本地草稿, 打开剪映即见</div></div></div>
               </div>
             </div>
 
@@ -4530,10 +4530,28 @@
               <button class="seg-i" :class="{on: manga.tab==='works'}" @click="manga.tab='works'; mnWorks()">🎬 漫剧作品</button>
               <button class="seg-i" :class="{on: manga.tab==='lib'}" @click="manga.tab='lib'; mnLib()">🗂 全局素材库</button>
             </div>
-            <div class="vhint mt8" style="line-height:1.9">
-              流程: ① 写小说(免费) → ② 生成大纲(烧豆包号额度) → ③ 逐章正文(烧豆包号额度) → ④ 一键转漫剧(免费)
-              → ⑤ 拆镜(「按标点拆镜」免费 / 「AI 分镜」扣服务器算力) → ⑥ 逐镜出视频(豆包号额度或云端算力) → ⑦ 导出成片(免费)。<br>
-              转成漫剧后, 小说正文会带进「剧本分镜」工作台; 已有正文想零成本变成一镜一镜, 用「按标点拆镜」即可(不用 AI 分镜、不用一键成片)。
+            <!-- 流程步骤条(2026-12-20 客户第二次反馈「还是看不懂」):
+                 原来这里只有一堵 ①②③ 的文字墙 → 改成 7 张卡片, 每张写清
+                 这一步做什么 / 收什么钱 / 现在到哪一步 / 点了直接跳过去。
+                 状态全部来自真实数据(小说/大纲/章节/作品/分镜), 不写死。 -->
+            <div class="mn-flow">
+              <div v-for="s in mnFlowSteps()" :key="s.key" class="mn-step" :class="'st-' + s.state">
+                <div class="mn-no">{{ s.no }}</div>
+                <div class="mn-bd">
+                  <div class="mn-tt">{{ s.title }}</div>
+                  <div class="mn-ds">{{ s.desc }}</div>
+                  <div class="mn-tags">
+                    <span class="mn-fee" :class="'fee-' + s.fee">{{ s.feeText }}</span>
+                    <span class="mn-state" :class="'st-' + s.state">{{ s.stateText }}</span>
+                  </div>
+                </div>
+                <button v-if="s.actText" class="btn sm" :class="{primary: s.primary}" @click="s.act()">{{ s.actText }}</button>
+              </div>
+            </div>
+            <div class="vhint mt8" style="line-height:1.8">
+              <b>怎么收费：</b>写小说、转漫剧、按标点拆镜、导出全<b>免费</b>；
+              生成大纲和正文用<b>你自己豆包号的额度</b>（不扣服务器算力）；
+              只有「AI 分镜」和云端出片才<b>扣服务器算力</b>。
             </div>
             <div class="vrow mt8">
               <div class="vf" style="min-width:220px"><span class="lb">发起豆包号</span>
@@ -7070,7 +7088,7 @@
                   <span class="c dim" :title="rbTaskAccount(row)">{{ rbTaskAccount(row) || '—' }}</span>
                   <span class="c strong" :title="row.prompt">{{ row.prompt }}</span>
                   <span class="c"><span class="chip" :class="statusChip(row.status).cls" :title="row.error || ''"><span class="d"></span>{{ statusChip(row.status).txt }}</span></span>
-                  <span class="c dim" :title="row.progress">{{ row.progress || fmtWait(row) || '—' }}</span>
+                  <span class="c dim" :title="row.progress">{{ fmtWait(row) || row.progress || '—' }}</span>
                   <span class="c dim" :title="fmtResult(row)">{{ fmtResult(row) || '—' }}</span>
                   <span class="c dim">{{ fmtDur(row) }}</span>
                   <span class="c acts">
@@ -7488,14 +7506,17 @@
         <!-- 视频专区-豆包(2026-12-10): 视频预览(豆包直链有时效; 失效时自动隐藏, 用下方"打开位置"看本机文件) -->
         <video class="dh-preview" :src="resultOf(prodRow).videos[0]" controls preload="metadata"
       <template v-if="prodRow.type==='ai_xcdh' && prodNowmFiles.length">
-        <!-- 视频专区-H3(2026-12-20): 成片已落在本机(上游直链已打码播不了), 直接播本机文件 -->
-        <video class="dh-preview" :src="prodNowmFiles[0]" controls preload="metadata"
-               referrerpolicy="no-referrer"></video>
+        <!-- 视频专区-H3(2026-12-20): 成片已落在本机(上游直链已打码播不了), 直接播本机文件。
+             ⚠ 本机绝对路径必须转 file:// URL —— 裸路径在 file:// 页面里会被当成 "c:xxx"
+             未知协议, 媒体静默加载失败(界面上就是个黑框)。 -->
+        <video class="dh-preview" :src="localFileUrl(prodNowmFiles[0])" controls preload="metadata"
+               referrerpolicy="no-referrer" @error="$event.target.style.display='none'"></video>
       </template>
       <template v-if="prodRow.type==='ai_xcdh_img' && prodNowmFiles.length">
-        <!-- 无限量图片专区(2026-12-20): 本机图片文件直接预览 -->
+        <!-- 无限量图片专区(2026-12-20): 本机图片文件直接预览(同样要转 file:// URL) -->
         <div class="thumbs">
-          <img :src="prodNowmFiles[0]" referrerpolicy="no-referrer" loading="lazy" decoding="async">
+          <img :src="localFileUrl(prodNowmFiles[0])" referrerpolicy="no-referrer" loading="lazy"
+               decoding="async" @error="$event.target.style.visibility='hidden'">
         </div>
       </template>
                referrerpolicy="no-referrer" @error="$event.target.style.display='none'"></video>

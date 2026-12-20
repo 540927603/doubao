@@ -2792,3 +2792,54 @@ html[data-theme="light"] .lh-feats .fi {
 .t15-cap-card .tip { color: var(--text2, #c6cbd6); font-size: 13px; line-height: 1.8; }
 .t15-cap-acc { color: var(--a1, #00e5c0); font-weight: 700; font-size: 13.5px; }
 .t15-cap-ring { margin-top: 6px; }
+
+/* ═══ 漫剧流程步骤条(2026-12-20): 7 张卡片, 每张写清 做什么/收多少钱/现在到哪/点了去哪 ═══ */
+.mn-flow { display: grid; grid-template-columns: repeat(auto-fill, minmax(252px, 1fr)); gap: 8px; margin-top: 12px; }
+.mn-step {
+  display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+  border-radius: 12px; border: 1px solid var(--line-soft);
+  background: linear-gradient(160deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .012));
+  transition: border-color .16s ease, background .16s ease;
+}
+.mn-step:hover { border-color: rgba(0, 229, 192, .32); background: rgba(0, 229, 192, .04); }
+.mn-step .mn-no {
+  flex: 0 0 22px; width: 22px; height: 22px; border-radius: 7px;
+  display: grid; place-items: center; font-size: 11px; font-weight: 900;
+  font-family: var(--mono); color: #06110f;
+  background: linear-gradient(140deg, #4fe3c1, #22b8ff);
+  box-shadow: 0 4px 10px -4px rgba(0, 209, 224, .6);
+}
+.mn-step .mn-bd { flex: 1 1 auto; min-width: 0; }
+.mn-step .mn-tt { font-size: 12.5px; font-weight: 780; color: var(--text); }
+.mn-step .mn-ds { font-size: 10.5px; line-height: 1.6; color: var(--muted); margin-top: 2px; }
+.mn-step .mn-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.mn-step .mn-fee {
+  font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid transparent; white-space: nowrap;
+}
+.mn-fee.fee-free { color: #6ee7b7; background: rgba(16, 185, 129, .12); border-color: rgba(16, 185, 129, .3); }
+.mn-fee.fee-dou { color: #7fdcff; background: rgba(56, 189, 248, .12); border-color: rgba(56, 189, 248, .3); }
+.mn-fee.fee-mix { color: #fcd34d; background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .3); }
+.mn-step .mn-state { font-size: 10px; font-weight: 700; color: var(--muted2); }
+.mn-step .mn-state.st-done { color: #6ee7b7; }
+.mn-step .mn-state.st-doing { color: #7fdcff; }
+.mn-step .btn.sm { flex: 0 0 auto; align-self: center; white-space: nowrap; }
+/* 状态: 已完成压暗一点, 让"现在该做哪一步"一眼可见 */
+.mn-step.st-done { background: rgba(16, 185, 129, .05); border-color: rgba(16, 185, 129, .2); }
+.mn-step.st-doing { border-color: rgba(127, 220, 255, .45); box-shadow: 0 0 0 1px rgba(127, 220, 255, .12) inset; }
+.mn-step.st-doing .mn-no { background: linear-gradient(140deg, #7fdcff, #22b8ff); }
+html[data-theme="light"] .mn-step { background: linear-gradient(160deg, #ffffff, #f6f8fb); }
+html[data-theme="light"] .mn-step:hover { border-color: rgba(124, 92, 240, .35); background: #f5f0ff; }
+html[data-theme="light"] .mn-step.st-done { background: #f2fbf7; border-color: rgba(16, 185, 129, .28); }
+html[data-theme="light"] .mn-step.st-doing { border-color: rgba(124, 92, 240, .45); box-shadow: 0 0 0 1px rgba(124, 92, 240, .12) inset; }
+html[data-theme="light"] .mn-fee.fee-free { color: #0e8a54; background: rgba(16, 185, 129, .1); }
+html[data-theme="light"] .mn-fee.fee-dou { color: #0369a1; background: rgba(56, 189, 248, .12); }
+html[data-theme="light"] .mn-fee.fee-mix { color: #b45309; background: rgba(245, 158, 11, .14); }
+/* 剧本分镜流程条上的费用角标 */
+.sb-step .fee { font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; margin-left: 6px; vertical-align: 1px; }
+.sb-step .fee.free { color: #6ee7b7; background: rgba(16, 185, 129, .12); }
+.sb-step .fee.pow { color: #fcd34d; background: rgba(245, 158, 11, .12); }
+.sb-step .fee.dou { color: #7fdcff; background: rgba(56, 189, 248, .12); }
+html[data-theme="light"] .sb-step .fee.free { color: #0e8a54; background: rgba(16, 185, 129, .1); }
+html[data-theme="light"] .sb-step .fee.pow { color: #b45309; background: rgba(245, 158, 11, .14); }
+html[data-theme="light"] .sb-step .fee.dou { color: #0369a1; background: rgba(56, 189, 248, .12); }

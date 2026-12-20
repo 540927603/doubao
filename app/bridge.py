@@ -1510,9 +1510,15 @@ class Bridge:
             name = ''
             with self._captcha_lock:
                 gate = self._captcha_gates.get(k)
-            if gate is not None:
-                name = getattr(gate, 'account_name', '') or ''
-            hint = captcha_gate_mod.CAPTCHA_MARKER + (name or k)
+            # ⚠ 2026-12-20 复查: 原来 gate 找不到时 name='' → hint 变成
+            #   MARKER + 过期 key, 匹配不到任何窗口 → 会落到"认领任意带标记窗口"的分支,
+            #   可能收走**别的账号**正在做的校验窗口。这里直接判定失败。
+            if gate is None:
+                return {'ok': False, 'msg': '没有待处理的人机校验, 请重新触发'}
+            name = getattr(gate, 'account_name', '') or ''
+            # 带唯一 key 是为了同名昵称的账号不会互相认错窗口(2026-12-20 复查)
+            # 2026-11-02(问题1): 任务列表带发起豆包号昵称(account_key → 账号备注名),
+            hint = captcha_gate_mod.CAPTCHA_MARKER + (name or k) + '·' + k
             r = captcha_gate_mod.retract_chromium(hint)
             if not r.get('ok'):
                 return {'ok': False, 'msg': r.get('msg') or '收回浏览器窗口失败'}

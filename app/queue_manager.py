@@ -339,14 +339,16 @@ class QueueManager:
                     continue          # 线程还活着(只是慢), 别动它
                 try:
                     if no:
+                        # ⚠ started_at 也要清: 不清的话前端 fmtDur 会把"排队这段"
+                        # 当成运行时间继续累加, 重新派发时数字又突然变小(2026-12-20 复查)
                         self._set(row['id'], status='pending', progress='重新排队续查',
-                                  finished_at=0, error='')
+                                  started_at=0, finished_at=0, error='')
                         self._log('任务 #%s 僵死(%d 分钟未完成), 重新排队续查(上游任务号 %s)'
                                   % (row['id'], limit // 60, no))
                     else:
                         # 还没提交出去(卡在素材上传/提交前) → 重新排队, 会重新提交
                         self._set(row['id'], status='pending', progress='重新排队',
-                                  finished_at=0, error='')
+                                  started_at=0, finished_at=0, error='')
                         self._log('任务 #%s 僵死(%d 分钟未完成), 重新排队'
                                   % (row['id'], limit // 60))
                     out.append(row['id'])
@@ -1123,9 +1125,10 @@ class QueueManager:
             if (self.max_auto_retry > 0 and attempts < self.max_auto_retry
                     and task.get('type') not in _NO_AUTO_RETRY_TYPES
                     and not any(k in err for k in _NO_AUTO_RETRY_KEYS)):
+                # 同上: 回 pending 就要清 started_at(自动重试也是"还没开跑")
                 self._set(tid, status='pending', progress='失败, 自动重试(%d/%d)'
                           % (attempts + 1, self.max_auto_retry),
-                          attempts=attempts + 1, finished_at=0,
+                          attempts=attempts + 1, started_at=0, finished_at=0,
                           error='第%d次失败: %s' % (attempts + 1, err[:200]))
                 chain.add('retry', '自动重试(%d/%d), 回队列继续(链路事件保留供复盘)'
                           % (attempts + 1, self.max_auto_retry))

@@ -97,7 +97,11 @@ SUBMIT_QUEUE_MAX_S = 3 * 3600  # 最多排队 3 小时(与服务端"排队位只
 #   B 瞬时抖动类: 连接层抽风(登录页打不开/连接被重置/没拿到响应…) —— 自己退避重试,
 #     重试用完还不行才判失败。
 # 其它(业务错: 没开通/参数错) 直接失败, 不空等。
-SUBMIT_QUEUEABLE = ('还有任务在跑', '还在生成', '任务位已满')
+# 2026-12-20 复查补: 上游"占位后超时"返回的是「账号并发位已满 / 限流」,
+# 原来不在这个表里 -> 客户端把它当硬失败, 客户排了 3 小时最后被判死, 成片也丢了。
+# 现在一律当"等位"处理, 继续排队等上游空位。
+SUBMIT_QUEUEABLE = ('还有任务在跑', '还在生成', '任务位已满',
+                    '并发位已满', '账号并发位已满', '限流', '还在排队', '占位')
 SUBMIT_TRANSIENT = ('登录页打不开', '登陆页打不开', 'HTTP 0', '连接失败', '连不上服务',
                      'Connection reset', '未获得服务器响应', '中转', '网络异常',
                      '超时', 'HTTP 5')
@@ -501,8 +505,10 @@ def submit_with_queue(api, path: str, body: dict, on_progress, label: str) -> di
                 log_fn('%s 提交排队中(已等 %d 分钟): %s' % (label, waited // 60, msg))
                 # 抖动: 固定间隔 → 上游一眼看出是脚本(2026-12-09 对方反馈)
                 _tip = ('前面还有 %d 单, ' % _ahead) if _ahead > 0 else ''
+                # 文案要让人看得懂: 为什么在等 / 排第几 / 已经等了多久 / 大概还要等
                 _wait(on_progress, _wait_s,
-                      '任务位已满, %s排队等待中…(已等 %d 分钟)' % (_tip, waited // 60))
+                      '任务位已满, %s排队等待中…(已等 %d 分钟, 约 %d 秒后重试)'
+                      % (_tip, waited // 60, _wait_s))
                 continue
             if not any(k in msg for k in SUBMIT_TRANSIENT):
                 raise RuntimeError('%s 提交失败: %s' % (label, e))
@@ -516,6 +522,63 @@ def submit_with_queue(api, path: str, body: dict, on_progress, label: str) -> di
                    % (label, attempt, len(SUBMIT_RETRY_DELAYS), delay, msg))
             _wait(on_progress, delay,
                   '提交重试中…(%d/%d, %d 秒后)' % (attempt, len(SUBMIT_RETRY_DELAYS), delay))
+
+
+# 上游"限流 / 并发位已满"**不是终态**: 那一单被上游占位后判死, 重新提交就能排上。
+# 2026-12-20 复查(生产库实测: 近 7 天 6 单 video 失败里大半都带着上游任务号,
+# 错误是「上游限流(账号并发位已满, 提交被上游占位后超时)」)—— 原来一次限流就判失败,
+# 客户排了 3 小时最后什么都没拿到, 而上游那一单还占着并发位, 后面全在排队。
+RATE_HINTS = ('限流', '并发位已满', '任务位已满', '还在生成')
+# 限流后最多重新提交几次(每次都会重新等位, 别无限刷上游)
+RATE_MAX_RESUBMIT = 3
+
+
+def _xcdh_submit_task(api, task, params, prompt, preset, ref_paths,
+                      ref_video_paths, ref_audio_paths, on_progress, label,
+                      save_params=None, cid_suffix=''):
+    """上传参考素材 + 提交上游 → 返回上游任务号(no)。
+
+    参考素材**串行**逐张传, 一张传完拿不到上游 ref 就抛错中止(绝不带着没传成功的
+    素材去提交); 传完的顺序 = 上传给上游的顺序 = images[] 的顺序 = 提示词里
+    @图片1..N 的编号(上游按序号认素材, 顺序乱了人物就对不上)。别改成并发上传。
+    限流重提时会重新传一遍素材(上游的 ref 有有效期, 复用旧 ref 可能已失效)。
+    """
+    images = []
+    for i, p in enumerate(ref_paths[:MAX_REF_IMAGES]):
+        on_progress('上传参考图 %d/%d…' % (i + 1, min(len(ref_paths), MAX_REF_IMAGES)))
+        images.append(upload_ref_file(api, p, 'img', on_progress))
+    vids = []
+    for i, p in enumerate(ref_video_paths[:MAX_REF_VIDEOS]):
+        on_progress('上传参考视频 %d/%d…' % (i + 1, min(len(ref_video_paths), MAX_REF_VIDEOS)))
+        vids.append(upload_ref_file(api, p, 'video', on_progress))
+    auds = []
+    for i, p in enumerate(ref_audio_paths[:MAX_REF_AUDIOS]):
+        on_progress('上传参考音频 %d/%d…' % (i + 1, min(len(ref_audio_paths), MAX_REF_AUDIOS)))
+        auds.append(upload_ref_file(api, p, 'audio', on_progress))
+
+    on_progress('提交 %s 任务…' % label)
+    ret = submit_with_queue(api, 'ai/xcdh_submit', {
+        'prompt': prompt, 'preset': preset,
+        'images': images, 'ref_videos': vids, 'ref_audios': auds,
+        # 客户端本地任务号: 服务端按它复用同一行(排队重试不会刷出一堆记录)
+        'client_key': 't%s' % int(task.get('id') or 0),
+        # 限流重提: 换一个 cid, 否则上游的幂等会命中上一单(那一单已经被判死)
+        'cid_suffix': cid_suffix,
+        # 用户点提交的时间: 参考素材要先传完才提交, 几单并发时"到达服务端的
+        # 先后"跟"点提交的先后"是反的 —— 服务端按这个时间排队列位, 才先提交先排
+        'submitted_at': int(task.get('created_at') or 0),
+    }, on_progress, label)
+    no = str((ret or {}).get('no') or '')
+    if not no:
+        raise RuntimeError('%s 提交失败: 服务器未返回任务号' % label)
+    log_fn('任务 #%s 已提交%s: 上游任务号=%s (上游生成约 10~30 分钟)'
+           % (task['id'], ('(限流重提%s)' % cid_suffix) if cid_suffix else '', no))
+    if save_params:
+        try:
+            save_params(task['id'], {'_xcdh_no': no})
+        except Exception as e:  # noqa: BLE001
+            log_fn('任务 #%s 提交状态落库失败(重启后需重新提交): %s' % (task['id'], e))
+    return no
 
 
 def run_video(task: dict, api, on_progress, save_params=None) -> dict:
@@ -543,45 +606,29 @@ def run_video(task: dict, api, on_progress, save_params=None) -> dict:
         log_fn('任务 #%s 断点续查: 上游任务号=%s' % (task['id'], no))
         on_progress('恢复上次任务, 查询生成状态…')
     else:
-        # 参考素材: **串行**逐张传, 一张传完拿不到上游 ref 就抛错中止(绝不带着没传成功的素材去提交);
-        # 传完的顺序 = 上传给上游的顺序 = images[] 的顺序 = 提示词里 @图片1..N 的编号
-        # (上游按序号认素材, 顺序乱了人物就对不上)。别改成并发上传。
-        images = []
-        for i, p in enumerate(ref_paths[:MAX_REF_IMAGES]):
-            on_progress('上传参考图 %d/%d…' % (i + 1, min(len(ref_paths), MAX_REF_IMAGES)))
-            images.append(upload_ref_file(api, p, 'img', on_progress))
-        vids = []
-        for i, p in enumerate(ref_video_paths[:MAX_REF_VIDEOS]):
-            on_progress('上传参考视频 %d/%d…' % (i + 1, min(len(ref_video_paths), MAX_REF_VIDEOS)))
-            vids.append(upload_ref_file(api, p, 'video', on_progress))
-        auds = []
-        for i, p in enumerate(ref_audio_paths[:MAX_REF_AUDIOS]):
-            on_progress('上传参考音频 %d/%d…' % (i + 1, min(len(ref_audio_paths), MAX_REF_AUDIOS)))
-            auds.append(upload_ref_file(api, p, 'audio', on_progress))
+        no = _xcdh_submit_task(api, task, params, prompt, preset, ref_paths,
+                               ref_video_paths, ref_audio_paths, on_progress, label,
+                               save_params)
 
-        on_progress('提交 %s 任务…' % label)
-        ret = submit_with_queue(api, 'ai/xcdh_submit', {
-            'prompt': prompt, 'preset': preset,
-            'images': images, 'ref_videos': vids, 'ref_audios': auds,
-            # 客户端本地任务号: 服务端按它复用同一行(排队重试不会刷出一堆记录)
-            'client_key': 't%s' % int(task.get('id') or 0),
-            # 用户点提交的时间: 参考素材要先传完才提交, 几单并发时"到达服务端的
-            # 先后"跟"点提交的先后"是反的 —— 服务端按这个时间排队列位, 才先提交先排
-            'submitted_at': int(task.get('created_at') or 0),
-        }, on_progress, label)
-        no = str((ret or {}).get('no') or '')
-        if not no:
-            raise RuntimeError('%s 提交失败: 服务器未返回任务号' % label)
-        log_fn('任务 #%s 已提交: 上游任务号=%s (上游生成约 10~30 分钟)' % (task['id'], no))
-        if save_params:
-            try:
-                save_params(task['id'], {'_xcdh_no': no})
-            except Exception as e:  # noqa: BLE001
-                log_fn('任务 #%s 提交状态落库失败(重启后需重新提交): %s' % (task['id'], e))
-
-    url, fast_url = _poll(api, 'ai/xcdh_query', {'no': no}, on_progress, label,
-                           VIDEO_POLL_INTERVAL_S, VIDEO_POLL_INTERVAL_LATE_S,
-                           VIDEO_POLL_FAST_BEATS, VIDEO_POLL_MAX_WAIT_S, no)
+    # 轮询: 上游"限流"不是终态 → 重新提交等位(2026-12-20 复查)
+    resubmit = 0
+    while True:
+        try:
+            url, fast_url = _poll(api, 'ai/xcdh_query', {'no': no}, on_progress, label,
+                                   VIDEO_POLL_INTERVAL_S, VIDEO_POLL_INTERVAL_LATE_S,
+                                   VIDEO_POLL_FAST_BEATS, VIDEO_POLL_MAX_WAIT_S, no)
+            break
+        except Exception as e:  # noqa: BLE001
+            msg = str(e)
+            if resubmit >= RATE_MAX_RESUBMIT or not any(k in msg for k in RATE_HINTS):
+                raise
+            resubmit += 1
+            log_fn('%s 上游限流(第 %d 次), 重新提交等位: %s'
+                   % (label, resubmit, msg[:140]))
+            on_progress('上游限流(并发位已满), 重新提交排队中 · 第 %d 次' % resubmit)
+            no = _xcdh_submit_task(api, task, params, prompt, preset, ref_paths,
+                                   ref_video_paths, ref_audio_paths, on_progress, label,
+                                   save_params, cid_suffix='_r%d' % resubmit)
 
     on_progress('出片完成, 下载到本机…')
     dest_dir = str(params.get('dest_dir') or '').strip() or paths.downloads_dir()

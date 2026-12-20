@@ -1753,7 +1753,11 @@ class Runner:
         if not res.get('ok'):
             return res
         # 窗口标题打个账号标记, 客户一眼知道弹出来的是哪个号的窗口
-        label = captcha_gate_mod.CAPTCHA_MARKER + ((getattr(gate, 'account_name', '') or '') or account_key)
+        # 窗口标题带**账号唯一 key**(2026-12-20 复查): 只用显示名的话, 两个昵称
+        # 一样的账号标题完全相同 → 「收回浏览器」会认错窗口, 收走别的账号的校验窗口。
+        label = (captcha_gate_mod.CAPTCHA_MARKER
+                 + ((getattr(gate, 'account_name', '') or '') or account_key)
+                 + '·' + account_key)
         old_title = captcha_gate_mod.mark_page_title(page, label)
         if gate is not None:
             try:
