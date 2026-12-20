@@ -73,11 +73,41 @@ class CaptchaGate:
 
 
 def _user32():
-    """取 user32; 非 Windows 返回 None(整套置顶能力降级为「只调屏不置顶」)。"""
+    """取 user32 并声明好 argtypes/restype。
+
+    64 位下 HWND 是 64 位值, ctypes 默认按 C int(32 位)传参 → 句柄被截断,
+    SetWindowPos 会作用到野窗口上(报「无效句柄」或直接失败)。必须显式声明。
+    非 Windows 返回 None(整套置顶能力降级为「只调屏不置顶」)。
+    """
     if sys.platform != 'win32':
         return None
     try:
-        return ctypes.windll.user32
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        user32.GetClassNameW.restype = ctypes.c_int
+        user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        user32.GetWindowTextW.restype = ctypes.c_int
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+        user32.GetWindowRect.restype = ctypes.c_bool
+        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND,
+                                                    ctypes.POINTER(wintypes.DWORD)]
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        user32.GetForegroundWindow.argtypes = []
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        user32.ShowWindow.restype = ctypes.c_bool
+        user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int,
+                                        ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                        ctypes.c_uint]
+        user32.SetWindowPos.restype = ctypes.c_bool
+        user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+        user32.SetForegroundWindow.restype = ctypes.c_bool
+        user32.EnumWindows.argtypes = [
+            ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM),
+            wintypes.LPARAM]
+        user32.EnumWindows.restype = ctypes.c_bool
+        return user32
     except Exception:  # noqa: BLE001
         return None
 
