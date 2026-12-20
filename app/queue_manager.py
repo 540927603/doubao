@@ -87,7 +87,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     error       TEXT NOT NULL DEFAULT '',
     created_at  INTEGER NOT NULL DEFAULT 0,
     started_at  INTEGER NOT NULL DEFAULT 0,
-    finished_at INTEGER NOT NULL DEFAULT 0
+    finished_at INTEGER NOT NULL DEFAULT 0,
+    run_ms      INTEGER NOT NULL DEFAULT 0   -- 本机**实际运行**累计(毫秒): 关掉 exe 的那段时间不算
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, id);
 """
@@ -176,15 +177,43 @@ class QueueManager:
         # 2026-11-27 编辑重试: 记录被"编辑重试"过几次(UI 显示 重试×N)
         if 'edit_retries' not in cols:
             c.execute('ALTER TABLE tasks ADD COLUMN edit_retries INTEGER NOT NULL DEFAULT 0')
+        # 2026-12-20: 实际运行时间累计(毫秒) —— 耗时只算 exe 真正在跑的时间,
+        # 客户把 exe 关掉的那段时间不算(以前用 created_at→finished_at 墙钟差, 关一夜也算进去)
+        if 'run_ms' not in cols:
+            c.execute('ALTER TABLE tasks ADD COLUMN run_ms INTEGER NOT NULL DEFAULT 0')
 
     def _recover(self):
-        """启动恢复: 客户端上次异常退出遗留的 running 任务回 pending 重新排队。"""
+        """启动恢复: 客户端上次异常退出遗留的 running 任务回 pending 重新排队。
+
+        2026-12-20: 顺手把"上次跑到哪"的那段**实际运行**时间记进 run_ms ——
+        客户关掉 exe 的那段时间不计入耗时(只记 exe 真的在跑的时间段)。
+        """
         with self._conn() as c:
+            now = int(time.time())
+            for r in c.execute("SELECT id, started_at FROM tasks WHERE status='running'").fetchall():
+                seg = (now - int(r['started_at'] or 0)) if r['started_at'] else 0
+                if seg > 0:
+                    c.execute('UPDATE tasks SET run_ms = run_ms + ? WHERE id = ?',
+                              (int(seg * 1000), int(r['id'])))
             n = c.execute(
-                "UPDATE tasks SET status='pending', progress='', error='重启恢复' "
+                "UPDATE tasks SET status='pending', progress='', error='重启恢复', started_at=0 "
                 "WHERE status='running'").rowcount
         if n:
             self._log('恢复 %d 个中断任务回 pending' % n)
+
+    def _add_run_ms(self, task_id: int, ms: int):
+        """把本段实际运行时间累加进 run_ms(耗时只统计 exe 在跑的时间)。"""
+        try:
+            ms = int(ms)
+        except (TypeError, ValueError):
+            return
+        if ms <= 0:
+            return
+        try:
+            with self._conn() as c:
+                c.execute('UPDATE tasks SET run_ms = run_ms + ? WHERE id = ?', (ms, int(task_id)))
+        except Exception:  # noqa: BLE001 记账失败不影响任务终态
+            pass
 
     # ── 任务 CRUD ──
     def add_task(self, type_: str, prompt: str, account_key: str = '',
@@ -437,7 +466,7 @@ class QueueManager:
     # 回填到上方表单。_form.prompt 与任务表的 prompt 列是同一份文本(提交时同一个
     # 来源), 列表里重复带着纯属翻倍体积 —— 列表裁掉它, 编辑重试时按 id 取完整行补齐。
     LIST_COLS = ('id', 'type', 'account_key', 'status', 'progress', 'error',
-                 'created_at', 'started_at', 'finished_at', 'attempts',
+                 'created_at', 'started_at', 'finished_at', 'run_ms', 'attempts',
                  'edit_retries', 'conv_id', 'params')
     LIST_PROMPT_CHARS = 400
     LIST_RESULT_KEYS = ('files', 'files_wm', 'text', 'lastText', 'images',
@@ -1026,6 +1055,8 @@ class QueueManager:
             # 清晰度档位闭环(2026-11-24): 高档位视频产物落盘后本地超分(失败降级不毙单)
             result = self._upscale_video_result(task, result)
             n_files = len((result or {}).get('files') or [])
+            # 2026-12-20: 耗时只统计 exe 真正在跑的时间(关 exe 的空档不算)
+            self._add_run_ms(tid, int((time.time() - t0) * 1000))
             self._set(tid, status='done', progress='完成', finished_at=int(time.time()),
                       result=json.dumps(result or {}, ensure_ascii=False), error='')
             # 2026-11-19 账号健康: 成功即记账(当日/累计用量+1, 连续失败清零, 冷却解除)
@@ -1049,6 +1080,7 @@ class QueueManager:
                          task.get('account_key') or '', n_files))
             _finish(self.get(tid))
         except _TaskCanceled:
+            self._add_run_ms(tid, int((time.time() - t0) * 1000))
             self._set(tid, status='canceled', progress='已中止', finished_at=int(time.time()),
                       error='用户取消')
             chain.add('error', '用户取消(执行 %.1fs)' % (time.time() - t0))
@@ -1082,6 +1114,7 @@ class QueueManager:
             attempts = int(task.get('attempts') or 0)
             if self._canceled_requested(tid):
                 # 用户在失败期间点了取消: 尊重取消意图, 不再自动重试(否则任务复活)
+                self._add_run_ms(tid, int((time.time() - t0) * 1000))
                 self._set(tid, status='canceled', progress='已中止',
                           finished_at=int(time.time()), error='用户取消(失败后取消)')
                 chain.add('error', '失败后用户取消, 终止重试')
@@ -1096,9 +1129,11 @@ class QueueManager:
                           error='第%d次失败: %s' % (attempts + 1, err[:200]))
                 chain.add('retry', '自动重试(%d/%d), 回队列继续(链路事件保留供复盘)'
                           % (attempts + 1, self.max_auto_retry))
+                self._add_run_ms(tid, int((time.time() - t0) * 1000))
                 self._log('任务 #%d 自动重试(%d/%d): %s'
                           % (tid, attempts + 1, self.max_auto_retry, err[:120]))
                 return
+            self._add_run_ms(tid, int((time.time() - t0) * 1000))
             self._set(tid, status='failed', progress='失败', finished_at=int(time.time()),
                       error=err)
             chain.add('error', '终态失败(执行 %.1fs)' % (time.time() - t0))

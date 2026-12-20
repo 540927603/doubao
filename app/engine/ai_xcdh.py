@@ -60,6 +60,31 @@ DL_RETRY_DELAYS = (3, 6, 12, 24, 30)
 # 时通时不通, 直链失败两次还死磕要等 1 分半才轮到兜底; 服务器到 CDN 的线路比客户端稳得多,
 # 早切早拿到 —— 直链留着当首选, 连挂两次就让服务器代下)
 DL_FALLBACK_AFTER = 2
+# 上传重试节奏(秒, 逐次退避): 2026-12-20 用户要求「上传失败也要有重试机制」。
+# 素材是**串行**一张张传的(顺序 = 提示词里 @图片N 的编号), 这里只加重试, 不改串行。
+UPLOAD_RETRY_DELAYS = (3, 8, 20)
+
+
+def _is_transient_upload_err(e) -> bool:
+    """上传失败算不算「瞬时类」(值得重试): 网络异常/5xx 才重试, 业务错不重试。
+
+    业务错(文件太大/格式不支持/上游明确拒绝)重试多少次都一样, 白等;
+    网络异常/超时/5xx 是抽风, 重试常常就过了。
+    """
+    code = getattr(e, 'code', None)
+    if code is None:
+        code = getattr(e, 'status_code', None)
+    try:
+        code = int(code)
+    except (TypeError, ValueError):
+        code = 0
+    if code == -1:              # 客户端统一用 -1 表示网络异常
+        return True
+    if 500 <= code <= 599:      # 服务端/中转 5xx
+        return True
+    msg = str(e)
+    return any(k in msg for k in ('网络异常', '超时', 'Connection', 'HTTP 5',
+                                  '未获得服务器响应', 'Remote end closed'))
 
 # 上游同一账号最多 2 个任务同时跑(boot 返回 umax=2): 满员时上游直接拒收。
 # 排队放在客户端做(用户要求): 提交不上就一直等, 不占服务器队列; 任务可随时取消。
@@ -180,10 +205,33 @@ def upload_ref_file(api, path: str, kind: str, on_progress) -> str:
                            % (spec['label'], os.path.basename(path), fmt,
                               '/'.join(e.lstrip('.').upper() for e in spec['exts'])))
     on_progress('上传%s(%s)…' % (spec['label'], os.path.basename(path)))
-    ret = api.xcdh_ref_upload(path, kind)
-    ref = str((ret or {}).get('ref') or '')
+    # 2026-12-20 用户要求: 上传失败要有重试机制 —— 串行一张张传, 传成功才继续下一步。
+    # 拿不到 ref 绝不继续(不会带着没传成功的素材去提交)。
+    ref = ''
+    last_err = None
+    for attempt in range(len(UPLOAD_RETRY_DELAYS) + 1):
+        try:
+            ret = api.xcdh_ref_upload(path, kind)
+            ref = str((ret or {}).get('ref') or '')
+            if ref:
+                break
+            last_err = RuntimeError('服务器未返回素材标识')
+        except Exception as e:  # noqa: BLE001
+            if e.__class__.__name__ == '_TaskCanceled':
+                raise
+            last_err = e
+            if not _is_transient_upload_err(e):
+                break               # 业务错(太大/格式不对…): 重试没意义, 直接报
+        if attempt < len(UPLOAD_RETRY_DELAYS):
+            delay = UPLOAD_RETRY_DELAYS[attempt]
+            log_fn('%s上传失败, %d 秒后重试(%d/%d): %s'
+                   % (spec['label'], delay, attempt + 1, len(UPLOAD_RETRY_DELAYS), last_err))
+            on_progress('%s上传失败, %d 秒后重试(%d/%d)…'
+                        % (spec['label'], delay, attempt + 1, len(UPLOAD_RETRY_DELAYS)))
+            time.sleep(delay)
     if not ref:
-        raise RuntimeError('%s上传失败: 服务器未返回素材标识' % spec['label'])
+        raise RuntimeError('%s上传失败(重试 %d 次仍不行): %s'
+                           % (spec['label'], len(UPLOAD_RETRY_DELAYS), last_err))
     log_fn('%s已上传: %s (%s, %.1fKB)'
            % (spec['label'], ref, os.path.basename(path), len(raw) / 1024.0))
     return ref
@@ -198,16 +246,48 @@ def _drop_part(path: str):
         pass
 
 
+def _dl_direct(url: str, tmp: str, pos: int, on_progress=None) -> bool:
+    """直链下载(带 Range 断点续传)。成功返回 True; 失败抛异常。"""
+    headers = {'User-Agent': 't15-exe-aixcdh'}
+    if pos > 0:
+        headers['Range'] = 'bytes=%d-' % pos
+    with requests.get(url, stream=True, timeout=(DL_CONNECT_TIMEOUT_S, DL_TIMEOUT_S),
+                      headers=headers) as r:
+        if r.status_code == 416 and pos > 0:
+            return True                             # 已经下完(服务端说范围不合法)
+        r.raise_for_status()
+        mode = 'ab' if (pos > 0 and r.status_code == 206) else 'wb'
+        if mode == 'wb':
+            pos = 0                                 # 服务端没接 Range(回了 200) → 从头写
+        with open(tmp, mode) as f:
+            done = pos
+            last_mb = -1
+            for chunk in r.iter_content(1 << 16):
+                if chunk:
+                    f.write(chunk)
+                    done += len(chunk)
+                    # on_progress 内含取消检查, 每满 1MB 才回调一次
+                    mb = done // 1048576
+                    if on_progress and mb != last_mb:
+                        last_mb = mb
+                        on_progress('下载中… %dMB' % mb)
+    return True
+
+
 def download_to(url: str, dest_dir: str, prefix: str, on_progress=None,
-                default_ext: str = 'mp4', fallback=None, server=None) -> str:
+                default_ext: str = 'mp4', fallback=None, server=None,
+                fast_url: str = '') -> str:
     """成片落用户本机(产物不落服务器): prefix_日期_随机.ext
     default_ext: URL 里认不出扩展名时的兜底(视频 mp4 / 图片 png)
 
     **多路取片, 一路不行自动换下一路**(用户要求「什么方案最稳定就用哪个, 不行自动重试几个方案」):
-      ① 本站代下(首选): 服务器先把上游成片落盘再回传 —— 服务器到上游的线路比客户端稳,
+      ① 高速直链(2026-12-20 用户要求: 有高速下载先用高速下载): 上游成片页的
+         「高速下载」按钮 = 阿里云 OSS 直链, 国内直连比 Cloudflare 稳得多, 客户端自己拉最快。
+      ② 本站代下: 服务器先把上游成片落盘再回传 —— 服务器到上游的线路比客户端稳,
          且支持 Range 断点续传; 客户端整个下完, 服务器立刻删掉临时文件。
-      ② 直链(兜底): 客户端自己拉上游 CDN(带 Range 续传)。
-      ③ 直链都失败 → 旧兜底(本站代下再流回来)。
+      ③ 直链(兜底): 客户端自己拉上游 CDN(带 Range 续传)。
+      ④ 直链都失败 → 旧兜底(本站代下再流回来)。
+      高速直链失败不阻断: 自动往下走旧方案(本站代下 → 直链 → 旧兜底)。
     每路都支持**断点续传**: 临时文件名固定, 断了用 Range 接着下, 不从头再来。
     fallback: 可调用对象(f(tmp_path) -> bool), 传入临时文件路径。
     server:   可调用对象(f(tmp_path, start) -> bool), 本站代下(带续传起点)。
@@ -219,10 +299,23 @@ def download_to(url: str, dest_dir: str, prefix: str, on_progress=None,
                        % (prefix, time.strftime('%Y%m%d_%H%M%S'),
                           binascii.hexlify(os.urandom(3)).decode()))
     last_err = None
+    fast_tried = False
     for attempt in range(len(DL_RETRY_DELAYS) + 1):
         # 已经下了一半 → 各路都带着 Range 接着下
         pos = os.path.getsize(tmp) if os.path.isfile(tmp) else 0
-        # ① 本站代下(服务器线路稳 + 能续传)
+        # ① 高速直链(有高速下载先用高速下载; 失败不阻断, 往下走旧方案)
+        if fast_url and not fast_tried:
+            fast_tried = True
+            try:
+                if _dl_direct(fast_url, tmp, pos, on_progress):
+                    log_fn('%s 已由高速下载直链取回: %s' % (label_hint, tmp))
+                    return _finish(tmp, fast_url, default_ext, label_hint)
+            except Exception as e:  # noqa: BLE001 高速挂了不影响旧方案
+                if e.__class__.__name__ == '_TaskCanceled':
+                    raise
+                last_err = e
+            log_fn('%s 高速下载直链失败, 改走旧方案: %s' % (label_hint, last_err))
+        # ② 本站代下(服务器线路稳 + 能续传)
         if server:
             try:
                 if server(tmp, pos):
@@ -232,32 +325,10 @@ def download_to(url: str, dest_dir: str, prefix: str, on_progress=None,
             except Exception as e:  # noqa: BLE001 一路失败不影响下一路
                 last_err = e
             log_fn('%s 本站代下失败, 改走直链: %s' % (label_hint, last_err))
-        # ② 直链(客户端自己拉上游 CDN)
+        # ③ 直链(客户端自己拉上游 CDN)
         try:
-            headers = {'User-Agent': 't15-exe-aixcdh'}
-            if pos > 0:
-                headers['Range'] = 'bytes=%d-' % pos
-            with requests.get(url, stream=True, timeout=(DL_CONNECT_TIMEOUT_S, DL_TIMEOUT_S),
-                              headers=headers) as r:
-                if r.status_code == 416 and pos > 0:
-                    return _finish(tmp, url, default_ext, label_hint)   # 已经下完
-                r.raise_for_status()
-                mode = 'ab' if (pos > 0 and r.status_code == 206) else 'wb'
-                if mode == 'wb':
-                    pos = 0      # 服务端没接 Range(回了 200) → 从头写
-                with open(tmp, mode) as f:
-                    done = pos
-                    last_mb = -1
-                    for chunk in r.iter_content(1 << 16):
-                        if chunk:
-                            f.write(chunk)
-                            done += len(chunk)
-                            # on_progress 内含取消检查, 每满 1MB 才回调一次
-                            mb = done // 1048576
-                            if on_progress and mb != last_mb:
-                                last_mb = mb
-                                on_progress('下载中… %dMB' % mb)
-            return _finish(tmp, url, default_ext, label_hint)
+            if _dl_direct(url, tmp, pos, on_progress):
+                return _finish(tmp, url, default_ext, label_hint)
         except Exception as e:
             if e.__class__.__name__ == '_TaskCanceled':
                 raise          # 用户点了取消: 别把取消当成下载失败去重试
@@ -320,8 +391,12 @@ def _params_of(task: dict) -> dict:
 
 def _poll(api, path: str, body: dict, on_progress, label: str,
           interval_s: float, late_interval_s: float, fast_beats: int,
-          max_wait_s: int, task_id: str) -> str:
-    """轮询到终态, 返回产物直链; 失败抛异常。"""
+          max_wait_s: int, task_id: str) -> tuple:
+    """轮询到终态, 返回 (产物直链, 高速下载直链); 失败抛异常。
+
+    高速直链 = 上游成片页「高速下载」按钮给的阿里云 OSS 直链(24h 有效),
+    国内直连比 Cloudflare 稳得多 —— 有它就优先用它把成片拉回本机。
+    """
     t0 = time.time()
     beat = 0
     while True:
@@ -356,9 +431,13 @@ def _poll(api, path: str, body: dict, on_progress, label: str,
                    % (label, task_id, beat, mins))
             # 2026-12-12: 限免时上游把成片搬到了高速存储(阿里云 OSS)——
             # 这条直链 24 小时内有效, 国内直连比 Cloudflare 快得多
-            if (ret or {}).get('fast'):
+            fast_url = str((ret or {}).get('fast_url') or '')
+            if not fast_url and (ret or {}).get('fast'):
+                # 老服务端只回 fast 布尔位 → 那 url 本身就是高速直链
+                fast_url = str(ret['url'])
+            if fast_url:
                 log_fn('%s 成片走高速直链(24 小时有效)' % label)
-            return str(ret['url'])
+            return str(ret['url']), fast_url
         log_fn('%s 任务 #%s 失败: %s' % (label, task_id, (ret or {}).get('error') or '上游未返回产物链接'))
         raise RuntimeError('%s 任务失败: %s'
                            % (label, (ret or {}).get('error') or '上游未返回产物链接'))
@@ -500,14 +579,15 @@ def run_video(task: dict, api, on_progress, save_params=None) -> dict:
             except Exception as e:  # noqa: BLE001
                 log_fn('任务 #%s 提交状态落库失败(重启后需重新提交): %s' % (task['id'], e))
 
-    url = _poll(api, 'ai/xcdh_query', {'no': no}, on_progress, label,
-                VIDEO_POLL_INTERVAL_S, VIDEO_POLL_INTERVAL_LATE_S, VIDEO_POLL_FAST_BEATS,
-                VIDEO_POLL_MAX_WAIT_S, no)
+    url, fast_url = _poll(api, 'ai/xcdh_query', {'no': no}, on_progress, label,
+                           VIDEO_POLL_INTERVAL_S, VIDEO_POLL_INTERVAL_LATE_S,
+                           VIDEO_POLL_FAST_BEATS, VIDEO_POLL_MAX_WAIT_S, no)
 
     on_progress('出片完成, 下载到本机…')
     dest_dir = str(params.get('dest_dir') or '').strip() or paths.downloads_dir()
     log_fn('%s 成片直链: %s' % (label, url[:160]))
     local = download_to(url, dest_dir, 'xcdh_v', on_progress,
+                        fast_url=fast_url,
                         server=lambda tmp, start: api.download_stream(
                             'ai/xcdh_dl', {'no': no, 'kind': 'video'}, tmp, on_progress, start=start),
                         fallback=lambda tmp: api.download_stream(
@@ -594,14 +674,15 @@ def run_image(task: dict, api, on_progress, save_params=None) -> dict:
             except Exception as e:  # noqa: BLE001
                 log_fn('任务 #%s 提交状态落库失败(重启后需重新提交): %s' % (task['id'], e))
 
-    url = _poll(api, 'ai/xcdh_img_query', {'no': no}, on_progress, label,
-                IMG_POLL_INTERVAL_S, IMG_POLL_INTERVAL_S, 10,
-                IMG_POLL_MAX_WAIT_S, no)
+    url, fast_url = _poll(api, 'ai/xcdh_img_query', {'no': no}, on_progress, label,
+                           IMG_POLL_INTERVAL_S, IMG_POLL_INTERVAL_S, 10,
+                           IMG_POLL_MAX_WAIT_S, no)
 
     on_progress('出图完成, 下载到本机…')
     dest_dir = str(params.get('dest_dir') or '').strip() or paths.downloads_dir()
     log_fn('%s 出图直链: %s' % (label, url[:160]))
     local = download_to(url, dest_dir, 'xcdh_i', on_progress, default_ext='png',
+                        fast_url=fast_url,
                         server=lambda tmp, start: api.download_stream(
                             'ai/xcdh_dl', {'no': no, 'kind': 'image'}, tmp, on_progress, start=start),
                         fallback=lambda tmp: api.download_stream(

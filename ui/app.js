@@ -12175,11 +12175,26 @@ const app = createApp({
       const p = x => String(x).padStart(2, '0');
       return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
     }
+    // 2026-12-20 用户要求: 耗时只算 **exe 真正在跑的时间** —— 客户把 exe 关掉的那段时间不算。
+    // run_ms = 队列层累加的本机实际运行时间(毫秒); 运行中的任务 = run_ms + 当前这一段。
+    // 老记录没有 run_ms → 退回原来的墙钟口径(created_at → finished_at)。
     function fmtDur(row) {
       const start = toTs(row.created_at);
       if (!start) return '—';
-      const end = toTs(row.finished_at) || Math.floor(Date.now() / 1000);
-      const s = Math.max(0, end - start);
+      const runMs = Number(row.run_ms || 0);
+      const started = toTs(row.started_at);
+      let ms = 0;
+      if (runMs > 0) {
+        ms = runMs;
+        if (!row.finished_at) {
+          // 还在跑: 已累计的 + 当前这一段(now - started_at), 界面照样实时跳秒
+          ms += started ? Math.max(0, Date.now() - started * 1000) : 0;
+        }
+      } else {
+        const end = toTs(row.finished_at) || Math.floor(Date.now() / 1000);
+        ms = Math.max(0, end - start) * 1000;
+      }
+      const s = Math.floor(ms / 1000);
       return s >= 60 ? `${Math.floor(s / 60)}分${s % 60}秒` : `${s}秒`;
     }
 
