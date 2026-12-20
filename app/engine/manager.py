@@ -122,6 +122,16 @@ def _move_window(context, page, on: bool, fullscreen: bool = False) -> dict:
         return {'ok': False, 'msg': '移动窗口失败: %s' % str(e)[:120]}
 
 
+def bring_to_front(context, page) -> dict:
+    """把指定 context 的浏览器窗口调到屏幕并前置(人机校验人工处理用)。
+
+    与 set_window_on_screen 的区别: 本函数**不经过 worker 队列**, 必须在持有该
+    context 的那个线程(账号 worker 线程)上直接调用 —— 从别的线程走
+    manager.submit 会等正在跑任务的 worker, 直接死锁。
+    """
+    return _move_window(context, page, True)
+
+
 def _clear_stale_singleton(profile: str):
     """崩溃/断电残留的 profile 进程单例锁(POSIX 是 hostname-pid 符号链接)。
 

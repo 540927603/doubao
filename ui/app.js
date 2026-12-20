@@ -326,6 +326,9 @@ const app = createApp({
     const state = reactive({
       view: 'login',            // login | register | work
       page: 'home',
+      // 豆包九宫格人机校验: 弹窗请客户人工处理(2026-12-20)
+      // stage: confirm(等点确定) → opening(正在打开浏览器) → opened(已在浏览器里处理)
+      captcha: { open: false, key: '', name: '', stage: '', msg: '' },
       // ── 菜单(2026-11-19 二级化): 一级 = 单页或分组(带 children), 二级手风琴展开 ──
       // 分组按工作流归属: 走豆包额度的生成类 / 分镜编排类 / 本地视频工具 / 素材模板来源 / 云端算力类
       // goPage 入口不变(key 没动), 代理后台 nav_labels 仍按功能 key 改名
@@ -12122,6 +12125,27 @@ const app = createApp({
         else toast(r.msg || '操作失败', 'error');
       });
     }
+    // 2026-12-20 九宫格人机校验: 客户点「确定」→ 引擎把该账号的豆包浏览器调到
+    // 屏幕并置于本程序之上(打开可能要一两秒, 这期间弹 loading, 打开后自动收)。
+    function captchaConfirm() {
+      const c = state.captcha;
+      if (!c || !c.open || c.stage !== 'confirm') return;
+      c.stage = 'opening';
+      callApi('captcha_confirm', c.key).then(r => {
+        if (!r || !r.ok) {
+          c.stage = 'confirm';
+          toast((r && r.msg) || '人机校验确认失败, 请重试', 'error');
+        }
+        // 成功: 等 python 推 captcha_opened 事件再收 loading
+      }).catch(() => {
+        c.stage = 'confirm';
+        toast('人机校验确认失败, 请重试', 'error');
+      });
+    }
+    // 浏览器已打开后客户切回本程序: 允许收起弹窗(引擎那边仍在等校验完成)
+    function captchaClose() {
+      if (state.captcha) state.captcha.open = false;
+    }
     // 2026-11-19 账号健康管理(竞品 JingpinAI 口径): 状态列优先展示健康态 ——
     // 冷却中/今日超限/连续失败/当日用量; 暂停(登录态失效手动暂停)仍最高优先。
     function accHealth(key) {
@@ -12459,6 +12483,26 @@ const app = createApp({
       } else if (ev.event === 'drama_event') {
         // 短剧二创推送(2026-12-11): progress/analyzed/done/failed
         drOnEvent(ev.payload || ev);
+      } else if (ev.event === 'captcha_required') {
+        // 2026-12-20 豆包九宫格人机校验: 引擎检测到校验 → 弹窗请客户人工处理
+        const p = ev.payload || {};
+        state.captcha = { open: true, key: p.key || '', name: p.name || '',
+                          stage: 'confirm', msg: '' };
+      } else if (ev.event === 'captcha_opened') {
+        // 客户点了确定, 浏览器已调到屏幕并置于本程序之上 → 收 loading
+        const p = ev.payload || {};
+        if (state.captcha.open) {
+          state.captcha.stage = 'opened';
+          state.captcha.msg = p.msg || '';
+        }
+        toast('已打开豆包浏览器窗口, 请在窗口中完成人机校验', 'info');
+      } else if (ev.event === 'captcha_resolved') {
+        state.captcha = { open: false, key: '', name: '', stage: '', msg: '' };
+        toast('人机校验已完成, 任务继续', 'success');
+      } else if (ev.event === 'captcha_failed') {
+        const p = ev.payload || {};
+        state.captcha = { open: false, key: '', name: '', stage: '', msg: '' };
+        toast('人机校验未完成: ' + (p.msg || '请稍后重试'), 'error');
       }
     };
 
@@ -12682,6 +12726,7 @@ const app = createApp({
              backToLogin, openRedeem, doUpdate, updateOpenInstaller, updateOpenFolder, retryUpdate, exportDiagnose, openTutorial, tutPrev, tutNext, goPage,
              toggleGroup, groupHasOn,
              openMonitor, openLogFolder, openAccount, accStatus, accHealthTip, toggleAccountScreen, toggleAccountFull, loadAccounts,
+             captchaConfirm, captchaClose,
              // fsg(豆包飞书账号)模块
              fsgCall, fsgEnter, fsgLoadAccounts, fsgLoadTasks, fsgLoadSettings,
              fsgDo, fsgImportAccount, fsgCheckAccount, fsgDeleteAccount, fsgExportCookies,

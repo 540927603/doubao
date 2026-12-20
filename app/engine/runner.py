@@ -70,7 +70,8 @@ from . import ai_music as ai_music_mod
 from . import ai_rb as ai_rb_mod
 from . import ai_xcdh as ai_xcdh_mod
 from . import captcha as captcha_mod
-from . import collector, doubao_auth, selectors
+from . import captcha_gate as captcha_gate_mod
+from . import collector, doubao_auth, manager as manager_mod, selectors
 from . import db_guest as db_guest_mod
 from . import image_sketch
 from . import wm_repair as wm_repair_mod
@@ -527,11 +528,15 @@ def set_log(fn):
 class Runner:
     """executor 注入 QueueManager: runner.run(task, on_progress) -> result dict。"""
 
-    def __init__(self, manager, report_fn=None, log_fn_=None, api=None, save_params=None):
+    def __init__(self, manager, report_fn=None, log_fn_=None, api=None, save_params=None,
+                 captcha_gate_fn=None):
         self.manager = manager               # engine.manager.AccountManager
         self.report_fn = report_fn           # fn(generated_delta, failed_delta) 统计上报
         self._api = api                      # app.api_client.ApiClient(AI绘图走服务器接口)
         self._save_params = save_params      # fn(task_id, patch) 中间态落库(断点续查)
+        # 2026-12-20: 人机校验改人工处理 —— bridge 注入 fn(account_key, account_name)
+        # → captcha_gate.CaptchaGate; 没注入(老 UI/异常)则校验直接判失败, 绝不自作主张
+        self._captcha_gate_fn = captcha_gate_fn
         if log_fn_:
             set_log(log_fn_)
 
@@ -1229,6 +1234,9 @@ class Runner:
         # 局部也没有), 任务一进来就在 _send(account_key=account_key) 处炸
         # NameError → 所有任务 0.1s 内必失败。这里显式定义: 任务指定 > worker key。
         account_key = task.get('account_key') or w.key
+        # 2026-12-20 人机校验门闩的存放处(每个任务一份, 不跨任务串)
+        cap = {'gate': None,
+               'name': str(rec.get('name') or '') if isinstance(rec, dict) else ''}
         _t_open = time.time()
         page, context = w.ensure_open(rec)
         # ── 账号模式探测(对话 / 工作)────────────────────────────────────
@@ -1358,7 +1366,8 @@ class Runner:
                     _hp['timeout_s'] = 90          # 收割窗: 有产物秒回, 无产物快速落空
                     _hr = self._wait_and_collect(page, context, w, hc, type_, tid_,
                                                  on_progress, _hp,
-                                                 cdp_grabber=cdp_grabber, prompt_src='')
+                                                 cdp_grabber=cdp_grabber, prompt_src='',
+                                                 cap=cap)
                     if _hr.get('ok'):
                         _hr['conv_id'] = hc
                         _hr['harvested'] = True
@@ -1381,7 +1390,7 @@ class Runner:
                     cid, sent_prompt = self._send(page, context, prompt, type_, on_progress,
                                                   attach=attach_list, account_key=account_key,
                                                   ratio=str(params.get('ratio') or '1:1'), attempt=attempt,
-                                                  attach_num=attach_num)
+                                                  attach_num=attach_num, cap=cap)
                     if cid and cid not in attempted_cids:
                         attempted_cids.append(cid)
                         chain.add('session', '会话建立(attempt=%d) cid=%s | 打开会话: https://www.doubao.com/chat/%s'
@@ -1391,7 +1400,7 @@ class Runner:
                     result = self._wait_and_collect(page, context, w, cid, type_,
                                                     task['id'], on_progress, params,
                                                     cdp_grabber=cdp_grabber,
-                                                    prompt_src=sent_prompt)
+                                                    prompt_src=sent_prompt, cap=cap)
                 except _Rejected as rej:
                     attempt += 1
                     if attempt > retries:
@@ -1438,7 +1447,7 @@ class Runner:
     # ── 发送 ──
     def _send(self, page, context, prompt: str, type_: str, on_progress, attach=None,
               account_key: str = '', ratio: str = '1:1', attempt: int = 0,
-              attach_num=None) -> tuple:
+              attach_num=None, cap: dict = None) -> tuple:
         """发送一条生成请求, 返回 (cid, 实发完整提示词)。cid 可为 ''(未能捕获)。
         实发提示词供 _wait_and_collect 做回显识别(_is_prompt_echo)比对基准。
         attach_num: 与 attach 对齐的每张图的**原编号**(@图片N 的号, 尾帧/旧单图用 -1);
@@ -1522,7 +1531,7 @@ class Runner:
         if doubao_auth.page_shows_login_wall(page) or doubao_auth.logged_out(page):
             raise RuntimeError('登录态失效(页面是登录墙), 请重新登录豆包账号')
         # 发送前验证码拦截(2026-10-28 问题2): 九宫格弹出时发送必被吞, 先自动过掉
-        self._maybe_solve_captcha(page, context, account_key, on_progress)
+        self._handle_captcha_manual(page, context, account_key, on_progress, cap)
         # 技能芯片(2026-10-31 软拒单根治): 输入区就绪后点击, 消息直连生成管线
         if type_ in ('image', 'video') and mode == 'chip':
             _click_skill_chip(page, type_)
@@ -1624,7 +1633,7 @@ class Runner:
                             doubao_auth.dismiss_popups(page)
                             if doubao_auth.page_shows_login_wall(page) or doubao_auth.logged_out(page):
                                 raise RuntimeError('登录态失效(页面是登录墙), 请重新登录豆包账号')
-                            self._maybe_solve_captcha(page, context, account_key, on_progress)
+                            self._handle_captcha_manual(page, context, account_key, on_progress, cap)
                         except _CaptchaBlocked:
                             raise
                         except Exception as e2:  # noqa: BLE001
@@ -1635,7 +1644,7 @@ class Runner:
                 raise RuntimeError('消息发送失败(重试后仍未发出): %s' % last_send_err)
             log_fn('已发送 prompt(%d 字), 等待会话建立' % len(prompt))
             # 发送后立即查一次验证码(风控常在发送瞬间弹出, 吞掉整条消息)
-            self._maybe_solve_captcha(page, context, account_key, on_progress)
+            self._handle_captcha_manual(page, context, account_key, on_progress, cap)
             # 等 cid: SSE 优先, URL 兜底(地址栏会变成 /chat/<cid>)
             deadline = time.time() + 30
             while time.time() < deadline:
@@ -1661,31 +1670,106 @@ class Runner:
             except Exception:  # noqa: BLE001
                 pass
 
-    def _maybe_solve_captcha(self, page, context, account_key: str, on_progress) -> bool:
-        """九宫格验证码自动处理(2026-10-28 问题2, 自 test10 captcha 移植)。
+    # ── 九宫格人机校验: 2026-12-20 起改为人工处理 ──────────────────
+    # 原来这里走「AI 识图 + 自动拖拽」(captcha.attempt_solve), 已按需求整体去掉:
+    # 客户遇到校验时不再由程序代劳, 而是 EXE 弹窗提示 → 客户点「确定」→ 把该账号
+    # 的豆包浏览器窗口调到屏幕并置于 EXE 之上 → 客户手动拖完 → 任务自动继续。
+    CAPTCHA_CONFIRM_WAIT_S = 300   # 等客户在弹窗里点「确定」(5 分钟)
+    CAPTCHA_MANUAL_WAIT_S = 900    # 等客户在浏览器里把校验做完(15 分钟)
 
-        返回 True=处理过且已通过(或本来就没有); 抛 _CaptchaBlocked=自动未通过,
-        由 _run_on_worker 的重发环刷新页面换新验证码。每账号每天自动尝试有硬限
-        (20 次, 本地统计), 配额用尽按未通过处理并明确上报。
+    def _handle_captcha_manual(self, page, context, account_key: str, on_progress,
+                               cap: dict = None) -> bool:
+        """检测到九宫格校验 → 弹窗请客户人工完成。
+
+        返回 True=客户已把校验做完(可继续发消息); 抛 _CaptchaBlocked=没等到客户处理。
+        cap: 每个任务一份的存放 dict, 门闩挂在里面(不跨任务串)。
         """
         if not captcha_mod.captcha_visible(page):
             return False
-        on_progress('检测到豆包人机验证(九宫格), 自动处理中…')
-        log_fn('验证码出现, 自动求解(account=%s)' % account_key)
-        _t_cap = time.time()
-        res = captcha_mod.attempt_solve(page, account_key=account_key, skip_detect=True,
-                                        log_fn=log_fn)
-        log_fn('验证码处理结束: solved=%s reason=%s 尝试=%d 耗时=%.1fs'
-               % (res.get('solved'), res.get('reason'),
-                  res.get('attempts_this_call'), time.time() - _t_cap))
-        if res.get('solved'):
-            on_progress('验证码已自动通过')
-            return True
-        raise _CaptchaBlocked(res.get('reason') or 'unknown')
+        cap = cap if isinstance(cap, dict) else {}
+        gate = cap.get('gate')
+        if gate is None:
+            name = str(cap.get('name') or '')
+            on_progress('检测到豆包人机校验(九宫格), 已弹出提示, 请手动处理')
+            log_fn('检测到豆包人机校验(九宫格), 转人工处理(account=%s)' % account_key)
+            gate = None
+            if self._captcha_gate_fn:
+                try:
+                    gate = self._captcha_gate_fn(account_key, name)
+                except Exception as e:  # noqa: BLE001 推不动弹窗就老老实实判失败
+                    log_fn('人机校验弹窗推送失败: %s' % str(e)[:110])
+                    gate = None
+            if gate is None:
+                raise _CaptchaBlocked('检测到豆包人机校验, 需要人工在浏览器中完成')
+            cap['gate'] = gate
+        # ① 等客户在弹窗里点「确定」
+        if not gate.wait_confirm(self.CAPTCHA_CONFIRM_WAIT_S):
+            gate.notify('failed', {'msg': '未在弹窗中确认人机校验处理'})
+            raise _CaptchaBlocked('未在弹窗中确认人机校验处理')
+        # ② 本线程(=账号 worker, 持有 playwright 对象)把浏览器调到屏幕并置于 EXE 之上
+        try:
+            res = self._open_captcha_browser(page, context, account_key, gate)
+        except Exception as e:  # noqa: BLE001 调屏失败也不打死任务, 客户可自己切窗口
+            res = {'ok': False, 'msg': '打开浏览器异常: %s' % str(e)[:100]}
+        gate.mark_opened(res)
+        if res.get('ok'):
+            on_progress('已打开豆包浏览器窗口, 请在窗口中完成人机校验')
+        else:
+            on_progress('浏览器窗口打开异常(%s), 请手动切到豆包窗口处理'
+                        % (res.get('msg') or '未知原因'))
+        # ③ 等客户在浏览器里把校验做完(校验浮层消失即算完成)
+        deadline = time.time() + self.CAPTCHA_MANUAL_WAIT_S
+        try:
+            while time.time() < deadline:
+                if not captcha_mod.captcha_visible(page):
+                    on_progress('人机校验已完成, 继续任务')
+                    gate.mark_resolved()
+                    return True
+                page.wait_for_timeout(2000)
+            gate.notify('failed', {'msg': '等待人工完成人机校验超时'})
+            raise _CaptchaBlocked('等待人工完成人机校验超时')
+        finally:
+            # 收尾: 标题还原 + 取消置顶(客户处理完了, 浏览器别一直压着 EXE)
+            try:
+                captcha_gate_mod.restore_page_title(
+                    page, getattr(gate, 'title_backup', '') or '')
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                captcha_gate_mod.restore_chromium_zorder()
+            except Exception:  # noqa: BLE001
+                pass
+            # 门闩作废: 本次校验处理完(成功/超时/失败)后, 下一次再弹九宫格要重新
+            # 弹窗请客户 —— 沿用旧门闩会让第二次校验不弹窗就自己开浏览器。
+            cap['gate'] = None
+
+    def _open_captcha_browser(self, page, context, account_key: str, gate=None) -> dict:
+        """把该账号的豆包浏览器调到屏幕并置于 EXE 之上。
+
+        必须在持有该 context 的线程(=账号 worker)上调用 —— playwright 的 sync API
+        跨线程用会炸, 而走 manager.submit 会等正在跑本任务的 worker → 死锁。
+        """
+        res = manager_mod.bring_to_front(context, page)
+        if not res.get('ok'):
+            return res
+        # 窗口标题打个账号标记, 客户一眼知道弹出来的是哪个号的窗口
+        label = '【待人机校验】%s' % ((getattr(gate, 'account_name', '') or '') or account_key)
+        old_title = captcha_gate_mod.mark_page_title(page, label)
+        if gate is not None:
+            try:
+                gate.title_backup = old_title
+            except Exception:  # noqa: BLE001
+                pass
+        top = captcha_gate_mod.raise_chromium_above_exe(label)
+        res['topmost'] = bool(top.get('ok'))
+        if not top.get('ok'):
+            res['msg'] = top.get('msg') or ''
+        return res
 
     # ── 轮询采集 ──
     def _wait_and_collect(self, page, context, w, cid: str, type_: str, tid: int,
-                          on_progress, params, cdp_grabber=None, prompt_src: str = '') -> dict:
+                          on_progress, params, cdp_grabber=None, prompt_src: str = '',
+                          cap: dict = None) -> dict:
         """prompt_src(2026-11-19 ren123 事故): 原始提示词, 回显识别(_is_prompt_echo)
         用 —— 用户消息气泡被 lastText 选择器命中时豁免全部文本判定。终局收割回访
         历史会话时传 ''(历史会话的回显无判定风险, 且收割不应误跳过文本判定)。"""
@@ -1760,7 +1844,7 @@ class Runner:
                 raise RuntimeError('浏览器页面已崩溃, 任务中止')
             doubao_auth.dismiss_popups(page)
             # 生成中途也可能弹九宫格验证码(风控在响应中途插入), 每轮先查一次
-            self._maybe_solve_captcha(page, context, w.key, on_progress)
+            self._handle_captcha_manual(page, context, w.key, on_progress, cap)
             # 2026-10-28 修 /chat/x 死跳转: 老代码把 'x' 当占位 cid 传入, 而 scan_conv
             # 对任何非空 cid 都会 goto /chat/<cid> → 浏览器被反复导航到不存在的
             # /chat/x(会话页损坏, 任务必败)。空 cid 才是 scan_conv 约定的"只扫当前页"。

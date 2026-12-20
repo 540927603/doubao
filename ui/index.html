@@ -7686,6 +7686,28 @@
   </x-modal>
 
 
+  <!-- 豆包九宫格人机校验(2026-12-20): 遮罩 + 居中弹窗, 请客户人工处理
+       引擎检测到校验 → 弹窗 → 客户点「确定」→ 自动把该账号的豆包浏览器调到
+       本程序之上(打开期间显示 loading, 打开后自动消失) → 客户手动拖完即继续 -->
+  <div class="lock full t15-cap-lock" style="z-index:120" v-if="captcha.open">
+    <div class="t15-cap-card">
+      <div class="t15-cap-ico">🔐</div>
+      <div class="big">豆包需要操作人机校验</div>
+      <div class="tip t15-cap-acc" v-if="captcha.name">账号：{{ captcha.name }}</div>
+      <div class="tip" v-if="captcha.stage === 'confirm'">
+        检测到豆包九宫格人机校验。点击「确定」后, 本程序会自动打开该账号的豆包浏览器窗口
+        (显示在本程序之上), 请在窗口中手动拖拽完成校验, 完成后任务会自动继续。
+      </div>
+      <div class="tip" v-else-if="captcha.stage === 'opening'">正在打开豆包浏览器窗口…</div>
+      <div class="tip" v-else>已在豆包浏览器中打开该账号, 请在窗口中完成人机校验, 完成后任务会自动继续。</div>
+      <div class="nova-ring t15-cap-ring" v-if="captcha.stage === 'opening'"></div>
+      <button class="btn primary lg mt12" v-if="captcha.stage === 'confirm'" @click="captchaConfirm">确 定</button>
+      <button class="btn lg mt12" v-else-if="captcha.stage === 'opening'" disabled>正在打开…</button>
+      <button class="btn lg mt12" v-else @click="captchaClose">知道了</button>
+      <div class="tip lk-dim" v-if="captcha.stage === 'opened'">校验完成后本程序会自动继续, 可随时切回查看任务进度</div>
+    </div>
+  </div>
+
   <!-- 被踢下线遮罩 -->
   <div class="lock full" style="z-index:99" v-if="kicked">
     <div class="big">账号已在其它设备登录</div>

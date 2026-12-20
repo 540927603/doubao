@@ -2767,3 +2767,26 @@ html[data-theme="light"] .lh-badge::after {
 html[data-theme="light"] .lh-feats .fi {
   background: rgba(124, 92, 240, .07); border-color: rgba(124, 92, 240, .26);
 }
+
+/* ── 豆包九宫格人机校验弹窗(2026-12-20) ─────────────────────────────
+   遮罩层 + 居中卡片: 要一眼看到。客户点「确定」后, 引擎把该账号的豆包浏览器
+   调到本程序之上, 由客户手动拖拽完成校验。变量全部走主题, 深浅色都适配。 */
+.t15-cap-lock { z-index: 120; }
+.t15-cap-card {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  width: min(560px, 92vw); margin: 0 20px; padding: 30px 32px 26px;
+  border-radius: var(--r-lg, 16px);
+  background: linear-gradient(180deg, var(--panel-hi, rgba(28, 30, 39, .92)),
+                              var(--panel, rgba(22, 23, 30, .82)));
+  border: 1px solid rgba(0, 229, 192, .32);
+  box-shadow: 0 26px 80px rgba(0, 0, 0, .55);
+  text-align: center;
+}
+.t15-cap-ico {
+  font-size: 32px; line-height: 1;
+  filter: drop-shadow(0 0 14px rgba(0, 229, 192, .45));
+}
+.t15-cap-card .big { font-size: 21px; font-weight: 850; letter-spacing: 1.5px; }
+.t15-cap-card .tip { color: var(--text2, #c6cbd6); font-size: 13px; line-height: 1.8; }
+.t15-cap-acc { color: var(--a1, #00e5c0); font-weight: 700; font-size: 13.5px; }
+.t15-cap-ring { margin-top: 6px; }

@@ -27,6 +27,7 @@ from . import svparse_store as svparse_store_mod
 from .api_client import ApiClient, ApiError, KickedError
 from .auth_service import AuthService
 from .engine import captcha as captcha_mod
+from .engine import captcha_gate as captcha_gate_mod
 from .engine import ai_image as ai_image_mod
 from .engine import collector, doubao_auth, runner as runner_mod
 from .engine.manager import AccountManager
@@ -351,19 +352,8 @@ class Bridge:
         _da_log = engine_logger('doubao_auth')
         doubao_auth.set_log(lambda tag, msg: _da_log('%s: %s' % (tag, msg)))
         captcha_mod.set_log(lambda tag, msg: engine_logger('captcha')('%s: %s' % (tag, msg)))
-        # 验证码 AI 识别走平台「AI 配置管理」: 客户端只传图, 服务端经中转层调模型
-        # 并落 AI 调用日志(总后台 AI 配置管理页保存 Key 即全端生效)
-        _api_for_captcha = self._api
-
-        def _captcha_server_solve(payload: dict) -> dict:
-            return _api_for_captcha.request('ai/captcha', payload, auth=True, timeout=180)
-
-        captcha_mod.set_server_solver(_captcha_server_solve)
-
-        def _captcha_shot_upload(payload: dict) -> dict:
-            return _api_for_captcha.request('ai/captcha_shot', payload, auth=True, timeout=30)
-
-        captcha_mod.set_shot_uploader(_captcha_shot_upload)
+        # 2026-12-20: 九宫格校验不再自动求解(AI 识图 + 服务端判定接口整体下线),
+        # 改为 EXE 弹窗请客户人工处理 —— 客户端不再调用 ai/captcha 与 ai/captcha_shot。
         self._stats_lock = threading.Lock()
         self._stats = {'generated': 0, 'failed': 0}
         self._queue_started = False
@@ -373,6 +363,8 @@ class Bridge:
         self._nav_labels = {}           # 菜单名自定义(2026-11-12): 远程 nav_labels 最新生效值
         self._chain_keeps = {}          # 终态任务链路快照(2026-11-12): {tid: dump_json} 供
                                         # 前端「查看失败」弹窗回看, 内存上限 30 个(FIFO)
+        self._captcha_gates = {}       # account_key → CaptchaGate(人机校验人工处理门闩)
+        self._captcha_lock = threading.Lock()
         # ── P0-4: 启动即拉远程配置(免登录接口, 异步不挡窗口) ──
         threading.Thread(target=self._refresh_remote_config,
                          name='t15-remotecfg', daemon=True).start()
@@ -426,17 +418,8 @@ class Bridge:
         v = cfg.get('toast_enabled')
         if isinstance(v, bool):
             self._toast_enabled = v
-        # 九宫格验证码 LLM 视觉配置(可选): 服务器远程配置 captcha_llm={api_key,base_url,model}
-        # 下发即启用多选型精确选图; 未配置走随机单图策略(test10 同款兜底)
-        llm = cfg.get('captcha_llm')
-        if isinstance(llm, dict) and str(llm.get('api_key') or '').strip():
-            captcha_mod.set_llm_cfg({
-                'api_key': str(llm.get('api_key')).strip(),
-                'base_url': (str(llm.get('base_url') or 'https://api.minimax.cn')
-                             .strip().rstrip('/')),
-                'model': str(llm.get('model') or 'MiniMax-M3').strip(),
-            })
-            applied.append('captcha_llm')
+        # 2026-12-20: 远程配置里的 captcha_llm(九宫格 AI 视觉)已随自动求解下线,
+        # 这里不再下发 —— 客户侧改为人工处理校验。
         # 菜单名自定义(2026-11-12): 代理后台改 nav_labels → 推前端事件实时换菜单文案。
         # 与上次不同才推送(周期刷新不重复打扰), get_brand 亦随带供首屏渲染(竞态双保险)。
         # 2026-11-12热修: 推送成功才记录新值 —— 启动拉配置线程先于 main.py 挂载 window
@@ -743,7 +726,8 @@ class Bridge:
             # save_params(2026-11-23): 中转类任务提交成功后把上游 task_id/log_id 落库,
             # 重启断点续查防重复提交重复扣费
             runner_mod.Runner(self._engine, report_fn=report_fn, api=self._api,
-                              save_params=self._queue.update_params).run,
+                              save_params=self._queue.update_params,
+                              captcha_gate_fn=self._captcha_request).run,
             # 账号池 = 本机已落盘的全部豆包账号(未打开的由 Runner 派发时现开);
             # 每账号并发 1 个的约束由队列 busy_accounts 兜底, 不依赖 context 是否已打开
             # 传整条记录(含 name): 队列的健康提示要写"是哪个号出的问题",
@@ -1383,6 +1367,51 @@ class Bridge:
                         'data': {'on': on_v}}
             return {'ok': False, 'msg': r.get('msg') or '操作失败'}
         return self._call(run)
+
+    # ── 九宫格人机校验: 人工处理(2026-12-20) ──────────────────────
+    # 引擎侧检测到校验 → 这里弹窗请客户动手 → 客户点「确定」→ 引擎把该账号的
+    # 豆包浏览器调到屏幕并置于 EXE 之上 → 客户拖完 → 引擎继续。
+    def _captcha_request(self, account_key: str, account_name: str = ''):
+        """engine 请求弹窗请客户人工过校验; 返回 CaptchaGate(引擎侧等确认)。
+
+        推不动 UI(窗口未就绪)时返回 None —— 引擎会按「校验未处理」判失败,
+        绝不在客户不知情的情况下自动绕过校验。
+        """
+        key = str(account_key or '')
+        gate = captcha_gate_mod.CaptchaGate(key, account_name)
+        gate.on_event = self._captcha_event
+        with self._captcha_lock:
+            self._captcha_gates[key] = gate
+        if not self._push('captcha_required', {'key': key, 'name': account_name or key}):
+            with self._captcha_lock:
+                self._captcha_gates.pop(key, None)
+            bridge_log('人机校验: UI 未就绪, 无法弹窗(%s)' % (key or '-'), level='error')
+            return None
+        bridge_log('人机校验: 已弹窗请客户人工处理(%s %s)'
+                   % (account_name or key, key))
+        return gate
+
+    def _captcha_event(self, stage: str, payload: dict = None) -> None:
+        """engine → UI 的校验阶段事件(opened / resolved / failed)。"""
+        try:
+            self._push('captcha_' + str(stage), dict(payload or {}))
+        except Exception:  # noqa: BLE001 推不动也不许影响引擎
+            pass
+
+    def captcha_confirm(self, key: str = '') -> dict:
+        """UI: 客户在弹窗点了「确定」→ 放开门闩(引擎据此把浏览器调出来)。
+
+        这里只放行 Event, 不碰 playwright 对象 —— 调屏由账号 worker 线程自己做,
+        从 UI 线程走 manager 队列会等正在跑任务的 worker → 死锁。
+        """
+        k = str(key or '')
+        with self._captcha_lock:
+            gate = self._captcha_gates.get(k)
+        if gate is None:
+            return {'ok': False, 'msg': '没有待处理的人机校验'}
+        gate.confirm()
+        bridge_log('人机校验: 客户已确认(%s)' % (k or '-'))
+        return {'ok': True}
 
     def set_window_on_screen(self, key: str, on: bool = None) -> dict:
         """问题3(2026-10-28): 把"某一个"浏览器窗口调到屏幕上/收回(监控弹窗里
