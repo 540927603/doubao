@@ -792,8 +792,8 @@
         </template>
       </nav>
       <!-- 2026-12-20: 使用教程/修改密码/日志文件夹/退出登录 挪到右上角(卡密左边), 左下只留版本号 -->
-      <div class="rail-ft">
-        <div class="ver" v-if="brand.agent_code">专属版 · {{ brand.agent_code }}</div>
+      <div class="rail-ft" v-if="brand.agent_code">
+        <div class="ver">专属版 · {{ brand.agent_code }}</div>
       </div>
     </aside>
 
@@ -835,7 +835,7 @@
           <div class="home-hero">
             <div class="hh-l">
               <div class="hh-hi">{{ greeting }}, {{ me?.user?.username || '创作者' }}</div>
-              <div class="hh-sub">今天也要出好片 ✦ {{ memberPerm ? '永久有效' : '会员到期 ' + (me?.user?.membership?.expires_at || '—') }}</div>
+              <div class="hh-sub">今天也要出好片 ✦ {{ memberPerm ? '永久有效' : ('会员到期 ' + (me?.user?.membership?.expires_at || '—') + (memberActive ? (' · 还剩 ' + (me?.user?.membership?.days_left || 0) + ' 天') : '')) }}</div>
               <div class="hh-actions">
                 <button class="btn primary" @click="goPage('video')"><x-ico n="film" :s="15"></x-ico>发起视频</button>
                 <button class="btn ghost" @click="goPage('image')"><x-ico n="image" :s="15"></x-ico>发起图片</button>
@@ -846,6 +846,11 @@
                 <button class="btn ghost" @click="goPage('ai_music')"><x-ico n="music" :s="15"></x-ico>AI 音乐</button>
                 <button class="btn ghost" @click="goPage('novel')"><x-ico n="book" :s="15"></x-ico>小说智能体</button>
                 <button class="btn ghost" @click="goPage('legal')"><x-ico n="scale" :s="15"></x-ico>法务智能体</button>
+                <!-- 2026-12-21(审查 E1): 首屏全是花钱的云端入口, 本地免费功能一个都看不到。
+                     补 3 个**完全本地、不花算力**的入口, 让客户一眼知道自己不用花钱也能干活。 -->
+                <button class="btn ghost" @click="goPage('merge')"><x-ico n="layers" :s="15"></x-ico>视频拼接<span class="btn-fee fee-free">本地免费</span></button>
+                <button class="btn ghost" @click="goPage('subtitle')"><x-ico n="captions" :s="15"></x-ico>智能字幕<span class="btn-fee fee-free">本地免费</span></button>
+                <button class="btn ghost" @click="goPage('canvas')"><x-ico n="frame" :s="15"></x-ico>无限画布<span class="btn-fee fee-free">本地免费</span></button>
                 <button class="btn ghost" @click="revealDownloads"><x-ico n="folder" :s="15"></x-ico>打开下载目录</button>
               </div>
             </div>
@@ -908,9 +913,16 @@
               <div v-for="row in accounts" :key="row.key" class="tbl-row" style="grid-template-columns: 1.4fr 1.2fr .8fr .9fr 1.1fr 2.2fr">
                 <span class="c strong">{{ row.name || row.key.slice(0, 10) }}</span>
                 <span class="c dim mono">{{ row.key.slice(0, 12) }}</span>
-                <span><span class="chip" :class="accStatus(row.key)==='正常' ? 'ok' : 'warn'" :title="accHealthTip(row.key)"><span class="d"></span>{{ accStatus(row.key) }}</span></span>
+                <span><span class="chip" :class="accStatus(row.key)==='正常' ? 'ok' : 'warn'" :title="accHealthTip(row.key)"><span class="d"></span>{{ accStatus(row.key) }}</span>
+                  <!-- 2026-12-21(审查 E7): 账号状态原来只藏在 tooltip 里, 鼠标不悬停就看不到原因。
+                       这里常驻一行小字, 异常时直接给「重新扫码」直达按钮。 -->
+                  <span class="c dim" style="display:block;font-size:10.5px;margin-top:2px">{{ accStatus(row.key)==='正常' ? '状态正常' : '异常 · 悬停看原因' }}</span>
+                  <button v-if="accStatus(row.key)!=='正常'" class="lnk" style="font-size:10.5px" @click="startQrLogin">重新扫码</button>
+                </span>
                 <span><span class="chip" :class="row.chat_mode==='work' ? 'violet' : (row.chat_mode==='chat' ? 'ok' : '')"
-                      :title="row.chat_mode==='work' ? '工作模式: 走办公(飞书租户)通道, 出作品库原片' : (row.chat_mode==='chat' ? '对话模式: 走普通豆包对话通道' : '模式未探测, 按对话模式处理')"><span class="d"></span>{{ row.chat_mode==='work' ? '工作' : (row.chat_mode==='chat' ? '对话' : '未知') }}</span></span>
+                      :title="row.chat_mode==='work' ? '工作模式: 走办公(飞书租户)通道, 出作品库原片' : (row.chat_mode==='chat' ? '对话模式: 走普通豆包对话通道' : '模式未探测, 按对话模式处理')"><span class="d"></span>{{ row.chat_mode==='work' ? '工作' : (row.chat_mode==='chat' ? '对话' : '未知') }}</span>
+                  <span class="c dim" style="display:block;font-size:10.5px;margin-top:2px">{{ row.chat_mode==='work' ? '办公通道' : (row.chat_mode==='chat' ? '普通对话' : '未探测') }}</span>
+                </span>
                 <span class="c dim">{{ fmtTime(row.saved_at) }}</span>
                 <span class="c acts">
                   <button class="lnk" @click="openAccount(row.key)">打开浏览器</button>
@@ -976,10 +988,13 @@
 
             <div class="inp-wrap mt12" v-if="page!=='ai_image' && page!=='novel' && page!=='legal' && !scrPanelOn">
               <!-- 无限量专区(2026-12-07): H3 六段式提示词比较长, 上限放到 5000(与服务端一致) -->
-              <textarea id="promptTa" class="inp" rows="7" :maxlength="(page==='ai_dh' || page==='ai_music') ? 1000 : ((page==='ai_xcdh' || page==='ai_agnes' || page==='ai_db_guest') ? 5000 : 2000)" v-model="typeForms[page].prompt"
+              <!-- 2026-12-21(审查 P0-2): 原来 UI 允许 2000 字, 但服务端图片专区只收前 1500
+                   (Ai.php xcdh_img_submit) → 客户写 1800 字界面显示 1800/2000, 尾巴 300 字被
+                   **静默丢掉**, 成片与预期不符还查不出原因。统一走 typePromptMax(与服务端口径一致)。 -->
+              <textarea id="promptTa" class="inp" rows="7" :maxlength="typePromptMax" v-model="typeForms[page].prompt"
                         data-asset-form="1"
                         :placeholder="typePages[page].ph" @keydown.ctrl.enter.prevent="addTypeTask" @blur="promptCaretSave"></textarea>
-              <span class="counter">{{ (typeForms[page].prompt || '').length }} / {{ (page==='ai_dh' || page==='ai_music') ? 1000 : ((page==='ai_xcdh' || page==='ai_agnes' || page==='ai_db_guest') ? 5000 : 2000) }}</span>
+              <span class="counter" :class="{over: (typeForms[page].prompt || '').length >= typePromptMax}">{{ (typeForms[page].prompt || '').length }} / {{ typePromptMax }}</span>
             </div>
 
             <!-- 引入素材(2026-12-02, 移植 test12「引入素材 @」+ 接本机全局素材库):
@@ -1648,7 +1663,7 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
               </div>
-              <div class="vhint mt8">按次计费 {{ powerPrice('ai_h3') }} 算力/次, 不占豆包账号额度 · 上游生成约 10~30 分钟(特惠版排队较慢), 出片自动下载到本机下载目录, 任务列表可看实时进度。</div>
+              <div class="fee-hint mt8">按次计费 {{ powerPrice('ai_h3') }} 算力/次, 不占豆包账号额度 · 上游生成约 10~30 分钟(特惠版排队较慢), 出片自动下载到本机下载目录, 任务列表可看实时进度。<br><b>本次预计消耗 ≈ {{ powerPrice('ai_h3') }} 算力</b>(按次计, 失败自动退还)</div>
             </template>
 
             <!-- 云端Seedance 2.0 fast 配置(2026-11-27): 同云端视频中转 seedance2.0 族特惠版
@@ -1682,7 +1697,7 @@
                 </div>
                 <div class="vhint">PNG / JPG / WebP · 每张 ≤10MB · 提示词里用 <b>@图片1</b> 引用第 1 张参考图 · 参考图仅临时上传(2 小时后自动清理), 成片直接下载到本机。</div>
               </div>
-              <div class="vhint mt8">按次计费 {{ powerPrice('ai_h3s') }} 算力/次, 不占豆包账号额度 · 特惠版额度较多, 出片自动下载到本机下载目录, 任务列表可看实时进度。</div>
+              <div class="vhint mt8">按次计费 {{ powerPrice('ai_h3s') }} 算力/次, 不占豆包账号额度 · 特惠版额度较多, 出片自动下载到本机下载目录, 任务列表可看实时进度。<br><b>本次预计消耗 ≈ {{ powerPrice('ai_h3s') }} 算力</b>(按次计, 失败自动退还)</div>
             </template>
 
             <!-- 云端Seedance 2.5 配置(2026-11-30): 同云端视频中转 seedance2.5 族特惠版
@@ -1759,7 +1774,7 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
               </div>
-              <div class="vhint mt8">按秒计费 {{ powerPrice('ai_h3s25') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 4~15 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。</div>
+              <div class="fee-hint mt8">按秒计费 {{ powerPrice('ai_h3s25') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 4~15 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_h3s25', typeForms.ai_h3s25.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_h3s25', typeForms.ai_h3s25.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
             </template>
 
             <!-- 云端Seedance 2.6 配置(2026-12-20): 同云端视频中转(), 走 ai_h3s26 队列服务器中转(不占豆包账号)
@@ -1833,7 +1848,7 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
               </div>
-              <div class="vhint mt8">按秒计费 {{ powerPrice('ai_h3s26') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 4~30 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。</div>
+              <div class="fee-hint mt8">按秒计费 {{ powerPrice('ai_h3s26') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 4~30 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_h3s26', typeForms.ai_h3s26.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_h3s26', typeForms.ai_h3s26.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
             </template>
 
             <!-- 云端HappyWan 配置(2026-12-20): 同云端视频中转(), 走 ai_happywan 队列服务器中转(不占豆包账号)
@@ -1907,7 +1922,7 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
               </div>
-              <div class="vhint mt8">按秒计费 {{ powerPrice('ai_happywan') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 5~45 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。</div>
+              <div class="fee-hint mt8">按秒计费 {{ powerPrice('ai_happywan') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 5~45 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_happywan', typeForms.ai_happywan.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_happywan', typeForms.ai_happywan.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
             </template>
 
             <!-- 云端PixVerse V7 配置(2026-12-20): 同云端视频中转(), 走 ai_pixverse 队列服务器中转(不占豆包账号)
@@ -1961,7 +1976,7 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
               </div>
-              <div class="vhint mt8">按秒计费 {{ powerPrice('ai_pixverse') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 10~60 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。</div>
+              <div class="fee-hint mt8">按秒计费 {{ powerPrice('ai_pixverse') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 10~60 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_pixverse', typeForms.ai_pixverse.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_pixverse', typeForms.ai_pixverse.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
             </template>
 
             <!-- 无限量视频专区(2026-12-06): 中转通道, 画面描述+可选参考素材 → 免费档 H3 出片
@@ -1981,15 +1996,21 @@
                 <div class="vf"><span class="lb hud">档位</span>
                   <x-select v-model="typeForms.ai_xcdh.preset" :options="xcdhPresetOptions" placeholder="选择档位"></x-select>
                 </div>
+                <div class="vf"><span class="lb hud">&nbsp;</span>
+                  <button class="btn sm" @click="loadXcdhPresets" title="档位是上游下发的, 会变; 拉不到或拉错了点这个重试"><x-ico n="refresh" :s="13"></x-ico>重新拉取档位</button>
+                </div>
                 <div class="vf"><span class="lb hud">清晰度</span>
                   <x-select v-model="typeForms.ai_xcdh.resolution" :options="[
                     {value:'720p',label:'720P 原生'},{value:'1080p',label:'1080P 增强'},
                     {value:'2k',label:'2K 增强'},{value:'4k',label:'4K 增强'}]"></x-select>
                 </div>
                 <div class="vf"><span class="lb hud">计费</span>
-                  <span class="chip">免费档 · 不占豆包账号</span>
+                  <span class="chip">套餐内免费档 · 不按次扣算力</span>
                 </div>
               </div>
+              <!-- 2026-12-21(审查 P1-5/P1-7): 把"档位是啥 / 要多久 / 会不会扣费 / 怎么排位"一次说清,
+                   客户不用猜; 拉不到档位时这里直接显示原因, 旁边还有「重新拉取档位」按钮。 -->
+              <div class="fee-hint mt8">{{ xcdhPresetTip }}</div>
               <div class="vpanel">
                 <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 {{ xcdhMaxImg }} 张)</div>
                 <div class="ref-col">
@@ -2048,7 +2069,15 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤20MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频。</div>
               </div>
-              <div class="vhint mt8">免费档, 不占豆包账号额度也不耗算力 · 生成约 10~30 分钟, 出片自动下载到本机下载目录, 任务列表可看实时进度。同一账号最多 2 个任务同时跑, 满员时会自动排队等待, 不用手动重试。清晰度在本机增强完成(上游只出 720P), 按短边等比放大不裁剪不变形。</div>
+              <div class="fee-hint mt8">
+                <b>按次不扣算力</b>, 但要先开通专区套餐(开通套餐本身要扣算力, 开通期内不限次、不按次扣)。
+                生成约 10~30 分钟, 出片自动下载到本机下载目录, 任务列表可看实时进度。
+                共享账号的 <b>2 个并发位是所有客户合计的</b>, 满员时会自动排队等待, 不用手动重试。
+                清晰度在本机增强完成(上游只出 720P), 按短边等比放大不裁剪不变形。
+                <template v-if="xcdhSub.loaded && !xcdhSub.active">
+                  <br><b style="color:var(--warn-t)">你还没开通专区套餐</b> — 点上方「立即开通」后才能提交。
+                </template>
+              </div>
               </div><!-- /视频模式 -->
             </template>
 
@@ -2132,7 +2161,7 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频。</div>
               </div>
-              <div class="vhint mt8">不占豆包账号额度 · 出片自动下载到本机下载目录, 任务列表可看实时进度 · 上游约 5~10 分钟出片, 满员/限流时会自动排队等待, 不用手动重试。清晰度在本机增强完成(上游只出 720P), 按短边等比放大不裁剪不变形。</div>
+              <div class="fee-hint mt8">不占豆包账号额度 · 出片自动下载到本机下载目录, 任务列表可看实时进度 · 上游约 5~10 分钟出片, 满员/限流时会自动排队等待, 不用手动重试。清晰度在本机增强完成(上游只出 720P), 按短边等比放大不裁剪不变形。<template v-if="xcdhSub.loaded && !xcdhSub.active"><br><b style="color:var(--warn-t)">你还没开通专区套餐</b> — 点上方「立即开通」后才能提交。</template></div>
             </template>
 
             <!-- 无限量图片专区(2026-12-06): 中转通道, 画面描述 → 免费档出图 -->
@@ -2144,7 +2173,7 @@
                     {value:'16:9',label:'16:9 横屏'},{value:'9:16',label:'9:16 竖屏'}]"></x-select>
                 </div>
                 <div class="vf"><span class="lb hud">档位</span>
-                  <span class="chip">免费档</span>
+                  <span class="chip">套餐内免费档 · 不按次扣算力</span>
                 </div>
               </div>
               <div class="vpanel">
@@ -2165,7 +2194,13 @@
                 </div>
                 <div class="vhint">PNG / JPG / WebP · 每张 ≤10MB · 最多 3 张 · 只有免费档支持参考图。描述里写「参考这张, 换成…」, 构图和主体会保留。</div>
               </div>
-              <div class="vhint mt8">免费档, 不占豆包账号额度也不耗算力 · 出图自动下载到本机下载目录, 任务列表可看实时状态。</div>
+              <div class="fee-hint mt8">
+                <b>按次不扣算力</b>, 但要先开通专区套餐(开通套餐本身要扣算力, 开通期内不限次、不按次扣)。
+                出图自动下载到本机下载目录, 任务列表可看实时状态。
+                <template v-if="xcdhSub.loaded && !xcdhSub.active">
+                  <br><b style="color:var(--warn-t)">你还没开通专区套餐</b> — 点上方「立即开通」后才能提交。
+                </template>
+              </div>
             </template>
 
             <!-- 视频专区-豆包(2026-12-10): 豆包VIP通道, 直连豆包画布接口, 不占豆包账号
@@ -2350,9 +2385,12 @@
               <div class="vhint mt8">提交后走豆包对话生成, 文案全文自动保存 .md 文档到「下载目录/copy/」; 口播稿按 4.5 字/秒折算字数, 时长约束直接写进提示词。</div>
             </template>
 
-            <div class="right-align mt12" v-show="!scrPanelOn">
+            <!-- 2026-12-21(审查 P2-11): 提示词框很长, 提交按钮沉在最底下 → 客户写完要滚很久才找得到。
+                 改成吸底(sticky), 随页面滚动一直可见; 顺带把"提 交"统一成"提交"。 -->
+            <div class="sticky-submit" v-show="!scrPanelOn">
+              <div class="fee-hint">提交后进队列, 任务列表可看实时进度 · <b>重复提交会重复扣费</b>, 别连点</div>
               <button class="btn primary lg" style="min-width:160px" :disabled="typeAdding" @click="addTypeTask">
-                <span v-if="typeAdding" class="spin"></span>{{ typeAdding ? '提交中…' : '提 交' }}
+                <span v-if="typeAdding" class="spin"></span>{{ typeAdding ? '提交中…' : '提交' }}
               </button>
             </div>
           </div>
@@ -2365,7 +2403,9 @@
                 <button class="lnk" @click="loadTypeTasks(page)">刷新</button>
               </span>
             </div>
-            <div class="tbl" v-if="typeTasks[page].length">
+            <!-- 2026-12-21(审查 P0-1): EXE 最小窗口 960px 时这张表固定列宽合计 566px + 间距 662px,
+                 三个 fr 列合计只剩 6px → 列直接塌成 0px 看不见。加横向滚动容器(样式在 t15-theme.css)。 -->
+            <div class="tbl tbl-tasks" v-if="typeTasks[page].length">
               <div class="tbl-row tbl-hd" style="grid-template-columns: 44px 84px 1.9fr 76px 1.1fr 1.4fr 60px 84px 218px">
                 <span>#</span><span>豆包号</span><span>提示词</span><span>状态</span><span>进度</span><span>结果</span>
                 <span>耗时</span><span>时间</span><span style="text-align:right">操作</span>
@@ -2391,10 +2431,13 @@
                   <button v-if="row.status==='done' && (row.type==='ai_image' || row.type==='ai_dh' || row.type==='novel' || row.type==='legal' || row.type==='copywriter') && (resultOf(row).files || []).length"
                           class="lnk ok" @click="revealTaskFile(row, 'files')">打开文件</button>
                   <button v-if="row.status==='done' && row.type!=='ai_image' && row.type!=='ai_dh' && row.type!=='novel' && row.type!=='legal' && row.type!=='copywriter' && !resultOf(row).watermarked && (resultOf(row).files || []).length"
-                          class="lnk ok" @click="revealTaskFile(row, 'files')">无水印</button>
+                          class="lnk ok" @click="revealTaskFile(row, 'files')">打开文件</button>
                   <button v-if="row.status==='done' && ((resultOf(row).files_wm || []).length > 0 || (resultOf(row).watermarked && (resultOf(row).files || []).length > 0))"
                           class="lnk" style="color:var(--warn-t)" @click="revealWmTask(row)">水印</button>
-                  <button v-if="row.status==='failed' || row.status==='canceled'" class="lnk" @click="retryTask(row)">重试</button>
+                  <!-- 2026-12-21(审查 P2-10): 已提交到上游的任务点"重试"其实是**断点续查**(只查状态+下载成片,
+                       不会重新生成); 还没提交出去的才是真重新排队。按钮文案跟着变, 悬停也说清楚。 -->
+                  <button v-if="row.status==='failed' || row.status==='canceled'" class="lnk"
+                          :title="retryHint(row)" @click="retryTask(row)">{{ retryLabel(row) }}</button>
                   <!-- 编辑重试(2026-11-27): 把提示词+素材渲染到上方表单, 改完点「提交」发新记录(原记录保留) -->
                   <button v-if="edRetryType(row)" class="lnk"
                           title="把这条记录的提示词与素材渲染到上方表单, 调整后点「提交」发起新的生成记录"
@@ -2406,6 +2449,12 @@
                   <button v-if="row.status==='pending' || row.status==='running'" class="lnk danger" @click="cancelTask(row)">取消</button>
                   <button v-if="row.status!=='pending' && row.status!=='running'" class="lnk danger" @click="delTask(row)">删除</button>
                 </span>
+              </div>
+              <!-- 2026-12-21(审查 P1-4): 失败行原来只有一行"查看失败", 客户看不到原因也不知道下一步怎么办。
+                   补一条通栏: 左边写失败原因, 右边写"下一步"(人话)。 -->
+              <div class="fd-note" v-if="row.status==='failed' && (row.error || failNext(row))">
+                <span class="fd-why" :title="row.error || ''">{{ row.error || '(上游没有返回具体原因)' }}</span>
+                <span class="fd-next" v-if="failNext(row)">{{ failNext(row) }}</span>
               </div>
             </div>
             <div class="tbl-empty" v-else>暂无任务, 在上方发起第一个</div>
@@ -2984,7 +3033,7 @@
                 <div class="rkx-item-acts">
                   <button v-if="rec.status==='done'" class="lnk ok" @click="rkxUseOpen(rec)">使用</button>
                   <button v-if="rec.status==='done'" class="lnk" @click="rkxToSb(rec)"
-                          title="拆解分镜表 + 本机重绘图直接落分镜工作台, 可逐镜生成视频/一键成片/导出剪映">转分镜台</button>
+                          title="拆解分镜表 + 本机重绘图直接落「剧本分镜」工作台, 可逐镜生成视频/一键成片/导出剪映">转分镜台</button>
                   <button v-if="rec.status==='done'" class="lnk" @click="rkxHistOpen(rec)">图片</button>
                   <button class="lnk danger" @click="rkxHistDel(rec)">删除</button>
                 </div>
@@ -3308,7 +3357,7 @@
                   </div>
                 </div>
                 <!-- 空画布提示: 未建画布 → 先新建; 已建画布但没镜头 → 引导加镜头 -->
-                <div class="cv-empty" v-if="!cv.nodes.length">
+                <div class="cv-empty empty-guide" v-if="!cv.nodes.length">
                   <template v-if="!cvReady()">
                     <span class="di"><x-ico n="file" :s="30"></x-ico></span>
                     <div class="dt">先新建画布</div>
@@ -3369,7 +3418,9 @@
           </div>
 
           <!-- 弹窗: AI 分镜 -->
-          <x-modal v-model="cv.aiDlg" title="AI 写分镜" width="620px">
+          <!-- 2026-12-21(审查): 这个弹窗在 AI 生成分镜时要等云端返回, 原来没锁 →
+               客户能连点"生成分镜" → 重复扣算力。补上 locked。 -->
+          <x-modal v-model="cv.aiDlg" title="AI 写分镜" width="620px" :locked="cv.aiBusy">
             <div class="cv-ai">
               <label class="field"><span class="lb">视频创意 <i class="opt">一句话描述你要拍的片子</i></span>
                 <textarea class="inp" v-model="cv.aiIdea" rows="3" maxlength="500"
@@ -3621,6 +3672,15 @@
                 </button>
                 <button class="sb-ep-nav" @click="sbSiblingMove('next')" title="下一集">›</button>
               </div>
+              <!-- 2026-12-21(审查 P1-3): 工作台顶部原来只有一堆按钮, 客户不知道自己"现在第几步 / 上一步去哪"。
+                   加一条: 第 N/5 步 + 这一步要做什么 + 一步返回。步骤全部按真实数据算, 不写死。 -->
+              <div class="sb-now">
+                <span class="sb-now-no">第 {{ sbStepNow().no }} / {{ sbStepNow().total }} 步</span>
+                <span class="sb-now-tt">{{ sbStepNow().title }}</span>
+                <span class="sb-now-tip">{{ sbStepNow().tip }}</span>
+                <span class="spacer"></span>
+                <button class="btn sm" @click="sbGoPrev" :disabled="sbStepNow().no <= 1">上一步</button>
+              </div>
               <!-- 作品头: 名称 / 风格 / 比例 / 片头 / 发起条 -->
               <div class="panel panel-pad mb12">
                 <div class="panel-hd"><span class="t">{{ sb.proj.title || ('作品 #' + sb.id) }}</span>
@@ -3642,7 +3702,7 @@
                   <div class="cv-acts">
                     <button class="btn" :disabled="sb.saving" @click="sbProjSaveHead">
                       <span v-if="sb.saving" class="spin"></span>{{ sb.saving ? '保存中…' : '保存' }}</button>
-                    <button class="btn" @click="sbPromptOpen" title="提示词方案(高级): 一套方案 = 8 组预置提示词(画面风格/角色/场景/道具/首尾帧等), 换题材整套换。与拆镜无关, 普通用户用不上。">
+                    <button class="btn" @click="sbPromptOpen" title="提示词方案(进阶可选): 预置好画面风格 / 角色 / 场景 / 道具 / 首尾帧等 8 组提示词, 换题材时整套替换。不做这一步也能正常出片, 普通用法可以先忽略。">
                       <x-ico n="wand" :s="14"></x-ico>提示词方案</button>
                     <button class="btn" @click="sbScriptOpen"><x-ico n="book" :s="14"></x-ico>剧本正文</button>
                   </div>
@@ -3658,15 +3718,20 @@
                     <x-select v-model="sb.account" :options="accountOptions" placeholder="默认自动分配" clearable></x-select></div>
                   <span class="spacer"></span>
                   <div class="sb-launch-acts">
+                    <!-- 2026-12-21(审查 P1-4): 免费入口原本埋在第 2 个面板里, 最显眼的「一键成片」空表时会
+                         悄悄跑 AI 分镜(扣算力)。这里把**免费拆镜**提到最前, 并给每个会花钱的按钮挂角标。 -->
+                    <button class="btn ok" @click="sbSplitOpen"
+                            title="免费: 按句末标点/换行把剧本正文拆成一镜一句, 零调用零扣费">
+                      <x-ico n="scissors" :s="14"></x-ico>免费拆镜<span class="btn-fee fee-free">免费</span></button>
                     <button class="btn orch" :disabled="sb.orch.running" @click="sbOrchOpen"
                             title="全自动: AI分镜(空表时) → 资产概念图 → 逐镜生成视频 → 导出剪映+拼接">
-                      <x-ico n="zap" :s="14"></x-ico>一键成片</button>
-                    <button class="btn" :disabled="sb.orch.running" @click="sbAiOpen('generate')"><x-ico n="sparkles" :s="14"></x-ico>AI 分镜</button>
+                      <x-ico n="zap" :s="14"></x-ico>一键成片<span class="btn-fee fee-pow">可能扣算力</span></button>
+                    <button class="btn" :disabled="sb.orch.running" @click="sbAiOpen('generate')"><x-ico n="sparkles" :s="14"></x-ico>AI 分镜<span class="btn-fee fee-pow">扣算力</span></button>
                     <button class="btn primary" :disabled="!sb.shots.length || sb.orch.running" @click="sbShotsVideoAll"
                             title="把所有待生成分镜逐镜入队: 选豆包(可多号轮换或单号排队)或 Minimax-H3(按次计费)">
-                      <x-ico n="film" :s="14"></x-ico>批量发起视频</button>
+                      <x-ico n="film" :s="14"></x-ico>批量发起视频<span class="btn-fee fee-dou">豆包/算力</span></button>
                     <button class="btn ok" :disabled="!sb.shots.length || sb.orch.running" @click="sbJyOpen">
-                      <x-ico n="download" :s="14"></x-ico>导出剪映草稿</button>
+                      <x-ico n="download" :s="14"></x-ico>导出剪映草稿<span class="btn-fee fee-free">免费</span></button>
                   </div>
                   <div class="sb-orch-bar" v-if="sb.orch.running || sb.orch.stage === 'done' || sb.orch.stage === 'failed'">
                     <div class="bar"><div class="fill" :class="{err: sb.orch.stage === 'failed'}"
@@ -3744,7 +3809,7 @@
                   <span class="right">
                     <span class="chip" v-if="sb.shots.length">共 {{ sb.shots.length }} 镜(上限 30)</span>
                     <!-- 免费: 纯本地正则切句, 零调用零扣费(2026-12-20 给按钮标上"免费") -->
-                    <button class="btn sm" @click="sbSplitOpen" title="免费: 按句末标点/换行把剧本正文拆成一镜一句, 每镜时长自动均分(4~15s)">
+                    <button class="btn sm" @click="sbSplitOpen" title="免费: 按句末标点/换行把剧本正文拆成一镜一句, 每镜固定 15 秒(豆包单镜物理出片 15 秒, 拆完可逐镜改成 4~15 秒)">
                       <x-ico n="scissors" :s="13"></x-ico>按标点拆镜(免费)</button>
                     <button class="btn sm" :disabled="sb.matchBusy" @click="sbMatchAssetsAll"
                             title="免费: 扫全部 @引用, 把有基准图的资产图自动挂成对应镜的参考图">
@@ -4227,9 +4292,19 @@
           </x-modal>
 
           <!-- ── 弹窗: 按标点拆镜(免费, 前端正则切分, 不调 AI 零成本) ── -->
-          <x-modal v-model="sb.splitDlg" title="按标点拆镜" width="520px" :locked="sb.splitBusy">
-            <div class="vhint">按句末标点(。！？；)和换行把<b style="color:var(--bad-t)">剧本正文</b>逐句拆成分镜, 每句一镜, 画面描述=整句。
-              拆完可再逐镜补 @引用 / 参考图 / 视觉提示词。<b style="color:var(--bad-t)">将覆盖现有全部 {{ sb.shots.length }} 镜</b>(已生成的视频文件保留)。</div>
+          <x-modal v-model="sb.splitDlg" title="按标点拆镜(免费)" width="560px" :locked="sb.splitBusy">
+            <div class="fee-hint">
+              <b>这一步完全免费</b>: 纯按标点切句, 不调用任何 AI, 不扣算力, 也不占豆包号。
+              拆完可再逐镜补 @引用 / 参考图 / 视觉提示词。
+            </div>
+            <!-- 2026-12-21(审查 P0-1/P1-6): 超限时不再只弹一句"请把剧本按段落拆短些"(死胡同),
+                 而是给出**真能落地**的降级: 只拆前 30 句, 剩下的句子原样留在正文里, 一个字都不丢。 -->
+            <div class="split-over" v-if="sb.splitOver">
+              <b>正文拆出 {{ sb.splitOver.total }} 句, 超过单个作品 {{ sb.splitOver.keep }} 镜的上限。</b><br>
+              点下面的「只拆前 {{ sb.splitOver.keep }} 句」就能立刻拆出 {{ sb.splitOver.keep }} 镜;
+              剩下的 <b>{{ sb.splitOver.rest }} 句</b>会<b>原样留在正文里</b>(一个字都不会删),
+              想继续拆就新建一个作品, 把剩下那段正文粘过去再拆。
+            </div>
             <div class="vrow mt12">
               <div class="vf"><span class="lb">拆出镜数</span>
                 <span class="chip">{{ sbSplitPreview().n }} 镜</span></div>
@@ -4240,11 +4315,20 @@
             </div>
             <label class="field mt12"><span class="lb">首镜预览</span>
               <div class="vhint" style="max-height:64px;overflow:auto">{{ sbSplitPreview().first || '(无)' }}</div></label>
+            <!-- 2026-12-21(审查 P1-6): 原来只说"会覆盖现有全部 N 镜", 没讲清会**逐条删掉**
+                 每镜的提示词 / 参考图 / 时长 → 客户以为只是重排。 -->
+            <div class="split-over" v-if="sb.shots.length"
+                 style="border-color:rgba(255,93,122,.42);background:rgba(255,93,122,.08);color:var(--bad-t)">
+              <b>会覆盖现有全部 {{ sb.shots.length }} 镜</b>: 每镜的提示词 / 参考图 / 时长都会被清掉
+              (已生成的视频文件保留)。想保留就先复制一份新作品再拆。
+            </div>
             <div class="vhint">
               拆完后可逐镜把时长在 <b>4~15 秒</b> 之间调整(豆包单镜低于 4 秒不产片)。</div>
             <template #footer>
               <button class="btn ghost" @click="sb.splitDlg=false" :disabled="sb.splitBusy">取消</button>
-              <button class="btn primary" :disabled="sb.splitBusy" @click="sbSplitGo">
+              <button class="btn primary" v-if="sb.splitOver" :disabled="sb.splitBusy" @click="sbSplitGo({mode:'first'})">
+                <span v-if="sb.splitBusy" class="spin"></span>{{ sb.splitBusy ? '拆镜中…' : ('只拆前 ' + sb.splitOver.keep + ' 句') }}</button>
+              <button class="btn primary" v-else :disabled="sb.splitBusy" @click="sbSplitGo">
                 <span v-if="sb.splitBusy" class="spin"></span>{{ sb.splitBusy ? '拆镜中…' : '开始拆镜' }}</button>
             </template>
           </x-modal>
@@ -4482,7 +4566,7 @@
                     {value:'rotate',label:'多号轮换'},{value:'single',label:'单号排队'}]"></x-seg>
                   <template v-if="sb.orchCfg.accMode==='single'">
                     <x-select v-model="sb.orchCfg.accKey" :options="engAccOptions" placeholder="选择一个豆包号" style="margin-top:8px"></x-select>
-                    <div class="vhint" style="margin:0">全部镜头固定在这一个号上串行排队, 该号生成节奏与额度占用不变<template v-if="engAccWarn">; ⚠ {{ engAccWarn }}</template></div>
+                    <div class="vhint" style="margin:0">全部镜头固定在这一个号上串行排队, 该号生成节奏与额度占用不变<template v-if="engSelAccWarn">; ⚠ {{ engSelAccWarn }}</template></div>
                   </template>
                   <template v-else>
                     <div class="vhint" style="margin:0">任务自动摊到 {{ engHealthyAccCount }} 个健康豆包号(LRU 轮换防风控), 全局并发不变<template v-if="engHealthyAccCount <= 1">(当前仅 1 个健康号, 实际等于单号排队)</template></div>
@@ -4536,16 +4620,19 @@
                  状态全部来自真实数据(小说/大纲/章节/作品/分镜), 不写死。 -->
             <div class="mn-flow">
               <div v-for="s in mnFlowSteps()" :key="s.key" class="mn-step" :class="'st-' + s.state">
-                <div class="mn-no">{{ s.no }}</div>
-                <div class="mn-bd">
-                  <div class="mn-tt">{{ s.title }}</div>
-                  <div class="mn-ds">{{ s.desc }}</div>
-                  <div class="mn-tags">
-                    <span class="mn-fee" :class="'fee-' + s.fee">{{ s.feeText }}</span>
-                    <span class="mn-state" :class="'st-' + s.state">{{ s.stateText }}</span>
-                  </div>
+                <div class="mn-hd">
+                  <span class="mn-no">{{ s.no }}</span>
+                  <span class="mn-state" :class="'st-' + s.state">{{ s.stateText }}</span>
                 </div>
-                <button v-if="s.actText" class="btn sm" :class="{primary: s.primary}" @click="s.act()">{{ s.actText }}</button>
+                <div class="mn-tt">{{ s.title }}</div>
+                <div class="mn-ds">{{ s.desc }}</div>
+                <div class="mn-tags">
+                  <span class="mn-fee" :class="'fee-' + s.fee">{{ s.feeText }}</span>
+                </div>
+                <div class="mn-acts">
+                  <button v-if="s.actText" class="btn sm" :class="{primary: s.primary}" @click="s.act()">{{ s.actText }}</button>
+                  <button v-if="s.act2Text" class="btn sm ghost" @click="s.act2 && s.act2()">{{ s.act2Text }}</button>
+                </div>
               </div>
             </div>
             <div class="vhint mt8" style="line-height:1.8">
@@ -4634,6 +4721,9 @@
                   <div class="panel-hd"><span class="t">全书大纲蓝图</span>
                     <span class="sub">AI 分章生成 · 可手编后重新解析 · 解析失败原文自动留档</span>
                   </div>
+                  <!-- 2026-12-21(审查 P3-14): 原来没说"要多久 / 失败怎么办", 客户只能干等或以为卡死。 -->
+                  <div class="fee-hint">这一步走<b>你自己豆包号</b>的额度(不扣服务器算力), 12 章大纲约 <b>3~8 分钟</b>。
+                    中途失败原文会原样留档, 直接点「生成大纲」重试即可, 不会丢东西。</div>
                   <div v-if="manga.proj.blueprint" class="dim" style="white-space:pre-wrap; max-height:150px; overflow:auto; font-size:12px; line-height:1.7; border:1px solid var(--bd, var(--line)); border-radius:8px; padding:8px 10px">{{ manga.proj.blueprint }}</div>
                   <div v-else class="tbl-empty" style="margin-top:6px">还没有大纲</div>
                   <div v-if="manga.proj.error" class="bad" style="font-size:12px; margin-top:6px">⚠ {{ manga.proj.error }}</div>
@@ -4682,10 +4772,12 @@
                   <div class="sb-launch mt8">
                     <span class="dim" style="font-size:12px">批量模式: 完成一章自动接下一章, 失败自动停链 — 不做无谓重试烧豆包额度</span>
                     <span class="spacer"></span>
-                    <button class="btn" v-if="!manga.options.auto_next && manga.chapters.length" :disabled="manga.nvBusy" @click="mnStartAll">批量启动全部章节</button>
-                    <button class="btn" v-if="manga.options.auto_next" @click="mnStopAuto">停止批量</button>
+                    <!-- 2026-12-21(审查): 流程是"先写正文 → 再转漫剧", 之前两个都是主按钮, 客户分不清先后。
+                         现在把「批量写正文」设成主按钮, 「一键转漫剧」降为次要, 「停止批量」用危险色。 -->
+                    <button class="btn primary" v-if="!manga.options.auto_next && manga.chapters.length" :disabled="manga.nvBusy" @click="mnStartAll">批量启动全部章节</button>
+                    <button class="btn danger" v-if="manga.options.auto_next" @click="mnStopAuto">停止批量</button>
                     <button class="btn ok" :disabled="manga.nvBusy" @click="mnExport"><x-ico n="download" :s="14"></x-ico>导出 Word</button>
-                    <button class="btn primary" @click="mnMkOpen()"><x-ico n="film" :s="14"></x-ico>一键转漫剧</button>
+                    <button class="btn" @click="mnMkOpen()"><x-ico n="film" :s="14"></x-ico>一键转漫剧</button>
                   </div>
                 </div>
               </template>
@@ -4963,7 +5055,7 @@
               <span class="sb-arrow">→</span>
               <div class="sb-step" :class="{on: dsd.step===3}">
                 <span class="no">3</span>
-                <span><span class="tt">应用成片</span><span class="dd">落分镜工作台 或 逐镜发布(豆包/H3)</span></span>
+                <span><span class="tt">应用成片</span><span class="dd">落「剧本分镜」工作台 或 逐镜发布(豆包/H3)</span></span>
               </div>
             </div>
           </div>
@@ -4996,11 +5088,12 @@
                 <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end">
                   <button class="btn orch" :disabled="dsd.autoBusy || dsd.pointsBusy || dsd.genBusy || !dsd.images.length"
                           @click="dsdOneShot">
-                    <x-ico n="sparkles" :s="15"></x-ico>{{ dsd.autoBusy ? '自动生成中…' : '一键直出' }}
+                    <span v-if="dsd.autoBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.autoBusy ? '自动生成中…' : '一键直出' }}
                   </button>
                 </div>
               </div>
-              <div class="vhint">叙事模式/时长沿用上次的选择(没选过会按卖点自动推荐); 想精细调整就用下面的分步流程。</div>
+              <div class="fee-hint">叙事模式/时长沿用上次的选择(没选过会按卖点自动推荐); 想精细调整就用下面的分步流程。<br>
+                <b>一键直出 = 识别卖点 + 生成分镜, 两次按次计费</b>(各失败自动退一次); 全程约 1~2 分钟, 期间请勿重复点击。</div>
             </div>
             <div class="vpanel" style="margin-top:14px">
               <div class="vpanel-t"><x-ico n="sparkles" :s="14"></x-ico>卖点提炼</div>
@@ -5012,7 +5105,7 @@
                 </div>
                 <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end">
                   <button class="btn primary" :disabled="dsd.pointsBusy || !dsd.images.length" @click="dsdRecognize">
-                    <x-ico n="zap" :s="15"></x-ico>{{ dsd.pointsBusy ? '识别中…' : 'AI 识别卖点' }}
+                    <span v-if="dsd.pointsBusy" class="spin"></span><x-ico v-else n="zap" :s="15"></x-ico>{{ dsd.pointsBusy ? '识别中…' : 'AI 识别卖点' }}
                   </button>
                 </div>
               </div>
@@ -5075,11 +5168,11 @@
               <div class="vrow" style="margin-top:12px">
                 <button class="btn" @click="dsd.step=1"><x-ico n="undo" :s="14"></x-ico>上一步</button>
                 <button class="btn" :disabled="dsd.genBusy || !dsd.points.trim()" @click="dsdGenerate(true)"
-                        title="带轮换变化指令重新生成, 避免每次脚本雷同">
+                        title="带轮换变化指令重新生成, 避免每次脚本雷同(重新生成会再扣一次算力)">
                   <x-ico n="redo" :s="14"></x-ico>换个创意
                 </button>
                 <button class="btn primary" :disabled="dsd.genBusy" @click="dsdGenerate">
-                  <x-ico n="sparkles" :s="15"></x-ico>{{ dsd.genBusy ? '生成中…(约 20-40 秒)' : 'AI 生成分镜脚本' }}
+                  <span v-if="dsd.genBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.genBusy ? '生成中…(约 20-40 秒)' : 'AI 生成分镜脚本' }}
                 </button>
               </div>
             </div>
@@ -5101,7 +5194,7 @@
             <div class="panel panel-pad mb12 dsd-shots">
               <div class="vrow">
                 <div class="vf" style="min-width:260px">
-                  <span class="lb">作品标题 <span class="opt">(落分镜工作台用)</span></span>
+                  <span class="lb">作品标题 <span class="opt">(落「剧本分镜」工作台用)</span></span>
                   <input class="inp" v-model="dsd.title" maxlength="60" :placeholder="dsdTitlePh()">
                 </div>
               </div>
@@ -5228,11 +5321,31 @@
 
         <!-- 页: 个人中心(2026-11-02 算力计费): 余额 + 收费单价 + 免费功能清单(2026-11-18) + 算力流水分页(计费全部在服务端) -->
         <div v-else-if="page==='profile'" class="page">
+          <!-- 2026-12-21(审查 E6): 个人中心原来只有算力, 没有会员信息(什么时候到期、还能用多久),
+               客户找不到地方看。补一个「会员与账号」面板, 一眼看清状态 + 一键续费。 -->
+          <div class="member-panel mb12">
+            <div>
+              <div class="mp-k">会员状态</div>
+              <div class="mp-v">{{ memberActive ? (memberPerm ? '永久有效' : ('还剩 ' + (me?.user?.membership?.days_left || 0) + ' 天')) : '未激活' }}</div>
+            </div>
+            <div>
+              <div class="mp-k">到期时间</div>
+              <div class="mp-v">{{ memberPerm ? '—' : (me?.user?.membership?.expires_at || '—') }}</div>
+            </div>
+            <div>
+              <div class="mp-k">账号</div>
+              <div class="mp-v">{{ me?.user?.username || '—' }}</div>
+            </div>
+            <span class="spacer"></span>
+            <button class="btn primary" @click="openRedeem">{{ memberActive ? '续费卡密' : '激活卡密' }}</button>
+          </div>
           <div class="stat-row">
             <div class="stat-card">
               <div class="sc-cap">算力余额</div>
-              <div class="sc-num grad-text">{{ power.balance }}</div>
-              <div class="sc-foot">当前可用算力</div>
+              <div class="sc-num grad-text">{{ power.loading ? '…' : ((power.balance === undefined || power.balance === null) ? '—' : power.balance) }}</div>
+              <div class="sc-foot" v-if="power.loading">加载中…</div>
+              <div class="sc-foot" v-else-if="power.balance === undefined || power.balance === null" style="color:var(--bad-t)">余额没取到, 点上面「刷新」重试</div>
+              <div class="sc-foot" v-else>当前可用算力</div>
             </div>
             <div class="stat-card">
               <div class="sc-cap">累计分配</div>
@@ -6963,7 +7076,6 @@
                 <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
                   <span class="chip" v-if="r.dtxt"><span class="d"></span>时长 {{ r.dtxt }}</span>
                   <span class="chip" v-if="r.fixedMp"><span class="d"></span>生成固定 {{ r.fixedMp }} MP</span>
-                  <span class="chip" v-if="r.fixedMp"><span class="d"></span>分辨率固定 {{ r.fixedMp }} MP</span>
                   <span class="chip" v-if="r.imgs > 0"><span class="d"></span>参考图 {{ r.imgs }} 张</span>
                   <span class="chip" v-if="r.vids > 0"><span class="d"></span>参考视频 {{ r.vids }} 段</span>
                   <span class="chip" v-if="r.auds > 0"><span class="d"></span>参考音频 {{ r.auds }} 段</span>
@@ -6979,25 +7091,19 @@
                 <span class="sub">{{ (rbPreset() || {}).kind === 'image' ? '选档位 → 传参考图 → 写提示词 → 生成图片' : '选档位 → 传参考素材 → 写提示词 → 生成视频' }}</span>
               </div>
               <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
-                <select class="inp rb-preset" style="width:200px" v-model="rb.form.preset" @change="rbFormSyncPreset">
-                  <option v-for="p in rbFormPresets()" :key="p.key" :value="p.key" :title="p.scene || p.name">{{ p.label || p.name }}</option>
-                </select>
-                <select class="inp" style="width:150px" v-model="rb.form.ratio" v-if="rbFormHasAspect()">
-                  <option v-for="r in RB_RATIOS" :key="r.value" :value="r.value">{{ r.label }}</option>
-                </select>
-                <select class="inp" style="width:110px" v-model="rb.form.resolution" v-if="(rbPreset() || {}).kind !== 'image'">
-                  <option v-for="q in RB_RES_TIERS" :key="q.value" :value="q.value">{{ q.label }}</option>
-                </select>
-                <select class="inp" style="width:86px" v-model.number="rb.form.duration" v-if="(rbPreset() || {}).kind !== 'image'">
-                  <option v-for="d in rbFormDurations()" :key="d" :value="d">{{ d }} 秒</option>
-                </select>
-                <select class="inp" style="width:150px" v-model="rb.form.account"
-                        :title="'RH 账号(默认自动选健康空闲号; 同一账号同时只能跑一个任务)'">
-                  <option value="">自动选择账号</option>
-                  <option v-for="a in rbUsableAccounts()" :key="a.account_name" :value="a.account_name">
-                    {{ a.account_name }}{{ rbAccUsageText(a) }}
-                  </option>
-                </select>
+                <!-- 2026-12-21(审查 B5): 这 5 个原来是浏览器原生 <select>, 深色主题下白底黑字
+                     跟整套界面完全不搭, 而且在弹窗里会被右邻列挡住。统一换成自绘 x-select。 -->
+                <x-select :model-value="rb.form.preset" style="width:200px" placeholder="选择档位"
+                          :options="rbFormPresets().map(p => ({value: p.key, label: p.label || p.name}))"
+                          @update:modelValue="rb.form.preset = $event; rbFormSyncPreset()"></x-select>
+                <x-select v-model="rb.form.ratio" style="width:150px" placeholder="画幅" v-if="rbFormHasAspect()"
+                          :options="RB_RATIOS"></x-select>
+                <x-select v-model="rb.form.resolution" style="width:110px" placeholder="分辨率" v-if="(rbPreset() || {}).kind !== 'image'"
+                          :options="RB_RES_TIERS"></x-select>
+                <x-select v-model="rb.form.duration" style="width:86px" placeholder="时长" v-if="(rbPreset() || {}).kind !== 'image'"
+                          :options="rbFormDurations().map(d => ({value: d, label: d + ' 秒'}))"></x-select>
+                <x-select v-model="rb.form.account" style="width:150px" clearable placeholder="自动选择账号"
+                          :options="rbUsableAccounts().map(a => ({value: a.account_name, label: a.account_name + rbAccUsageText(a)}))"></x-select>
                 <span class="vhint">{{ (rbPreset() || {}).desc || '' }}</span>
               </div>
               <div class="vhint" style="margin-top:8px" v-if="rbQualityHint()">{{ rbQualityHint() }}</div>
@@ -7097,7 +7203,8 @@
                     <button v-if="row.status==='failed' || row.status==='canceled'" class="lnk fd-view-lnk" @click="openFailView(row)">看原因</button>
                     <button v-if="row.status==='done' && (resultOf(row).files || []).length" class="lnk ok"
                             @click="revealTaskFile(row, 'files')">打开文件</button>
-                    <button v-if="row.status==='failed' || row.status==='canceled'" class="lnk" @click="retryTask(row)">重试</button>
+                    <button v-if="row.status==='failed' || row.status==='canceled'" class="lnk"
+                            :title="retryHint(row)" @click="retryTask(row)">{{ retryLabel(row) }}</button>
                     <button v-if="row.status==='pending' || row.status==='running'" class="lnk danger" @click="cancelTask(row)">取消</button>
                     <button v-if="row.status!=='pending' && row.status!=='running'" class="lnk danger" @click="delTask(row)">删除</button>
                   </span>
@@ -7227,19 +7334,35 @@
              客户看不到"正在加载"的感觉, 以为程序卡死。
              同时保留「转后台运行」出口: 账号多时(20 个 ≈ 35 秒)不至于把界面锁死,
              转后台后顶栏仍有「浏览器启动中…」状态, 提交任务会用已就绪的账号。 -->
-        <div class="lock full" v-if="!engineReady && engineTotal > 0 && !prewarmBg" style="z-index:70">
+        <div class="lock full t15-gen-lock" v-if="!engineReady && engineTotal > 0 && !prewarmBg">
           <div class="nova-ring"></div>
           <div class="big mt12">正在启动豆包浏览器 {{ engineDone }}/{{ engineTotal }}</div>
           <div class="pbar lk-pbar" style="width:320px"><i :style="{width: (engineTotal ? engineDone * 100 / engineTotal : 0) + '%'}"></i></div>
           <div class="tip">首次启动每个账号约 7 秒, 全部就绪后即可提交任务</div>
+          <!-- 2026-12-21(审查): 这层遮罩盖住了顶栏的「卡密」按钮 → 未激活会员的用户
+               在这里没法充值, 会被一直锁到预热结束(账号多时最坏 6 分钟)。给一个直达出口。 -->
+          <div v-if="!memberActive" class="tip" style="margin-top:10px">
+            还没激活会员? 先激活卡密再继续(不影响浏览器后台启动)
+          </div>
+          <button v-if="!memberActive" class="btn primary lg mt12" @click="openRedeem">先激活卡密</button>
           <button class="btn mt12" @click="prewarmBg = true">转后台运行</button>
         </div>
 
         <!-- 扫码成功 → 启动账号浏览器 loading -->
-        <div class="lock full" v-if="qrOpening" style="z-index:70">
+        <div class="lock full t15-gen-lock" v-if="qrOpening">
           <div class="nova-ring"></div>
           <div class="big" style="margin-top:16px">登录成功, 正在启动豆包浏览器…</div>
           <div class="tip">首次启动约需 5-10 秒, 启动完成后即可提交任务</div>
+        </div>
+
+        <!-- 2026-12-21(审查): 通用全屏遮罩 —— 凡是"点了要等云端返回"的操作都盖住整窗。
+             原来这些按钮只有一个 4 秒 toast 甚至什么都不显示 → 客户以为没点上, 再点一次
+             → **重复扣算力**。这里写清"正在做什么 + 大概多久 + 会不会扣费"。 -->
+        <div class="lock full t15-gen-lock" v-if="genLock.open">
+          <div class="t15-cap-card">
+            <div class="big"><span class="spin"></span> {{ genLock.title }}</div>
+            <div class="tip" v-if="genLock.tip">{{ genLock.tip }}</div>
+          </div>
         </div>
 
         <!-- 会员未激活锁定层(2026-12-09: 无限量专区三个菜单不锁, 它们单独卖套餐) -->
@@ -7304,7 +7427,8 @@
   </x-modal>
 
   <!-- 启动公告 -->
-  <x-modal v-model="noticeDlg" :title="notice ? notice.title : '公告'" width="440">
+  <!-- 2026-12-21(审查): 公告弹窗要压得住全屏遮罩(层级 100+) → z=115 -->
+  <x-modal v-model="noticeDlg" :title="notice ? notice.title : '公告'" width="440" :z="115">
     <template v-if="notice">
       <span class="chip" :class="{info:'',warn:'warn',urgent:'bad'}[notice.level] || 'violet'">
         <span class="d"></span>{{ {info:'信息',warn:'警告',urgent:'紧急'}[notice.level] || '信息' }}
@@ -7702,7 +7826,7 @@
   </x-modal>
 
   <!-- 爆品复刻全流程 loading(2026-11-04 问题3): 上传→拆解→截帧→重绘 阶段标题+耗时实时跳动 -->
-  <div class="lock full" v-if="rkxLoading" style="z-index:80">
+  <div class="lock full t15-gen-lock" v-if="rkxLoading">
     <div class="nova-ring"></div>
     <div class="big mt12">{{ rkxStageText }}</div>
     <div class="tip">{{ rkx.stageMsg || 'AI 正在处理, 请勿关闭窗口…' }}</div>
@@ -7714,7 +7838,7 @@
   </div>
 
   <!-- AI提示词优化/润色 全屏 loading(2026-12-09): 豆包要排队等空闲号, 期间遮罩防重复点击 -->
-  <div class="lock full" v-if="xcdhOptOverlay" style="z-index:80">
+  <div class="lock full t15-gen-lock" v-if="xcdhOptOverlay">
     <div class="nova-ring"></div>
     <div class="big mt12">{{ xcdhOptOverlay.title }}</div>
     <div class="tip">{{ xcdhOptOverlay.sub }}</div>
@@ -7723,7 +7847,7 @@
   </div>
 
   <!-- 剧本拆剧/角色归纳全屏 loading(2026-12-08): 拆剧/归纳过程中遮罩, 防重复点击误以为卡死 -->
-  <div class="lock full" v-if="scrOverlay" style="z-index:80">
+  <div class="lock full t15-gen-lock" v-if="scrOverlay">
     <div class="nova-ring"></div>
     <div class="big mt12">{{ scrOverlay.title }}</div>
     <div class="tip">{{ scrOverlay.sub }}</div>
@@ -7752,7 +7876,7 @@
   <!-- 豆包九宫格人机校验(2026-12-20): 遮罩 + 居中弹窗, 请客户人工处理
        引擎检测到校验 → 弹窗 → 客户点「确定」→ 自动把该账号的豆包浏览器调到
        本程序之上(打开期间显示 loading, 打开后自动消失) → 客户手动拖完即继续 -->
-  <div class="lock full t15-cap-lock" style="z-index:120" v-if="captcha.open">
+  <div class="lock full t15-cap-lock" v-if="captcha.open">
     <div class="t15-cap-card">
       <div class="t15-cap-ico">🔐</div>
       <div class="big">豆包需要操作人机校验</div>
@@ -7774,7 +7898,7 @@
   </div>
 
   <!-- 被踢下线遮罩 -->
-  <div class="lock full" style="z-index:99" v-if="kicked">
+  <div class="lock full t15-kick-lock" v-if="kicked">
     <div class="big">账号已在其它设备登录</div>
     <div class="tip">同一账号仅允许登录一台电脑 · {{ kicked }}</div>
     <button class="btn primary lg" @click="backToLogin">重新登录</button>

@@ -441,7 +441,7 @@ table.tbl tbody tr.row-sel td { color: var(--text); }
 .modal-ft { display: flex; justify-content: flex-end; gap: 9px; padding: 14px 20px 18px; }
 
 /* ── 吐司 ─────────────────────────────────────────────────── */
-.toasts { position: fixed; top: 18px; right: 18px; z-index: 120; display: flex; flex-direction: column; gap: 9px; }
+.toasts { position: fixed; top: 18px; right: 18px; z-index: 130; display: flex; flex-direction: column; gap: 9px; }
 .toast {
   position: relative; display: flex; align-items: flex-start; gap: 9px; min-width: 240px; max-width: 380px;
   padding: 12px 16px 12px 18px; border-radius: 13px; overflow: hidden;
@@ -904,7 +904,7 @@ table.tbl tbody tr.row-sel td { color: var(--text); }
   align-items: center; justify-content: center; gap: 12px; border-radius: 16px;
   background: rgba(5, 6, 9, .74); backdrop-filter: blur(14px) saturate(130%);
 }
-.lock.full { position: fixed; inset: 0; border-radius: 0; }
+.lock.full { position: fixed; inset: 0; border-radius: 0; z-index: 100 !important; }
 .lock .big { font-size: 20px; font-weight: 850; letter-spacing: 1.5px; }
 .lock .tip { color: var(--muted); font-size: 12.5px; }
 .nova-ring {
@@ -917,19 +917,6 @@ table.tbl tbody tr.row-sel td { color: var(--text); }
 }
 .lock .pct { font-family: var(--mono); font-size: 13px; color: #6bffe4; letter-spacing: 2px; }
 
-/* 账号预热进度提示(2026-11-29): 非阻塞浮动卡片, 不锁界面 */
-.cv-prewarm-tip {
-  position: fixed; right: 18px; bottom: 18px; z-index: 60;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
-  padding: 12px 14px; border-radius: 14px; max-width: 300px;
-  background: rgba(10, 14, 20, .88); backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, .10);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, .45);
-  animation: cvTipIn .25s ease;
-}
-.cv-prewarm-tip .t1 { font-size: 13px; font-weight: 700; color: var(--text, #eaf2ff); }
-.cv-prewarm-tip .t2 { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
-@keyframes cvTipIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* 进度条 */
 .pbar { height: 9px; border-radius: 999px; background: rgba(255, 255, 255, .07); overflow: hidden; }
@@ -2773,7 +2760,7 @@ html[data-theme="light"] .lh-feats .fi {
 /* ── 豆包九宫格人机校验弹窗(2026-12-20) ─────────────────────────────
    遮罩层 + 居中卡片: 要一眼看到。客户点「确定」后, 引擎把该账号的豆包浏览器
    调到本程序之上, 由客户手动拖拽完成校验。变量全部走主题, 深浅色都适配。 */
-.t15-cap-lock { z-index: 120; }
+.t15-cap-lock { z-index: 125 !important; }
 .t15-cap-card {
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   width: min(560px, 92vw); margin: 0 20px; padding: 30px 32px 26px;
@@ -2793,23 +2780,45 @@ html[data-theme="light"] .lh-feats .fi {
 .t15-cap-acc { color: var(--a1, #00e5c0); font-weight: 700; font-size: 13.5px; }
 .t15-cap-ring { margin-top: 6px; }
 
+/* ═══ 顶栏窄窗口适配(2026-12-21 审查) ═══
+   4 个工具按钮 + 卡密按钮在 920 CSS px 以下会横向溢出 → 125% 缩放(1366 屏 → 768 CSS px)
+   时「卡密」整个飞出屏幕, 充值入口找不到。改成: 标题可省略 + 工具组允许换行 + 卡密永不缩。 */
+.topbar { min-width: 0; }
+.tb-title { min-width: 0; overflow: hidden; }
+.tb-title .tb-name, .tb-title .tb-eyebrow { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .tb-tools { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+.topbar .tb-tools .btn.sm { padding: 5px 9px; font-size: 11.5px; white-space: nowrap; }
+.topbar > .btn.sm { flex: 0 0 auto; }
+@media (max-width: 1240px) {
+  .topbar .tb-tools .btn.sm { padding: 5px 7px; font-size: 11px; }
+  .topbar .tb-tools { gap: 4px; }
+}
+@media (max-width: 1040px) {
+  .topbar .tb-eyebrow { display: none; }        /* 小窗口先省掉英文副标题 */
+  .topbar .tb-tools .btn.sm { padding: 5px 6px; font-size: 10.5px; }
+}
+/* 左下角版本条: 没有专属版号时整块不渲染(别留一条悬空的横线) */
+.rail-ft:empty { display: none; }
+
 /* ═══ 漫剧流程步骤条(2026-12-20): 7 张卡片, 每张写清 做什么/收多少钱/现在到哪/点了去哪 ═══ */
-.mn-flow { display: grid; grid-template-columns: repeat(auto-fill, minmax(252px, 1fr)); gap: 8px; margin-top: 12px; }
+.mn-flow { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 8px; margin-top: 12px; }
 .mn-step {
-  display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 7px; align-items: stretch; padding: 12px 13px;
   border-radius: 12px; border: 1px solid var(--line-soft);
   background: linear-gradient(160deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .012));
   transition: border-color .16s ease, background .16s ease;
 }
 .mn-step:hover { border-color: rgba(0, 229, 192, .32); background: rgba(0, 229, 192, .04); }
 .mn-step .mn-no {
-  flex: 0 0 22px; width: 22px; height: 22px; border-radius: 7px;
+  align-self: flex-start; width: 22px; height: 22px; border-radius: 7px;
   display: grid; place-items: center; font-size: 11px; font-weight: 900;
-  font-family: var(--mono); color: #06110f;
-  background: linear-gradient(140deg, #4fe3c1, #22b8ff);
-  box-shadow: 0 4px 10px -4px rgba(0, 209, 224, .6);
+  font-family: var(--mono);
+  color: var(--muted); background: rgba(255, 255, 255, .08);
+  border: 1px solid var(--line-soft);
 }
-.mn-step .mn-bd { flex: 1 1 auto; min-width: 0; }
+.mn-step.st-done .mn-no { background: #2ee6a8; color: #062019; border-color: transparent; }
+.mn-step.st-todo .mn-no { background: rgba(255, 255, 255, .07); color: var(--muted2); }
+.mn-step .mn-bd { flex: 0 1 auto; min-width: 0; }
 .mn-step .mn-tt { font-size: 12.5px; font-weight: 780; color: var(--text); }
 .mn-step .mn-ds { font-size: 10.5px; line-height: 1.6; color: var(--muted); margin-top: 2px; }
 .mn-step .mn-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
@@ -2820,14 +2829,19 @@ html[data-theme="light"] .lh-feats .fi {
 .mn-fee.fee-free { color: #6ee7b7; background: rgba(16, 185, 129, .12); border-color: rgba(16, 185, 129, .3); }
 .mn-fee.fee-dou { color: #7fdcff; background: rgba(56, 189, 248, .12); border-color: rgba(56, 189, 248, .3); }
 .mn-fee.fee-mix { color: #fcd34d; background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .3); }
-.mn-step .mn-state { font-size: 10px; font-weight: 700; color: var(--muted2); }
-.mn-step .mn-state.st-done { color: #6ee7b7; }
-.mn-step .mn-state.st-doing { color: #7fdcff; }
-.mn-step .btn.sm { flex: 0 0 auto; align-self: center; white-space: nowrap; }
+.mn-step .mn-state {
+  display: inline-block; padding: 2px 9px; border-radius: 999px;
+  border: 1px solid transparent; font-size: 11px; font-weight: 700;
+  color: var(--muted); align-self: flex-start; white-space: nowrap;
+}
+.mn-step .mn-state.st-done { color: var(--ok-t); background: var(--ok-b); border-color: var(--ok-s); }
+.mn-step .mn-state.st-doing { color: var(--info-t); background: var(--info-b); border-color: var(--info-s); }
+.mn-step .mn-state.st-todo { color: var(--muted); background: rgba(255, 255, 255, .05); border-color: var(--line-soft); }
+.mn-step .btn, .mn-step .btn.sm { width: 100%; margin-top: auto; align-self: stretch; white-space: nowrap; }
 /* 状态: 已完成压暗一点, 让"现在该做哪一步"一眼可见 */
 .mn-step.st-done { background: rgba(16, 185, 129, .05); border-color: rgba(16, 185, 129, .2); }
 .mn-step.st-doing { border-color: rgba(127, 220, 255, .45); box-shadow: 0 0 0 1px rgba(127, 220, 255, .12) inset; }
-.mn-step.st-doing .mn-no { background: linear-gradient(140deg, #7fdcff, #22b8ff); }
+.mn-step.st-doing .mn-no { background: #22b8ff; color: #04202c; border-color: transparent; animation: mnNoPulse 1.5s ease-in-out infinite; }
 html[data-theme="light"] .mn-step { background: linear-gradient(160deg, #ffffff, #f6f8fb); }
 html[data-theme="light"] .mn-step:hover { border-color: rgba(124, 92, 240, .35); background: #f5f0ff; }
 html[data-theme="light"] .mn-step.st-done { background: #f2fbf7; border-color: rgba(16, 185, 129, .28); }
@@ -2843,3 +2857,159 @@ html[data-theme="light"] .mn-fee.fee-mix { color: #b45309; background: rgba(245,
 html[data-theme="light"] .sb-step .fee.free { color: #0e8a54; background: rgba(16, 185, 129, .1); }
 html[data-theme="light"] .sb-step .fee.pow { color: #b45309; background: rgba(245, 158, 11, .14); }
 html[data-theme="light"] .sb-step .fee.dou { color: #0369a1; background: rgba(56, 189, 248, .12); }
+
+/* ═════════════════════════════════════════════════════════════
+   2026-12-21 审查补丁 A: 层级统一(遮罩 / 弹窗 / 提示 的 z-index 阶梯)
+   ------------------------------------------------------------
+   自下而上:
+     40   .lock(局部遮罩, 非 full)      90   .modal-mask(弹窗遮罩)
+     100  .lock.full(通用全屏遮罩)     112  .lock.full.t15-gen-lock
+     118  .lock.full.t15-kick-lock     125  .lock.full.t15-cap-lock
+     130  .toasts(轻提示)
+   模板里 7 处 <div class="lock full" style="z-index:70/80/99/120"> 是内联硬写,
+   内联样式优先级高于普通规则 → 这里一律用 !important 兜底:
+   即使 index.html 的内联 z-index 还没删, .lock.full(100) 也能压过 .modal-mask(90),
+   不会再出现"弹窗开着 → 全屏 loading 被弹窗吞掉 → 客户以为点了没反应"。 */
+.lock.full.t15-gen-lock { z-index: 112 !important; }
+.lock.full.t15-kick-lock { z-index: 118 !important; }
+.lock.full.t15-cap-lock { z-index: 125 !important; }
+
+/* 局部遮罩(会员未激活)直接挂在 .main(overflow:auto) 下:
+   绝对定位的包含块是 .main 的 padding box(只有一屏高), 往下滚就会从遮罩底下露出去。
+   改成 fixed 铺满视口 → 任何滚动位置都被挡住(语义上它本来就是"全屏锁定层")。
+   选择器带 :not(.full) → 只兜底局部遮罩, 不碰任何 .lock.full 全屏层。 */
+.main > .lock:not(.full) { position: fixed; inset: 0; border-radius: 0; z-index: 40; }
+
+/* ═════════════════════════════════════════════════════════════
+   2026-12-21 审查补丁 B: 窄窗口任务表横向滚动
+   ------------------------------------------------------------
+   EXE 最小窗 960px → 可用宽约 668px; 任务表固定列合计 566px + 8×12px 间距 = 662px,
+   三个 fr 列(提示词 / 进度 / 结果)合计只剩 6px → 整列看不见。
+   给任务表套一层 .tbl-tasks 横向滚动容器, 行最小宽 940px(fr 列剩 ~278px, 可读)。
+   作用域只到 .tbl-tasks —— 共用的 .tbl / .tbl-row 不加 min-width, 别的页面不会被撑坏。 */
+.tbl-tasks { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
+.tbl-tasks .tbl-row { min-width: 940px; }
+
+/* ═════════════════════════════════════════════════════════════
+   2026-12-21 审查补丁 C: 新增组件(每条都给了浅色主题版本)
+   ═════════════════════════════════════════════════════════════ */
+
+/* C1 任务失败通栏(跨列提示块) */
+.fd-note {
+  grid-column: 1 / -1; display: flex; gap: 10px; align-items: flex-start;
+  padding: 8px 12px; margin: 2px 0 6px; border-radius: 10px;
+  font-size: 11.5px; line-height: 1.65;
+  border: 1px solid rgba(255, 93, 122, .30); background: rgba(255, 93, 122, .07); color: var(--bad-t);
+}
+.fd-note .fd-why { flex: 1 1 auto; min-width: 0; }
+.fd-note .fd-next { flex: 0 0 auto; font-weight: 700; color: var(--warn-t); }
+html[data-theme="light"] .fd-note {
+  border-color: var(--bad-s); background: var(--bad-b); color: var(--bad-t);
+}
+html[data-theme="light"] .fd-note .fd-why { color: var(--bad-t); }
+html[data-theme="light"] .fd-note .fd-next { color: var(--warn-t); }
+
+/* C2 提交按钮吸底 */
+.sticky-submit {
+  position: sticky; bottom: 0; z-index: 6;
+  display: flex; gap: 10px; align-items: center; justify-content: flex-end;
+  padding: 12px 0 6px;
+  background: linear-gradient(180deg, rgba(11, 12, 16, 0), rgba(11, 12, 16, .94) 42%);
+}
+html[data-theme="light"] .sticky-submit {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .94) 42%);
+}
+
+/* C3 工作台顶部步骤条 */
+.sb-now {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px; margin-bottom: 12px; border-radius: 12px;
+  border: 1px solid rgba(0, 229, 192, .22);
+  background: linear-gradient(120deg, rgba(0, 229, 192, .075), rgba(34, 184, 255, .035));
+}
+.sb-now .sb-now-no { font: 900 12px var(--mono); color: #6bffe4; white-space: nowrap; }
+.sb-now .sb-now-tt { font-weight: 800; font-size: 13px; color: var(--text); }
+.sb-now .sb-now-tip { font-size: 11.5px; color: var(--muted); flex: 1 1 240px; min-width: 0; }
+html[data-theme="light"] .sb-now {
+  border-color: rgba(124, 92, 240, .22);
+  background: linear-gradient(120deg, rgba(124, 92, 240, .075), rgba(154, 127, 245, .035));
+}
+html[data-theme="light"] .sb-now .sb-now-no { color: #6b4fd8; }
+html[data-theme="light"] .sb-now .sb-now-tt { color: var(--text); }
+html[data-theme="light"] .sb-now .sb-now-tip { color: var(--muted); }
+
+/* C4 按钮内计费角标 */
+.btn-fee {
+  font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 999px;
+  margin-left: 6px; letter-spacing: .02em; vertical-align: 1px; white-space: nowrap;
+}
+.btn-fee.fee-free { color: #6ee7b7; background: rgba(16, 185, 129, .14); border: 1px solid rgba(16, 185, 129, .32); }
+.btn-fee.fee-pow  { color: #fcd34d; background: rgba(245, 158, 11, .14); border: 1px solid rgba(245, 158, 11, .32); }
+.btn-fee.fee-dou  { color: #7fdcff; background: rgba(56, 189, 248, .14);  border: 1px solid rgba(56, 189, 248, .32); }
+html[data-theme="light"] .btn-fee.fee-free { color: #0e8a54; background: rgba(16, 185, 129, .12); border-color: rgba(16, 185, 129, .34); }
+html[data-theme="light"] .btn-fee.fee-pow  { color: #b45309; background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .36); }
+html[data-theme="light"] .btn-fee.fee-dou  { color: #0369a1; background: rgba(56, 189, 248, .14); border-color: rgba(56, 189, 248, .36); }
+
+/* C5 拆镜超限提示块 */
+.split-over {
+  margin: 10px 0; padding: 11px 13px; border-radius: 11px;
+  font-size: 12px; line-height: 1.75;
+  border: 1px solid rgba(255, 176, 32, .34); background: rgba(255, 176, 32, .08); color: var(--warn-t);
+}
+.split-over b { color: var(--text); }
+html[data-theme="light"] .split-over {
+  border-color: var(--warn-s); background: var(--warn-b); color: var(--warn-t);
+}
+html[data-theme="light"] .split-over b { color: var(--text); }
+
+/* C6 计费提示行 + 提示词计数器 */
+.fee-hint { font-size: 11px; line-height: 1.75; color: var(--muted); }
+.fee-hint b { color: var(--warn-t); }
+.prompt-count { font: 600 11px var(--mono); color: var(--muted); }
+.prompt-count.over { color: var(--bad); }
+html[data-theme="light"] .fee-hint { color: var(--muted); }
+html[data-theme="light"] .fee-hint b { color: var(--warn-t); }
+html[data-theme="light"] .prompt-count { color: var(--muted); }
+html[data-theme="light"] .prompt-count.over { color: var(--bad); }
+
+/* C7 空状态引导卡 + 个人中心会员面板 */
+.empty-guide {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 32px 20px; text-align: center; border-radius: 14px;
+  border: 1px dashed var(--line); background: rgba(255, 255, 255, .015); color: var(--muted);
+}
+.empty-guide .eg-t { font-weight: 800; font-size: 13.5px; color: var(--text2); }
+.member-panel {
+  display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+  padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line-soft);
+  background: linear-gradient(160deg, rgba(255, 255, 255, .04), rgba(255, 255, 255, .012));
+}
+.member-panel .mp-k { font-size: 11px; color: var(--muted); }
+.member-panel .mp-v { font-weight: 800; font-size: 14px; color: var(--text); }
+html[data-theme="light"] .empty-guide {
+  border-color: rgba(15, 23, 42, .18); background: rgba(15, 23, 42, .02); color: var(--muted);
+}
+html[data-theme="light"] .empty-guide .eg-t { color: var(--text2); }
+html[data-theme="light"] .member-panel {
+  border-color: var(--line-soft);
+  background: linear-gradient(160deg, #ffffff, #f6f8fb);
+}
+html[data-theme="light"] .member-panel .mp-k { color: var(--muted); }
+html[data-theme="light"] .member-panel .mp-v { color: var(--text); }
+
+/* C8 漫剧流程卡: 序号徽章 / 状态胶囊 的浅色主题补色
+   (深色主题的规则在文件上方就地改过) */
+@keyframes mnNoPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 184, 255, .5); }
+  50%      { box-shadow: 0 0 0 4px rgba(34, 184, 255, 0); }
+}
+html[data-theme="light"] .mn-step .mn-no {
+  background: rgba(15, 23, 42, .07); color: var(--text2); border-color: rgba(15, 23, 42, .10);
+}
+html[data-theme="light"] .mn-step.st-done .mn-no { background: #2ee6a8; color: #062019; border-color: transparent; }
+html[data-theme="light"] .mn-step.st-doing .mn-no { background: #22b8ff; color: #04202c; border-color: transparent; }
+html[data-theme="light"] .mn-step.st-todo .mn-no { background: rgba(15, 23, 42, .06); color: #5b6478; border-color: rgba(15, 23, 42, .10); }
+html[data-theme="light"] .mn-step .mn-state.st-done { color: var(--ok-t); background: var(--ok-b); border-color: var(--ok-s); }
+html[data-theme="light"] .mn-step .mn-state.st-doing { color: var(--info-t); background: var(--info-b); border-color: var(--info-s); }
+html[data-theme="light"] .mn-step .mn-state.st-todo { color: #5b6478; background: rgba(15, 23, 42, .05); border-color: rgba(15, 23, 42, .10); }
+

@@ -646,7 +646,7 @@ const app = createApp({
         // 发起前全量体检(2026-11-26): issues=[{level,title,detail}], chkThen=通过后回调
         chkDlg: false, chkIssues: null, chkThen: null, chkBusy: false,
         // 按标点拆镜弹窗(免费, 前端正则切分): total=目标总时长(秒)
-        splitDlg: false, splitBusy: false,
+        splitDlg: false, splitBusy: false, splitOver: null,
         matchBusy: false,        // 一键批量匹配 @素材 进行中
         assetImgBusy: false,     // 一键补齐资产基准图 进行中
         ffBusy: false,           // 批量出首帧图进行中(2026-11-26 两段式)
@@ -1021,7 +1021,7 @@ const app = createApp({
         copywriter: { tpl: 'koubo', style: '种草带货', dur: 60, prompt: '', sample: '', account_key: '' },
       },
       // 无限量视频/图片专区(2026-12-06): 上游档位(动态下发) + 开通状态/套餐/账号模式
-      xcdhPresets: [], xcdhPresetsLoaded: false,
+      xcdhPresets: [], xcdhPresetsLoaded: false, xcdhPresetsErr: '',
       xcdhSub: { active: false, loaded: false, expire_at: 0, expire_at_txt: '', days_left: 0,
                  plans: [], balance: '0.00', account_mode: 'shared', account_mask: '' },
       xcdhSubAt: 0,          // 上次拉开通状态的时间(提交前超过 60s 就刷新一次)
@@ -1081,6 +1081,9 @@ const app = createApp({
         { ico: 'film', title: '任务队列就绪 · 开始生成',
           desc: '提交的任务进入本地队列自动排队执行, 生成完成自动下载<b>无水印</b>成片。遇到问题请联系你的代理商。' },
       ],
+      // 全屏通用遮罩(2026-12-21 审查): 凡是要等云端/LLM 返回的操作都盖住整窗,
+      //   防止客户以为没点上又点一次 → 重复扣算力/重复提交。
+      genLock: { open: false, title: '', tip: '', kind: '' },
       // 吐司 + 确认框(自研)
       toasts: [],
       confirmDlg: false, confirmOpt: { title: '', message: '', okText: '', danger: false },
@@ -1094,6 +1097,69 @@ const app = createApp({
       value: p.preset,
       label: (p.label || p.preset) + (p.w ? (' · ' + p.w + '×' + p.h) : ''),
     })));
+    // 提示词长度上限(2026-12-21 审查): 必须与服务端截断口径**完全一致**。
+    //   原来图片专区 UI 允许 2000, 服务端只收前 1500(Ai.php xcdh_img_submit) →
+    //   客户写 1800 字界面显示 1800/2000, 尾巴 300 字被**静默丢掉**, 成片与预期不符还查不出原因。
+    //   服务端口径: ai_dh/ai_music 1000 · ai_xcdh/ai_agnes/ai_db_guest 5000 · ai_xcdh_img 1500 · 其它 2000
+    const typePromptMax = computed(() => {
+      const p = state.page;
+      if (p === 'ai_dh' || p === 'ai_music') return 1000;
+      if (p === 'ai_xcdh' || p === 'ai_agnes' || p === 'ai_db_guest') return 5000;
+      if (p === 'ai_xcdh_img') return 1500;
+      return 2000;
+    });
+    // 档位说明(2026-12-21 审查): 客户看得懂「档位」是啥; 拉不到时知道为什么 + 怎么办
+    const xcdhPresetTip = computed(() => {
+      const list = xcdhPresetList();
+      if (!list.length) {
+        if (state.xcdhPresetsErr) {
+          return '⚠ 档位列表没取到: ' + state.xcdhPresetsErr
+            + ' 点「重新拉取档位」重试; 一直失败请联系代理检查上游账号/专区配置。';
+        }
+        if (!state.xcdhPresetsLoaded) {
+          return '正在拉取档位列表…(上游要登录, 最长可能等 2~4 分钟, 别重复点提交)';
+        }
+        return '⚠ 上游当前没有可用档位(只保留 15 秒档)。请联系代理确认上游档位配置。';
+      }
+      const ps = xcdhPreset();
+      const names = list.map(p => (p.label || p.preset) + (p.sec ? (' ' + p.sec + '秒') : '')).join(' / ');
+      return '档位 = 上游出片档位, 决定成片时长与分辨率, 参考图上限也跟着档位走(当前 '
+        + (ps ? (Number(ps.imgs) || 7) : 7) + ' 张)。当前可选: ' + names + '。';
+    });
+
+    // ── 全屏通用遮罩控制器(2026-12-21 审查) ──────────────────────────────
+    // 为什么要它: EXE 里有一批"点一下要等云端返回"的按钮(AI 识别卖点 / AI 生成分镜 /
+    //   视频反推 / 一键直出 …), 原来只有一个 4 秒 toast 甚至什么都不显示 →
+    //   客户以为没点上, 再点一次 → **重复扣算力**。
+    //   这里统一: 等云端期间盖住整窗, 写清"正在做什么 + 大概多久 + 会不会扣费"。
+    // 用栈而不是布尔: 一键直出 = 识别卖点 + 生成分镜 两次计费串联, 内层遮罩关了
+    //   外层还得留着, 否则中间那一小段"没遮罩"又会被客户再点一次。
+    const _genLockStack = [];
+    function genLockSync() {
+      const top = _genLockStack[_genLockStack.length - 1];
+      if (top) {
+        state.genLock.open = true;
+        state.genLock.title = top.title;
+        state.genLock.tip = top.tip;
+        state.genLock.kind = top.kind;
+      } else {
+        state.genLock.open = false;
+        state.genLock.title = '';
+        state.genLock.tip = '';
+        state.genLock.kind = '';
+      }
+    }
+    function genLockOpen(title, tip, kind) {
+      _genLockStack.push({ title: title || '处理中…', tip: tip || '', kind: kind || '' });
+      genLockSync();
+    }
+    function genLockSet(tip) {
+      const top = _genLockStack[_genLockStack.length - 1];
+      if (top) { top.tip = tip || ''; state.genLock.tip = top.tip; }
+    }
+    function genLockClose() { _genLockStack.pop(); genLockSync(); }
+    // genLockBack: 关掉当前遮罩并回到上一层(留接口, 供"换个创意"这类内层操作回退)
+    function genLockBack() { _genLockStack.pop(); genLockSync(); }
     const dlEta = computed(() => {
       const left = state.dlTotal - state.dlRecv;
       if (!(state.dlTotal > 0 && state.dlRecv > 1048576 && state.dlSpeed > 0 && left > 0)) return '';
@@ -3579,15 +3645,28 @@ const app = createApp({
 
     async function loadXcdhPresets(force) {
       if (state.xcdhPresetsLoaded && !force) return;
-      const r = await callApi('xcdh_presets');
-      if (!r.ok) { toast(r.msg || '取档位失败', 'error'); return; }
-      state.xcdhPresets = (r.data && r.data.presets) || [];
-      state.xcdhPresetsLoaded = true;
-      const list = xcdhPresetList();
-      const f = state.typeForms.ai_xcdh;
-      // 档位可能增删: 选中的档位要是没了, 自动落到第一个(别拿着过期档位去提交)
-      if (list.length && !list.some(p => p.preset === f.preset)) f.preset = list[0].preset;
-      if (!list.length) f.preset = '';
+      try {
+        const r = await callApi('xcdh_presets');
+        if (!r.ok) {
+          // 2026-12-21(审查): 失败原因原来只弹一个 toast 就没了 —— 客户看到下拉里
+          // 「暂无可选项」, 分不清是网络问题/上游没档位/自己没开通。记进 state,
+          // 页面上的 xcdhPresetTip 会一直显示原因 + 「重新拉取档位」按钮。
+          state.xcdhPresetsErr = String(r.msg || '取档位失败');
+          toast(state.xcdhPresetsErr, 'error');
+          return;
+        }
+        state.xcdhPresets = (r.data && r.data.presets) || [];
+        state.xcdhPresetsLoaded = true;
+        state.xcdhPresetsErr = '';
+        const list = xcdhPresetList();
+        const f = state.typeForms.ai_xcdh;
+        // 档位可能增删: 选中的档位要是没了, 自动落到第一个(别拿着过期档位去提交)
+        if (list.length && !list.some(p => p.preset === f.preset)) f.preset = list[0].preset;
+        if (!list.length) f.preset = '';
+      } catch (e) {
+        state.xcdhPresetsErr = '取档位失败(网络异常)';
+        toast(state.xcdhPresetsErr, 'error');
+      }
     }
     // 无限量专区: 拉开通状态 + 套餐 + 账号模式
     async function loadXcdhSub(force) {
@@ -9357,8 +9436,18 @@ const app = createApp({
       const it = r.data && r.data.item;
       if (!it || !it.path) return;
       sb.reverseBusy = true;
-      toast('正在看片拆解, 约 10-60 秒…', 'info');
-      const r2 = await callApi('sb_reverse_from_video', it.path, 0, sb.id || 0);
+      // 2026-12-21(审查): 反推复用"爆品复刻"的云端看片链路, 实测 1~5 分钟。
+      //   原来只有一条 4 秒 toast 就没了 → 客户以为卡死, 又点一次 → 重复扣算力。
+      genLockOpen('正在看片拆解…', '这一步会调用云端看片模型, 约 1~5 分钟。完成后自动回到分镜列表, 中途请勿关闭程序。', 'ai');
+      let r2 = null;
+      try {
+        r2 = await callApi('sb_reverse_from_video', it.path, 0, sb.id || 0);
+      } catch (e) {
+        genLockClose();
+        sb.reverseBusy = false;
+        return toast('反推异常: ' + ((e && e.message) || e), 'error');
+      }
+      genLockClose();
       sb.reverseBusy = false;
       if (!r2.ok) return toast(r2.msg || '反推失败(未扣算力)', 'error');
       toast(r2.msg || '已反推', 'success');
@@ -9768,6 +9857,9 @@ const app = createApp({
       state.sb.scriptDlg = true;
     }
 
+    // 单作品分镜硬上限(服务端 storyboard_store.py MAX_SHOTS=30), 前端必须跟住,
+    //   否则客户点"开始拆镜"跑到一半才被服务端拒绝。
+    const SB_MAX_SHOTS = 30;
     // ── 免费按标点拆镜(2026-11-26, 映刻同款思路; 纯前端正则切分零成本) ──
     // 句末标点/分号/换行后切分, 每句一镜; 秒数按目标总时长均分并钳到 4~15s
     // (豆包单镜 4~15s、H3 固定 15s, 单镜硬上限 15s)。
@@ -9793,13 +9885,78 @@ const app = createApp({
       if (!sbSplitSentences(text).length) return toast('剧本正文没有可拆分的句子(需要有句读/换行)', 'warn');
       const queued = sb.shots.filter(s => s.status === 'queued').length;
       if (queued) return toast('有 ' + queued + ' 镜还在视频队列中, 等它们完成后再拆镜, 否则在途任务会作废', 'warn');
+      // 2026-12-21(审查 P0-1): 真实正文一拆动辄 80~500 句, 而服务端单作品**硬上限 30 镜**
+      //   (storyboard_store.py MAX_SHOTS=30)。原来这里直接弹一句"请把剧本按段落拆短些"——
+      //   客户根本不知道要在哪操作, 免费拆镜这条路等于死胡同。
+      //   现在打开弹窗就把超限摆出来, 并给出**真能落地**的降级: 只拆前 30 句成镜,
+      //   剩下的句子原样留在正文里(不删正文!), 可以新建作品接着拆。
+      const n = sbSplitSentences(text).length;
+      sb.splitOver = n > SB_MAX_SHOTS
+        ? { total: n, keep: SB_MAX_SHOTS, rest: n - SB_MAX_SHOTS }
+        : null;
       sb.splitDlg = true;
     }
-    async function sbSplitGo() {
+
+    // ── 工作台「现在第几步」条(2026-12-21 审查 P1-3) ──────────────────
+    // 剧本分镜工作台顶部原来只有一堆按钮, 客户不知道自己"现在该做哪一步 / 上一步去哪"。
+    // 这里按**真实数据**算出当前步, 顶部一条把「第 N/5 步 + 这一步要做什么 + 上一步」说清。
+    const SB_WF_STEPS = [
+      { key: 'text',  title: '写剧本正文',   tip: '正文是拆镜的唯一来源, 一句一镜就靠它' },
+      { key: 'split', title: '把正文拆分镜', tip: '按标点拆免费零扣费; AI 分镜更准但要扣算力' },
+      { key: 'mat',   title: '配画面与素材', tip: '给每镜补画面描述 / 参考图, 出片更稳' },
+      { key: 'video', title: '逐镜生成视频', tip: '每镜一条, 走豆包号或云端算力' },
+      { key: 'exp',   title: '导出成片',     tip: '拼成整条视频 / 导出剪映草稿' }
+    ];
+    function sbSplitCount() {
+      return sbSplitSentences((state.sb.proj && state.sb.proj.script_text) || '').length;
+    }
+    function sbStepNow() {
       const sb = state.sb;
+      const shots = sb.shots || [];
+      const text = (sb.proj && sb.proj.script_text) || '';
+      let no = 1;
+      if (text.trim() && !shots.length) no = 2;
+      else if (shots.length && shots.some(s => !(s.visual_prompt || s.description || '').trim())) no = 3;
+      else if (shots.length && shots.some(s => s.status !== 'done' || !s.video_path)) no = 4;
+      else if (shots.length) no = 5;
+      else no = 1;
+      const st = SB_WF_STEPS[no - 1];
+      return { no: no, total: SB_WF_STEPS.length, title: st.title, tip: st.tip };
+    }
+    function sbGoPrev() {
+      const sb = state.sb;
+      const cur = sbStepNow();
+      if (cur.no <= 1) return toast('已经是第 1 步(写剧本正文)了', 'info');
+      const prev = SB_WF_STEPS[cur.no - 2].key;
+      if (prev === 'text') { sbScriptOpen(); return; }
+      if (prev === 'split') { sbSplitOpen(); return; }
+      // 第 3/4 步都在分镜卡片区, 直接滚到那里并说清要做什么
+      sb.view = 'work';
+      const el = document.querySelector('.sb-shots');
+      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      toast(prev === 'mat'
+        ? '上一步: 配画面与素材 —— 在下面每镜卡片里补画面描述 / 参考图'
+        : '上一步: 逐镜生成视频 —— 在每镜卡片上点「生成视频」', 'info');
+    }
+    // 2026-12-21(审查 P0-1): 超过 30 句时**不再直接失败**, 给"只拆前 30 句"的降级:
+    //   剩下的句子原样留在正文里(正文一个字都不删), 客户可以新建作品接着拆。
+    async function sbSplitGo(opts) {
+      const sb = state.sb;
+      const o = opts || {};
       const parts = sbSplitSentences((sb.proj && sb.proj.script_text) || '');
       if (!parts.length) { sb.splitDlg = false; return toast('剧本正文没有可拆分的句子', 'warn'); }
-      if (parts.length > 30) return toast('拆出 ' + parts.length + ' 句, 超过单作品 30 镜上限, 请把剧本按段落拆短些', 'warn');
+      let keep = parts;
+      let rest = 0;
+      if (parts.length > SB_MAX_SHOTS) {
+        if (o.mode !== 'first') {
+          // 还没确认 → 把情况摆出来(弹窗里的 .split-over 块), 等客户点"只拆前 30 句"
+          sb.splitOver = { total: parts.length, keep: SB_MAX_SHOTS, rest: parts.length - SB_MAX_SHOTS };
+          return;
+        }
+        keep = parts.slice(0, SB_MAX_SHOTS);
+        rest = parts.length - SB_MAX_SHOTS;
+      }
+      sb.splitOver = null;
       const pv = sbSplitPreview();
       const per = pv.per;
       sb.splitBusy = true;
@@ -9807,17 +9964,19 @@ const app = createApp({
         // 覆盖式重建: 先清空旧镜(打开弹窗时已拦在途任务), 再逐句落镜
         for (const s of [...sb.shots]) await callApi('sb_delete_shot', s.id);
         let added = 0, lastErr = '';
-        for (let i = 0; i < parts.length; i++) {
+        for (let i = 0; i < keep.length; i++) {
           const r = await callApi('sb_add_shot', sb.id, {
             shotNo: 'S' + (i + 1), size: '中景', camera: '固定', duration: per,
-            description: parts[i], visualPrompt: parts[i], dialogue: '', refs: [] });   // 2026-12-20: 顺手把这一句也填进"画面提示词", 客户不用再一镜一镜手敲
+            description: keep[i], visualPrompt: keep[i], dialogue: '', refs: [] });   // 2026-12-20: 顺手把这一句也填进"画面提示词", 客户不用再一镜一镜手敲
           if (r.ok) added++; else lastErr = r.msg || '写入失败';
         }
         sb.splitDlg = false;
         sb.splitBusy = false;
         if (!added) return toast('拆镜失败: ' + (lastErr || '未知错误'), 'error');
-        toast('已按标点拆出 ' + added + ' 镜, 每镜 ' + sbDurText(per) + 's' +
-              (lastErr ? '(' + (parts.length - added) + ' 句写入失败: ' + lastErr + ')' : ''), 'success');
+        toast('已按标点拆出 ' + added + ' 镜, 每镜 ' + sbDurText(per) + 's'
+              + (lastErr ? '(' + (keep.length - added) + ' 句写入失败: ' + lastErr + ')' : '')
+              + (rest ? ('。正文还有 ' + rest + ' 句没拆(单作品上限 ' + SB_MAX_SHOTS + ' 镜), 正文原样保留, 可新建作品接着拆') : ''),
+              'success');
         sbLoadDetail(sb.id);
       } catch (e) {
         sb.splitBusy = false;
@@ -11275,11 +11434,16 @@ const app = createApp({
       const works = mg.works || [];
       const work = works[0] || null;                 // 最近一个漫剧作品
       const pid = (work && work.id) || (mg.nextDlg && mg.nextDlg.pid) || 0;
+      // 2026-12-21(审查 P0-2): 这 7 张流程卡**只在「漫剧」页渲染**(state.page==='manga'),
+      //   原来这里用 `state.page === 'sb'` 判断"客户是不是在工作台里" → 永远 false →
+      //   shotAll 永远是 0 → 第 6 步永远显示"还没发起"、第 7 步永远"等视频出完"。
+      //   现在统一以**服务端返回的作品计数**(works[0].shot_count / done_count)为准,
+      //   只有真的停在工作台页时才叠加实时分镜状态。
       const inWork = (state.page === 'sb' && state.sb.id === pid && !!state.sb.proj);
-      const shots = inWork ? (state.sb.shots || []) : [];
-      const shotAll = shots.length;
-      const shotDone = shots.filter(s => s.status === 'done' && s.video_path).length;
-      const shotRun = shots.filter(s => s.status === 'queued' || s.status === 'processing').length;
+      const liveShots = inWork ? (state.sb.shots || []) : [];
+      const shotAll = (work && Number(work.shot_count)) || liveShots.length;
+      const shotDone = (work && Number(work.done_count)) || liveShots.filter(s => s.status === 'done' && s.video_path).length;
+      const shotRun = liveShots.filter(s => s.status === 'queued' || s.status === 'processing').length;
       const shotKnown = (work && Number(work.shot_count)) || shotAll;
       const S = [];
 
@@ -11289,9 +11453,11 @@ const app = createApp({
         fee: 'free', feeText: '免费',
         state: novels.length ? 'done' : 'todo',
         stateText: novels.length ? ('已建 ' + novels.length + ' 本') : '还没开始',
-        actText: mg.id ? '回到列表' : (novels.length ? '管理小说' : '新建小说'),
+        // 2026-12-21(审查 P2-9): 原来这里"回到列表"调 mnBack() → **把客户正在写的小说直接关掉**
+        //   (正文 / 大纲全没了, 又得重写)。改成只打开小说列表, 不动当前打开的小说。
+        actText: mg.id ? '打开小说列表' : (novels.length ? '管理小说' : '新建小说'),
         primary: !novels.length,
-        act: function () { if (mg.id) mnBack(); else if (!novels.length) mnNewOpen(); else mnNovels(); }
+        act: function () { if (!novels.length) mnNewOpen(); else mnNovels(); }
       });
 
       const bpDoing = !!(proj && proj.status === 'blueprinting');
@@ -11303,8 +11469,12 @@ const app = createApp({
         state: bpDoing ? 'doing' : (bpDone ? 'done' : 'todo'),
         stateText: bpDoing ? '生成中…' : (bpDone ? '大纲已生成' : (proj ? '待生成' : '先完成第 1 步')),
         actText: bpDone ? '看 / 改大纲' : (proj ? '生成大纲' : ''),
+        // 2026-12-21(审查 P2-8): 没打开小说时这一步一个按钮都没有 → 死胡同。
+        //   给一条直达键: 打开当前小说 / 打开小说列表, 客户不用自己猜去哪。
+        act2Text: proj ? '' : (mg.id ? '刷新当前小说' : '打开小说列表'),
         primary: !!proj && !bpDone && !bpDoing,
-        act: function () { if (bpDone) mnBpOpen(); else if (proj) mnBlueprint(); }
+        act: function () { if (bpDone) mnBpOpen(); else if (proj) mnBlueprint(); },
+        act2: function () { if (mg.id) mnDetail(); else mnNovels(); }
       });
 
       const cc = (stats && Number(stats.chapter_count)) || 0;
@@ -11316,8 +11486,10 @@ const app = createApp({
         state: cc ? (cd >= cc ? 'done' : 'doing') : 'todo',
         stateText: cc ? ('已写 ' + cd + ' / ' + cc + ' 章') : (proj ? '待生成' : '先做第 2 步'),
         actText: (proj && cc && cd < cc) ? '批量写正文' : '',
+        act2Text: proj ? '' : (mg.id ? '刷新当前小说' : '打开小说列表'),
         primary: !!(proj && cc && cd < cc),
-        act: function () { mnStartAll(); }
+        act: function () { mnStartAll(); },
+        act2: function () { if (mg.id) mnDetail(); else mnNovels(); }
       });
 
       S.push({
@@ -11630,6 +11802,9 @@ const app = createApp({
       if (!d.images.length) return toast('请先上传商品图/店铺图(1-5 张)', 'warn'), false;
       if (d.pointsBusy) return false;
       d.pointsBusy = true;
+      // 2026-12-21(审查): 「AI 识别卖点」按次扣费且要等 10~60 秒 —— 原来界面上连个转圈都没有,
+      //   客户以为没点上, 连点两次 → 扣两次算力。这里全程盖住整窗并写清预期。
+      genLockOpen('正在识别卖点…', '这一步调用云端识别模型, 约 10~60 秒。期间请勿重复点击(重复点击会重复扣算力)。', 'ai');
       try {
         const remote = d.images.map(x => x.remote).filter(Boolean);
         const r = await callApi('dsd_points', d.kind, remote, d.hint);
@@ -11638,7 +11813,7 @@ const app = createApp({
         d.step = 2;                                  // 识别成功自动进下一步(可回上一步手编)
         toast('卖点识别完成, 已进入分镜设置', 'success');
         return true;
-      } finally { d.pointsBusy = false; }
+      } finally { d.pointsBusy = false; genLockClose(); }
     }
 
     // ── 第2步: 参数 + AI 生成分镜 ──
@@ -11649,6 +11824,7 @@ const app = createApp({
       if (!d.mode) { toast('请选择一个叙事模式', 'warn'); return false; }
       if (d.genBusy) return false;
       d.genBusy = true;
+      genLockOpen('AI 正在生成分镜…', '这一步调用云端模型写分镜, 约 10~60 秒。期间请勿重复点击(重复点击会重复扣算力)。', 'ai');
       try {
         if (vary === true) d.varyCount++;
         // 变化指令拼在方向前缀(桥端按 200 字截断, 前缀保证指令不被裁掉)
@@ -11663,7 +11839,9 @@ const app = createApp({
         let shots = await attempt();
         if (shots && !shots.length) {              // AI 空稿: 自动换创意重试, 不停在报错上
           d.varyCount++;
-          toast('AI 这次没写出分镜, 已自动换个创意重试…', 'info');
+          // 2026-12-21(审查): 空稿重试 = **第二次调用** → 可能扣两次算力。
+          //   原来一句"已自动换个创意重试"客户完全不知道会多扣一次, 看账单才发现。
+          toast('AI 这次没写出分镜, 已自动换个创意重试(本次可能扣 2 次算力)', 'warn');
           shots = await attempt();
         }
         if (!shots || !shots.length) {
@@ -11681,7 +11859,7 @@ const app = createApp({
         d.step = 3;
         toast('分镜脚本已生成(共 ' + d.shots.length + ' 镜), 可手编后应用', 'success');
         return true;
-      } finally { d.genBusy = false; }
+      } finally { d.genBusy = false; genLockClose(); }
     }
 
     // ── 第3步: 分镜手编 + 应用 ──
@@ -11736,6 +11914,9 @@ const app = createApp({
       if (d.autoBusy) return;
       if (!d.images.length) return toast('一键直出前请先上传 1-5 张商品图/店铺图', 'warn');
       d.autoBusy = true;
+      // 2026-12-21(审查): 一键直出 = 识别卖点 + 生成分镜 **两次计费** 串联, 原来全程无遮罩,
+      //   客户点完看不到动静就再点一次 → 直接扣两次算力。
+      genLockOpen('一键直出进行中…', '会连做两步: ①识别卖点 ②生成分镜, 全程约 1~2 分钟。期间请勿重复点击(重复点击会重复扣算力)。', 'ai');
       try {
         if (await dsdRecognize() !== true) return;
         if (!d.mode) {
@@ -11745,7 +11926,7 @@ const app = createApp({
         if (await dsdGenerate() !== true) return;
         toast('卖点+分镜已就绪, 请选引擎发布', 'success');
         dsdPublish();
-      } finally { d.autoBusy = false; }
+      } finally { d.autoBusy = false; genLockClose(); }
     }
     // P0-1: 商品图智能挂参考图 —— 主图每镜必挂保商品一致性, 首镜给全貌,
     // 其余镜头轮换一张辅助图补画面素材(远程直链由 bridge 落地下载, 零计费)
@@ -11960,9 +12141,17 @@ const app = createApp({
             audio: (f.refAudios || []).length,
           });
           if (_o.text !== f.prompt) {
+            // 2026-12-21(审查): 改写原来是"静默"的 —— fixes 算了却丢掉, 客户永远不知道自己
+            //   写的话被改过(提交成功后表单还会清空)。这里明确说改了什么。
             f.prompt = _o.text;
+            if (_o.fixes && _o.fixes.length) {
+              toast('提交前已自动改写 ' + _o.fixes.length + ' 处否定词('
+                    + String(_o.fixes.slice(0, 2).join('; ')).slice(0, 70)
+                    + '), 已写进提示词框', 'warn');
+            }
           }
-          if (_o.warns.length) toast(_o.warns[0], 'warn');
+          // 原来只弹第一条 warn, 客户看不到其余问题
+          if (_o.warns.length) toast(_o.warns.slice(0, 2).join(' / ').slice(0, 140), 'warn');
           // 自动体检(2026-12-07): 有硬伤就提醒去「提示词体检」, 不拦截提交(用户自己决定)
           const _lint = xcdhLint(f.prompt, {
             image: (f.refImages || []).length, video: (f.refVideos || []).length,
@@ -12202,7 +12391,20 @@ const app = createApp({
           toast('已发起新的生成记录 #' + ((r.data && r.data.id) || '')
                 + (erCtx.oneClick ? '(一键重试)' : '(编辑重试第 ' + n + ' 次)') + ', 原记录保留', 'success');
         } else {
-          toast(r.msg || '任务已加入队列', 'success');
+          // 2026-12-21(审查): 「任务已加入队列」没告诉客户还要等多久、排在第几位 ——
+          //   专区任务本地只有 2 个并发位(视频/排队多)/1 个(图片), 第 3 单起就在本地排队,
+          //   客户看着"提交成功"却又 30 分钟没动静, 以为卡死。这里把预期写清楚。
+          const _waitTxt = {
+            ai_xcdh: '上游出片约 10~30 分钟, 满员自动排队等位',
+            ai_xcdh_img: '上游出图约 5~10 分钟, 满员自动排队等位',
+            ai_agnes: '上游出片约 5~10 分钟, 满员自动排队等位'
+          }[t] || '';
+          const _nid = Number((r.data && r.data.id) || 0);
+          const _ahead = (state.typeTasks[t] || [])
+            .filter(x => x.status === 'pending' && Number(x.id || 0) < _nid).length;
+          toast((r.msg || '任务已加入队列')
+                + (_waitTxt ? (' · ' + _waitTxt) : '')
+                + (_ahead ? (' · 前面还有 ' + _ahead + ' 单在排队') : ''), 'success');
         }
         // 提交成功即清空本单内容(失败不清, 留着改完重试): 提示词 + 参考图 + 台词/歌词/仿写示例。
         // 参考图不清的话下一单会误带上单的图(2026-11-04 用户实测), 且参考图
@@ -12424,6 +12626,45 @@ const app = createApp({
       }
       if (h.last_error) return `最近失败: ${h.last_error}`;
       return h.daily_limit ? `今日已用 ${h.daily_used}/${h.daily_limit}, 累计 ${h.total_used}` : `累计成功 ${h.total_used}`;
+    }
+    // 失败任务的"下一步怎么办"(2026-12-21 审查): 只给错误原文等于让客户猜。
+    //   这里按错误关键词给一句能直接照做的话(客户看得懂的人话)。
+    function failNext(row) {
+      const s = String((row && row.error) || '');
+      if (!s) return '';
+      if (/档位|preset/i.test(s)) return '重新提交前先在上方选一个档位';
+      if (/提示词|画面描述|请输入/.test(s)) return '补一句画面描述再提交';
+      if (/参考图|参考视频|参考音频/.test(s)) return '删掉超量的参考素材再提交';
+      if (/上限|超过|大小|MB/.test(s)) return '把素材压到提示里的体积上限内';
+      if (/独立账号/.test(s)) return '独立账号已失效, 联系代理重新配置独立账号';
+      if (/共享账号|未配置/.test(s)) return '总后台没配共享账号, 联系代理开通';
+      if (/限流|并发位|任务位|排队超时/.test(s)) return '上游满了, 点「收片」继续等位即可';
+      if (/超时/.test(s)) return '上游超时, 点「收片」可继续取回成片(不会重新生成)';
+      if (/登录|Kicked|失效/.test(s)) return '账号登录态失效, 请重新登录后再提交';
+      return '点「查看失败」看完整原因, 改完点「重试」';
+    }
+    // 「重试」到底会做什么(2026-12-21 审查): 已提交到上游的任务(params 里有 _xcdh_no/_agnes_no)
+    //   重试走的是「断点续查」—— 只查状态 + 下载成片, **不重新生成**; 还没提交出去的才是真重新排队。
+    //   界面一个"重试"字样, 客户预期不到这两种差别。
+    function retryIsCollect(row) {
+      try {
+        const p = JSON.parse((row && row.params) || '{}') || {};
+        return !!(p._xcdh_no || p._agnes_no);
+      } catch (e) { return false; }
+    }
+    function retryLabel(row) { return retryIsCollect(row) ? '收片' : '重试'; }
+    function retryHint(row) {
+      return retryIsCollect(row)
+        ? '上游那一单还在, 这里只查状态并把成片下载到本机(不会重新生成, 通常几分钟)'
+        : '这一单还没提交到上游, 点这里会重新排队再生成一次';
+    }
+    // 云端按秒计费模型的"本次预计消耗"(2026-12-21 审查 B4): 原来只写单价,
+    //   客户不知道这一单一共要花多少算力。这里按当前选中的秒数算出来。
+    function ljEstCost(type, seconds) {
+      const price = Number(powerPrice(type)) || 0;
+      const sec = Number(seconds) || 0;
+      if (!price || !sec) return '';
+      return String(Math.round(price * sec * 100) / 100);
     }
     function revealFile(p) { callApi('reveal_path', p); }
 
@@ -12699,12 +12940,20 @@ const app = createApp({
         }
       } else if (ev.event === 'engine_status') {
         const p = ev.payload || {};
-        if (p.stage === 'ready') state.engineReady = true;
-        else if (typeof p.total === 'number' && p.total > 0) {
+        if (p.stage === 'ready') {
+          state.engineReady = true;
+          // 2026-12-21(审查): 「转后台运行」把 prewarmBg 置真后永不复位 →
+          //   之后引擎再次 starting(重新扫码加号/引擎重启)时遮罩再也不出现,
+          //   客户看不到预热进度。引擎就绪时复位, 下次启动会重新弹遮罩。
+          state.prewarmBg = false;
+        } else if (typeof p.total === 'number' && p.total > 0) {
           state.engineDone = p.done || 0;
           state.engineTotal = p.total;
           state.engineReady = false;
-        } else if (p.stage === 'starting') state.engineReady = false;
+        } else if (p.stage === 'starting') {
+          state.engineReady = false;
+          state.engineTotal = 0;   // 不带 total 的 starting: 别拿旧值显示陈旧进度
+        }
       } else if (ev.event === 'nav_labels') {
         // 菜单名自定义(2026-11-12): 代理后台改完 → bridge 周期刷新推送 → 运行中热生效
         applyNavLabels(ev.payload);
@@ -13151,6 +13400,12 @@ const app = createApp({
              rbDirectorApply,
              RB_RATIOS, RB_RESOLUTIONS, RB_PLATFORM_NAME, RB_RES_TIERS, RB_RES_SHORT,
              askConfirm, confirmResolve, fmtTime, fmtDur,
+             // 2026-12-21(审查): 模板要用到这些, 必须从 setup() return 暴露,
+             //   否则模板里绑到 undefined → 点击无反应或渲染报错白屏。
+             typePromptMax, xcdhPresetTip, failNext, retryLabel, retryHint, ljEstCost,
+             genLockOpen, genLockSet, genLockClose, genLockBack,
+             sbStepNow, sbGoPrev, sbSplitCount,
+             rbCanvasSubmit, rbCanvasTick, rbOptRun, loadRbTasks,
              loadPowerSummary, loadPowerLogs, powerLogReset, powerBizText, powerAiText, powerPrice,
              // 2026-12-20: 云端视频模型族(时长档位下拉/统一取值)
              ljDurOpts, ljIs, ljDur, ljUnit, LJ_ENG,
