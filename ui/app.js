@@ -123,11 +123,11 @@ const LJ_ENG = {
   h3s25:    { key: 'h3s25',    type: 'ai_h3s25',    label: '云端Seedance 2.5', price: 0.36,
                defDur: 15, minDur: 4,  maxDur: 15, maxImg: 10, maxVid: 5,  maxAud: 5 },
   h3s26:    { key: 'h3s26',    type: 'ai_h3s26',    label: '云端Seedance 2.6', price: 0.20,
-               defDur: 10, minDur: 4,  maxDur: 30, maxImg: 10, maxVid: 5,  maxAud: 5 },
+               defDur: 15, minDur: 4,  maxDur: 30, maxImg: 10, maxVid: 5,  maxAud: 5 },
   happywan: { key: 'happywan', type: 'ai_happywan', label: '云端HappyWan',    price: 0.24,
-               defDur: 10, minDur: 5,  maxDur: 45, maxImg: 50, maxVid: 10, maxAud: 10 },
+               defDur: 15, minDur: 5,  maxDur: 45, maxImg: 50, maxVid: 10, maxAud: 10 },
   pixverse: { key: 'pixverse', type: 'ai_pixverse', label: '云端PixVerse V7', price: 0.20,
-               defDur: 10, minDur: 10, maxDur: 60, maxImg: 30, maxVid: 0,  maxAud: 5 },
+               defDur: 15, minDur: 10, maxDur: 60, maxImg: 30, maxVid: 0,  maxAud: 5 },
 };
 function ljIs(engine) { return !!LJ_ENG[engine]; }
 // 时长档位下拉选项(与服务端该模型的可用区间同口径)
@@ -976,9 +976,9 @@ const app = createApp({
         ai_h3s25: { prompt: '', ratio: '16:9', duration: 15, refImages: [], refVideos: [], refAudios: [] },
         // 2026-12-20(灵境创作中转新增 3 个视频模型): 同样是 ratio + duration + 参考素材
         // (PixVerse V7 上游不收参考视频 → 表单里没有 refVideos)
-        ai_h3s26: { prompt: '', ratio: '16:9', duration: 10, refImages: [], refVideos: [], refAudios: [] },
-        ai_happywan: { prompt: '', ratio: '16:9', duration: 10, refImages: [], refVideos: [], refAudios: [] },
-        ai_pixverse: { prompt: '', ratio: '16:9', duration: 10, refImages: [], refAudios: [] },
+        ai_h3s26: { prompt: '', ratio: '16:9', duration: 15, refImages: [], refVideos: [], refAudios: [] },
+        ai_happywan: { prompt: '', ratio: '16:9', duration: 15, refImages: [], refVideos: [], refAudios: [] },
+        ai_pixverse: { prompt: '', ratio: '16:9', duration: 15, refImages: [], refAudios: [] },
         // 2026-12-06(无限量视频专区): preset=上游档位(动态下发), resolution=清晰度(720p~4k, 本机增强),
         // refImages≤7(跟档位走)/refVideos≤1/refAudios≤1
         ai_xcdh: { prompt: '', preset: '', resolution: '720p', refImages: [], refVideos: [], refAudios: [] },
