@@ -54,9 +54,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $ok = $false
-          for ($i = 1; $i -le 6; $i++) {
+          for ($i = 1; $i -le 3; $i++) {
             Write-Host "download try $i ..."
-            curl.exe -sS --max-time 600 -o client-src.zip "$env:SITE_URL/api/gh_build/source?token=$env:UPLOAD_TOKEN"
+            # 2026-12-20: 服务器上行实测 ~265KB/s, 217MB 源码包要 ~14 分钟 —— 原 600s 上限必然截断
+            # (本轮连截 3 次: 188MB / 177MB / 158MB)。上限放宽到 1800s, 重试收到 3 次(作业总时限 90 分钟)
+            curl.exe -sS --max-time 1800 -o client-src.zip "$env:SITE_URL/api/gh_build/source?token=$env:UPLOAD_TOKEN"
             $sz = (Test-Path client-src.zip) ? (Get-Item client-src.zip).Length : 0
             Write-Host "curl exit=$LASTEXITCODE zip size=$sz"
             # 2026-11-11: 失败时必须把服务器实际返回的内容打进日志, 否则只能瞎猜
