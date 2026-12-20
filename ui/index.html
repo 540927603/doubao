@@ -791,11 +791,8 @@
           </div>
         </template>
       </nav>
+      <!-- 2026-12-20: 使用教程/修改密码/日志文件夹/退出登录 挪到右上角(卡密左边), 左下只留版本号 -->
       <div class="rail-ft">
-        <div class="nav-i" @click="openTutorial"><span class="ico"><x-ico n="book" :s="16"></x-ico></span><span class="lb">使用教程</span></div>
-        <div class="nav-i" @click="pwdDlg=true"><span class="ico"><x-ico n="key" :s="16"></x-ico></span><span class="lb">修改密码</span></div>
-        <div class="nav-i" @click="openLogFolder"><span class="ico"><x-ico n="folder" :s="16"></x-ico></span><span class="lb">日志文件夹</span></div>
-        <div class="nav-i" @click="doLogout"><span class="ico"><x-ico n="logout" :s="16"></x-ico></span><span class="lb">退出登录</span></div>
         <div class="ver" v-if="brand.agent_code">专属版 · {{ brand.agent_code }}</div>
       </div>
     </aside>
@@ -814,6 +811,12 @@
         <span class="chip" :class="memberActive ? 'ok' : 'bad'">
           <span class="d"></span>{{ memberActive ? (memberPerm ? '会员·永久' : '会员 ' + (me?.user?.membership?.days_left||0) + ' 天') : '会员未激活' }}
         </span>
+        <div class="tb-tools">
+          <button class="btn sm" title="使用教程" @click="openTutorial"><x-ico n="book" :s="14"></x-ico>使用教程</button>
+          <button class="btn sm" title="修改密码" @click="pwdDlg=true"><x-ico n="key" :s="14"></x-ico>修改密码</button>
+          <button class="btn sm" title="日志文件夹" @click="openLogFolder"><x-ico n="folder" :s="14"></x-ico>日志文件夹</button>
+          <button class="btn sm" title="退出登录" @click="doLogout"><x-ico n="logout" :s="14"></x-ico>退出登录</button>
+        </div>
         <button class="btn sm" @click="openRedeem"><x-ico n="gem" :s="14"></x-ico>卡密</button>
       </header>
 
@@ -2374,10 +2377,10 @@
                 <span class="c acc" :title="accName(row)">{{ accName(row) }}</span>
                 <span class="c strong" :title="row.prompt">{{ row.prompt }}</span>
                 <span class="c" style="display:flex;flex-direction:column;align-items:center;gap:2px">
-                  <span class="chip" :class="statusChip(row.status).cls"><span class="d"></span>{{ statusChip(row.status).txt }}</span>
+                  <span class="chip" :class="taskChip(row).cls"><span class="d"></span>{{ taskChip(row).txt }}</span>
                   <button v-if="row.status==='failed'" class="lnk fd-view-lnk" @click="openFailView(row)">查看失败</button>
                 </span>
-                <span class="c dim" :title="row.progress">{{ row.progress || '—' }}</span>
+                <span class="c dim" :title="row.progress">{{ row.progress || fmtWait(row) || '—' }}</span>
                 <span class="c dim" :title="fmtResult(row)">{{ fmtResult(row) || '—' }}</span>
                 <span class="c dim">{{ fmtDur(row) }}</span>
                 <span class="c dim">{{ fmtTime(row.created_at) }}</span>
@@ -3639,7 +3642,7 @@
                   <div class="cv-acts">
                     <button class="btn" :disabled="sb.saving" @click="sbProjSaveHead">
                       <span v-if="sb.saving" class="spin"></span>{{ sb.saving ? '保存中…' : '保存' }}</button>
-                    <button class="btn" @click="sbPromptOpen" title="提示词方案: 一套方案 = 多个 slot 的提示词, 换题材整套换">
+                    <button class="btn" @click="sbPromptOpen" title="提示词方案(高级): 一套方案 = 8 组预置提示词(画面风格/角色/场景/道具/首尾帧等), 换题材整套换。与拆镜无关, 普通用户用不上。">
                       <x-ico n="wand" :s="14"></x-ico>提示词方案</button>
                     <button class="btn" @click="sbScriptOpen"><x-ico n="book" :s="14"></x-ico>剧本正文</button>
                   </div>
@@ -3740,8 +3743,9 @@
                     </template></span>
                   <span class="right">
                     <span class="chip" v-if="sb.shots.length">共 {{ sb.shots.length }} 镜(上限 30)</span>
+                    <!-- 免费: 纯本地正则切句, 零调用零扣费(2026-12-20 给按钮标上"免费") -->
                     <button class="btn sm" @click="sbSplitOpen" title="免费: 按句末标点/换行把剧本正文拆成一镜一句, 每镜时长自动均分(4~15s)">
-                      <x-ico n="scissors" :s="13"></x-ico>按标点拆镜</button>
+                      <x-ico n="scissors" :s="13"></x-ico>按标点拆镜(免费)</button>
                     <button class="btn sm" :disabled="sb.matchBusy" @click="sbMatchAssetsAll"
                             title="免费: 扫全部 @引用, 把有基准图的资产图自动挂成对应镜的参考图">
                       <x-ico n="wand" :s="13"></x-ico>{{ sb.matchBusy ? '匹配中…' : '匹配@素材' }}</button>
@@ -4526,6 +4530,11 @@
               <button class="seg-i" :class="{on: manga.tab==='works'}" @click="manga.tab='works'; mnWorks()">🎬 漫剧作品</button>
               <button class="seg-i" :class="{on: manga.tab==='lib'}" @click="manga.tab='lib'; mnLib()">🗂 全局素材库</button>
             </div>
+            <div class="vhint mt8" style="line-height:1.9">
+              流程: ① 写小说(免费) → ② 生成大纲(烧豆包号额度) → ③ 逐章正文(烧豆包号额度) → ④ 一键转漫剧(免费)
+              → ⑤ 拆镜(「按标点拆镜」免费 / 「AI 分镜」扣服务器算力) → ⑥ 逐镜出视频(豆包号额度或云端算力) → ⑦ 导出成片(免费)。<br>
+              转成漫剧后, 小说正文会带进「剧本分镜」工作台; 已有正文想零成本变成一镜一镜, 用「按标点拆镜」即可(不用 AI 分镜、不用一键成片)。
+            </div>
             <div class="vrow mt8">
               <div class="vf" style="min-width:220px"><span class="lb">发起豆包号</span>
                 <x-select v-model="manga.accKey" :options="accountOptions" placeholder="自动分配空闲豆包号" :clearable="true"></x-select></div>
@@ -4805,6 +4814,8 @@
             <div class="dim" style="font-size:12px; line-height:1.7; margin-bottom:10px">
               用小说已完成章节的正文作为剧本文案, 新建一个漫剧分镜作品;
               风格预设拼进画面风格, 逐镜生成时自动套用。转完自动进入分镜工作台。
+              转完后会带进「剧本分镜」工作台, 并弹一张"下一步"卡:
+              正文变分镜可以走<b>「按标点拆镜」(免费, 零调用)</b>, 也可以走 AI 分镜(扣服务器算力)。
             </div>
             <label class="field"><span class="lb">选择小说</span>
               <x-select v-model="manga.mkForm.novel_id" :options="mnNovelOpts()"></x-select></label>
@@ -4820,6 +4831,25 @@
               <button class="btn ghost" @click="manga.mkDlg=false">取消</button>
               <button class="btn primary" :disabled="manga.mkSaving" @click="mnMkSave">
                 <span v-if="manga.mkSaving" class="spin"></span>{{ manga.mkSaving ? '创建中…' : '创建漫剧作品' }}</button>
+            </template>
+          </x-modal>
+          <!-- ── 弹窗: 转漫剧后的「下一步」(2026-12-20 客户反馈「漫剧制作看不懂」) ── -->
+          <x-modal v-model="manga.nextDlg.show" title="下一步: 正文怎么变成分镜" width="580px">
+            <div class="dim" style="font-size:12.5px; line-height:1.85">
+              小说正文已经带进「剧本分镜」工作台了(作品: <b>{{ manga.nextDlg.title || '未命名' }}</b>,
+              共 {{ manga.nextDlg.chapters || 0 }} 章<span v-if="manga.nextDlg.truncated" style="color:var(--warn-t)">(后文因 10000 字上限被截断)</span>)。<br>
+              把正文变成一镜一镜的画面, 有两条路, 都不需要「一键成片」:
+              <ul style="margin:6px 0 0 18px; line-height:1.95">
+                <li><b>① 按标点拆镜(免费)</b> —— 用句末标点把正文切成一句一镜, 纯本地零调用零扣费;
+                    切完每镜已自动填好画面描述, 可直接出视频, 也可以自己改。</li>
+                <li><b>② AI 分镜(扣服务器算力)</b> —— 让 AI 读正文自动写每镜的画面提示词, 更准但按次计费。</li>
+              </ul>
+              「一键成片」是给<b>分镜已经备好</b>时一键出全片用的, 不是拆镜的必要步骤。
+            </div>
+            <template #footer>
+              <button class="btn ghost" @click="mnNextClose">先看看</button>
+              <button class="btn" @click="mnNextAi">② AI 分镜(扣算力)</button>
+              <button class="btn primary" @click="mnNextSplit">① 按标点拆镜(免费)</button>
             </template>
           </x-modal>
 
@@ -7040,7 +7070,7 @@
                   <span class="c dim" :title="rbTaskAccount(row)">{{ rbTaskAccount(row) || '—' }}</span>
                   <span class="c strong" :title="row.prompt">{{ row.prompt }}</span>
                   <span class="c"><span class="chip" :class="statusChip(row.status).cls" :title="row.error || ''"><span class="d"></span>{{ statusChip(row.status).txt }}</span></span>
-                  <span class="c dim" :title="row.progress">{{ row.progress || '—' }}</span>
+                  <span class="c dim" :title="row.progress">{{ row.progress || fmtWait(row) || '—' }}</span>
                   <span class="c dim" :title="fmtResult(row)">{{ fmtResult(row) || '—' }}</span>
                   <span class="c dim">{{ fmtDur(row) }}</span>
                   <span class="c acts">
@@ -7175,16 +7205,16 @@
         </div>
 
 
-        <!-- 启动提示(账号预热) —— 2026-11-29: 改为非阻塞浮动卡片。
-             原先是全屏遮罩, 账号多时要把所有账号浏览器都开完才放行(每账号约 7 秒,
-             20 个账号 ≈ 35 秒), 客户反馈"启动很慢"、界面卡住不能操作。
-             预热只是提前把浏览器开好, 任务派发时本来就有"按需现开"的兜底路径,
-             所以这里不再锁界面, 只提示进度。 -->
-        <div class="cv-prewarm-tip" v-if="!engineReady && engineTotal > 0">
-          <div class="nova-ring" style="width:34px;height:34px"></div>
-          <div class="t1">正在启动豆包浏览器 {{ engineDone }}/{{ engineTotal }}</div>
-          <div class="pbar" style="width:190px"><i :style="{width: (engineTotal ? engineDone * 100 / engineTotal : 0) + '%'}"></i></div>
-          <div class="t2">可正常操作; 提交任务时会自动使用已就绪的账号</div>
+        <!-- 启动预热(2026-12-20): 改成居中遮罩层 —— 原来只是右下角一张小卡片,
+             客户看不到"正在加载"的感觉, 以为程序卡死。
+             同时保留「转后台运行」出口: 账号多时(20 个 ≈ 35 秒)不至于把界面锁死,
+             转后台后顶栏仍有「浏览器启动中…」状态, 提交任务会用已就绪的账号。 -->
+        <div class="lock full" v-if="!engineReady && engineTotal > 0 && !prewarmBg" style="z-index:70">
+          <div class="nova-ring"></div>
+          <div class="big mt12">正在启动豆包浏览器 {{ engineDone }}/{{ engineTotal }}</div>
+          <div class="pbar lk-pbar" style="width:320px"><i :style="{width: (engineTotal ? engineDone * 100 / engineTotal : 0) + '%'}"></i></div>
+          <div class="tip">首次启动每个账号约 7 秒, 全部就绪后即可提交任务</div>
+          <button class="btn mt12" @click="prewarmBg = true">转后台运行</button>
         </div>
 
         <!-- 扫码成功 → 启动账号浏览器 loading -->
@@ -7457,6 +7487,17 @@
       <template v-if="prodRow.type==='ai_db_guest' && (resultOf(prodRow).videos || []).length">
         <!-- 视频专区-豆包(2026-12-10): 视频预览(豆包直链有时效; 失效时自动隐藏, 用下方"打开位置"看本机文件) -->
         <video class="dh-preview" :src="resultOf(prodRow).videos[0]" controls preload="metadata"
+      <template v-if="prodRow.type==='ai_xcdh' && prodNowmFiles.length">
+        <!-- 视频专区-H3(2026-12-20): 成片已落在本机(上游直链已打码播不了), 直接播本机文件 -->
+        <video class="dh-preview" :src="prodNowmFiles[0]" controls preload="metadata"
+               referrerpolicy="no-referrer"></video>
+      </template>
+      <template v-if="prodRow.type==='ai_xcdh_img' && prodNowmFiles.length">
+        <!-- 无限量图片专区(2026-12-20): 本机图片文件直接预览 -->
+        <div class="thumbs">
+          <img :src="prodNowmFiles[0]" referrerpolicy="no-referrer" loading="lazy" decoding="async">
+        </div>
+      </template>
                referrerpolicy="no-referrer" @error="$event.target.style.display='none'"></video>
       </template>
       <template v-if="(prodRow.type==='image' || prodRow.type==='ai_image') && (resultOf(prodRow).images || []).length">
@@ -7700,12 +7741,14 @@
         (显示在本程序之上), 请在窗口中手动拖拽完成校验, 完成后任务会自动继续。
       </div>
       <div class="tip" v-else-if="captcha.stage === 'opening'">正在打开豆包浏览器窗口…</div>
+      <div class="tip" v-else-if="captcha.stage === 'retracting'">正在收回浏览器窗口…</div>
       <div class="tip" v-else>已在豆包浏览器中打开该账号, 请在窗口中完成人机校验, 完成后任务会自动继续。</div>
-      <div class="nova-ring t15-cap-ring" v-if="captcha.stage === 'opening'"></div>
+      <div class="nova-ring t15-cap-ring" v-if="captcha.stage === 'opening' || captcha.stage === 'retracting'"></div>
       <button class="btn primary lg mt12" v-if="captcha.stage === 'confirm'" @click="captchaConfirm">确 定</button>
       <button class="btn lg mt12" v-else-if="captcha.stage === 'opening'" disabled>正在打开…</button>
-      <button class="btn lg mt12" v-else @click="captchaClose">知道了</button>
-      <div class="tip lk-dim" v-if="captcha.stage === 'opened'">校验完成后本程序会自动继续, 可随时切回查看任务进度</div>
+      <button class="btn lg mt12" v-else-if="captcha.stage === 'retracting'" disabled>正在收回…</button>
+      <button class="btn lg mt12" v-else @click="captchaRetract">收回浏览器</button>
+      <div class="tip lk-dim" v-if="captcha.stage === 'opened'">校验完成后本程序会自动继续; 点「收回浏览器」把窗口收起来即可继续操作本程序, 需要再验证时点任务栏上的浏览器图标唤回</div>
     </div>
   </div>
 

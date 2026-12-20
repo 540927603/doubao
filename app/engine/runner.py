@@ -1753,7 +1753,7 @@ class Runner:
         if not res.get('ok'):
             return res
         # 窗口标题打个账号标记, 客户一眼知道弹出来的是哪个号的窗口
-        label = '【待人机校验】%s' % ((getattr(gate, 'account_name', '') or '') or account_key)
+        label = captcha_gate_mod.CAPTCHA_MARKER + ((getattr(gate, 'account_name', '') or '') or account_key)
         old_title = captcha_gate_mod.mark_page_title(page, label)
         if gate is not None:
             try:

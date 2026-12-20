@@ -23,6 +23,9 @@ SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_SHOWWINDOW = 0x0040
 SW_RESTORE = 9
+SW_MINIMIZE = 6
+# 豆包页面标题标记: 弹校验时给页面打的账号标记(「收回浏览器」按它认领窗口)
+CAPTCHA_MARKER = '【待人机校验】'
 # manager._move_window 把窗口放到屏幕的哪个位置 —— 置顶兜底时按这个位置认领窗口
 MOVE_LEFT = 30
 MOVE_TOP = 30
@@ -185,21 +188,23 @@ def restore_page_title(page, old_title: str) -> bool:
         return False
 
 
-def raise_chromium_above_exe(hint: str = '') -> dict:
-    """把豆包浏览器窗口提到 EXE 之上(HWND_TOPMOST)。
+def _pick_chrome_window(hint: str = '', marker: str = '', allow_positional: bool = True):
+    """认领要操作的那个豆包浏览器窗口 → (hwnd, title, pid, rect) 或 None。
 
-    认领目标窗口的三级策略:
+    认领策略(与「置顶」共用, 抽出来给「收回」复用):
       ① 前台窗口就是刚 bring_to_front 的那个(最准);
       ② 标题命中 hint(我们给页面打的账号标记);
-      ③ 兜底: 屏幕上、且最靠近 manager 调屏用的 (30, 30) 的那个窗口
+      ③ 标题命中 marker(只要带这个标记的窗口 —— 用于「收回」时只认自家校验窗口);
+      ④ 兜底: 屏幕上、且最靠近 manager 调屏用的 (30, 30) 的那个窗口
          (别的账号窗口还留在屏幕外 -32000, 会被这一条筛掉)。
+         「收回」时关掉这条 —— 收回会动到别的账号的窗口。
     """
     user32 = _user32()
     if user32 is None:
-        return {'ok': False, 'msg': '非 Windows 平台, 只调屏不置顶'}
+        return None
     wins = _enum_chrome_windows()
     if not wins:
-        return {'ok': False, 'msg': '没有找到浏览器窗口'}
+        return None
     target = None
     try:
         fg = int(user32.GetForegroundWindow() or 0)
@@ -215,7 +220,12 @@ def raise_chromium_above_exe(hint: str = '') -> dict:
             if hint in (w[1] or ''):
                 target = w
                 break
-    if target is None:
+    if target is None and marker:
+        for w in wins:
+            if marker in (w[1] or ''):
+                target = w
+                break
+    if target is None and allow_positional:
         best = None
         for w in wins:
             l, t, r, b = w[3]
@@ -228,6 +238,22 @@ def raise_chromium_above_exe(hint: str = '') -> dict:
                 best = (dist, w)
         if best is not None:
             target = best[1]
+    return target
+
+
+def raise_chromium_above_exe(hint: str = '') -> dict:
+    """把豆包浏览器窗口提到 EXE 之上(HWND_TOPMOST)。
+
+    认领目标窗口的三级策略:
+      ① 前台窗口就是刚 bring_to_front 的那个(最准);
+      ② 标题命中 hint(我们给页面打的账号标记);
+      ③ 兜底: 屏幕上、且最靠近 manager 调屏用的 (30, 30) 的那个窗口
+         (别的账号窗口还留在屏幕外 -32000, 会被这一条筛掉)。
+    """
+    user32 = _user32()
+    if user32 is None:
+        return {'ok': False, 'msg': '非 Windows 平台, 只调屏不置顶'}
+    target = _pick_chrome_window(hint)
     if target is None:
         return {'ok': False, 'msg': '没有找到可置顶的浏览器窗口'}
     hwnd = target[0]
@@ -241,6 +267,32 @@ def raise_chromium_above_exe(hint: str = '') -> dict:
             pass
     except Exception as e:  # noqa: BLE001
         return {'ok': False, 'msg': '置顶失败: %s' % str(e)[:80]}
+    return {'ok': True, 'hwnd': hwnd, 'title': target[1]}
+
+
+def retract_chromium(hint: str = '', marker: str = CAPTCHA_MARKER) -> dict:
+    """把豆包浏览器窗口「收回去」—— 摘掉置顶 + 最小化到任务栏。
+
+    客户在 EXE 弹窗点「收回浏览器」时调用: 窗口收回后 EXE 遮罩才能关掉,
+    客户可以继续操作本程序; 还要继续过校验时, 点任务栏上的浏览器图标即可唤回。
+
+    纯 ctypes, 不碰 playwright —— 账号 worker 线程正跑着这个任务, 从 UI 线程
+    走 manager.submit 会等那个 worker → 死锁(见本模块顶部约束①)。
+    """
+    user32 = _user32()
+    if user32 is None:
+        return {'ok': False, 'msg': '非 Windows 平台, 无法收回浏览器窗口'}
+    target = _pick_chrome_window(hint, marker=marker, allow_positional=False)
+    if target is None:
+        return {'ok': False, 'msg': '没有找到可收回的浏览器窗口'}
+    hwnd = target[0]
+    try:
+        # 先摘置顶再最小化: 只最小化的话, 窗口仍可能压在 EXE 上面
+        user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
+        user32.ShowWindow(hwnd, SW_MINIMIZE)
+    except Exception as e:  # noqa: BLE001
+        return {'ok': False, 'msg': '收回失败: %s' % str(e)[:80]}
     return {'ok': True, 'hwnd': hwnd, 'title': target[1]}
 
 

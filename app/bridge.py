@@ -227,6 +227,36 @@ NAV_SIDEBAR_KEYS = frozenset({
 })
 
 
+def _sanitize_nav_order(raw) -> dict:
+    """远程 nav_order 清洗: 顶层顺序 + 各分组子项顺序, 只认侧栏菜单键; 无效输入 → {}."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {'top': [], 'groups': {}}
+    top = raw.get('top')
+    if isinstance(top, (list, tuple)):
+        for k in top:
+            if not isinstance(k, str):
+                continue
+            k = k.strip()
+            if k in NAV_SIDEBAR_KEYS and k not in out['top']:
+                out['top'].append(k)
+    groups = raw.get('groups')
+    if isinstance(groups, dict):
+        for gk, lst in groups.items():
+            if not isinstance(gk, str) or not isinstance(lst, (list, tuple)):
+                continue
+            g = []
+            for k in lst:
+                if not isinstance(k, str):
+                    continue
+                k = k.strip()
+                if k in NAV_SIDEBAR_KEYS and k not in g:
+                    g.append(k)
+            if g:
+                out['groups'][gk] = g
+    return out if (out['top'] or out['groups']) else {}
+
+
 def _sanitize_nav_hidden(raw) -> list:
     """远程 nav_hidden 清洗: 只认侧栏菜单键, 去重保序; 非法输入 → []。"""
     if not isinstance(raw, (list, tuple)):
@@ -397,6 +427,7 @@ class Bridge:
         self._scratch_pinned = False    # 用户显式点过「打开豆包浏览器」= 不自动回收 scratch
         self._nav_labels = {}           # 菜单名自定义(2026-11-12): 远程 nav_labels 最新生效值
         self._nav_hidden = []           # 菜单显示/隐藏(2026-12-20): 远程 nav_hidden 最新生效值
+        self._nav_order = {}            # 菜单排序(2026-12-20): 远程 nav_order 最新生效值
         self._chain_keeps = {}          # 终态任务链路快照(2026-11-12): {tid: dump_json} 供
                                         # 前端「查看失败」弹窗回看, 内存上限 30 个(FIFO)
         self._captcha_gates = {}       # account_key → CaptchaGate(人机校验人工处理门闩)
@@ -472,6 +503,12 @@ class Bridge:
             if self._push('nav_hidden', list(hidden)):
                 self._nav_hidden = hidden
                 applied.append('nav_hidden')
+        # 菜单排序(2026-12-20): 代理用上下按钮排好的顺序 → 推前端重排左侧栏
+        order = _sanitize_nav_order(cfg.get('nav_order'))
+        if order != self._nav_order:
+            if self._push('nav_order', order):
+                self._nav_order = order
+                applied.append('nav_order')
         return ','.join(applied)
 
     def _refresh_remote_config(self, log_ok: bool = True):
@@ -1041,6 +1078,7 @@ class Bridge:
         data['nav_labels'] = dict(self._nav_labels)
         # 菜单显示/隐藏(2026-12-20): 首屏渲染兜底, 与 nav_labels 同理
         data['nav_hidden'] = list(self._nav_hidden)
+        data['nav_order'] = {'top': list(self._nav_order.get('top') or []), 'groups': {k: list(v) for k, v in (self._nav_order.get('groups') or {}).items()}}
         return self._call(lambda: {'ok': True, 'data': data})
 
     def get_state(self) -> dict:
@@ -1456,6 +1494,33 @@ class Bridge:
         gate.confirm()
         bridge_log('人机校验: 客户已确认(%s)' % (k or '-'))
         return {'ok': True}
+
+    def captcha_retract(self, key: str = '') -> dict:
+        """UI: 客户在弹窗点了「收回浏览器」→ 把豆包浏览器窗口收回去。
+
+        收回 = 摘掉置顶 + 最小化到任务栏。收回成功后 UI 才关掉遮罩, 客户可以
+        继续操作本程序; 还要继续过校验时点任务栏上的浏览器图标唤回即可。
+
+        纯 ctypes, 不经 manager 队列 —— 账号 worker 正忙着跑这个任务, 走队列
+        会等那个 worker → 死锁(同 captcha_gate 模块顶部约束①)。
+        """
+        k = str(key or '')
+
+        def run():
+            name = ''
+            with self._captcha_lock:
+                gate = self._captcha_gates.get(k)
+            if gate is not None:
+                name = getattr(gate, 'account_name', '') or ''
+            hint = captcha_gate_mod.CAPTCHA_MARKER + (name or k)
+            r = captcha_gate_mod.retract_chromium(hint)
+            if not r.get('ok'):
+                return {'ok': False, 'msg': r.get('msg') or '收回浏览器窗口失败'}
+            bridge_log('人机校验: 客户已收回浏览器窗口(%s)' % (k or '-'))
+            return {'ok': True, 'msg': '浏览器窗口已收回, 可继续操作本程序',
+                    'data': {'hwnd': r.get('hwnd')}}
+        return self._call(run)
+
 
     def set_window_on_screen(self, key: str, on: bool = None) -> dict:
         """问题3(2026-10-28): 把"某一个"浏览器窗口调到屏幕上/收回(监控弹窗里

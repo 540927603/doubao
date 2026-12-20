@@ -395,6 +395,8 @@ const app = createApp({
 
       // 2026-12-20: 代理后台「EXE菜单名称自定义」可把一级/二级菜单对客户隐藏(远程 nav_hidden 下发)
       navHidden: [],
+      // 2026-12-20: 启动预热遮罩可以「转后台运行」关掉(界面不锁死)
+      prewarmBg: false,
 
       nav: [
         { key: 'home', ico: 'home', label: '工作台' },
@@ -720,6 +722,8 @@ const app = createApp({
         mkDlg: false, mkSaving: false,
         mkForm: { novel_id: 0, title: '', preset_key: 'xianxia3d',
                   style_custom: '' },
+        // 转漫剧后的「下一步」引导(2026-12-20: 客户说漫剧制作看不懂)
+        nextDlg: { show: false, pid: 0, title: '', chapters: 0, truncated: false },
         presets: [], presetsLoading: false,
         // ── 全局素材库 ──
         libRows: [], libKind: '', libSearch: '', libLoading: false,
@@ -9791,7 +9795,7 @@ const app = createApp({
         for (let i = 0; i < parts.length; i++) {
           const r = await callApi('sb_add_shot', sb.id, {
             shotNo: 'S' + (i + 1), size: '中景', camera: '固定', duration: per,
-            description: parts[i], visualPrompt: '', dialogue: '', refs: [] });
+            description: parts[i], visualPrompt: parts[i], dialogue: '', refs: [] });   // 2026-12-20: 顺手把这一句也填进"画面提示词", 客户不用再一镜一镜手敲
           if (r.ok) added++; else lastErr = r.msg || '写入失败';
         }
         sb.splitDlg = false;
@@ -11028,7 +11032,7 @@ const app = createApp({
       if (!r.ok) return toast(r.msg || '保存失败', 'error');
       state.manga.nvDlg = false;
       toast(f.id ? '设定已保存' : '小说已创建, 先「生成大纲」或手动加章', 'success');
-      if (!f.id && r.data && r.data.id) mnOpen(r.data.id);
+      if (!f.id && r.data && r.data.id) { mnNovels(); mnOpen(r.data.id); }   // 新书要先进列表, 否则「一键转漫剧」的下拉里没有它(2026-12-20)
       else { mnNovels(); if (state.manga.id) mnDetail(); }
     }
     async function mnOpen(id) {
@@ -11036,7 +11040,13 @@ const app = createApp({
       state.manga.proj = null; state.manga.chapters = []; state.manga.stats = null;
       await mnDetail();
     }
-    function mnBack() { state.manga.id = 0; mnNovels(); }
+    // 2026-12-20: 以前只清 id, proj 还留着"上一次打开的小说" →
+    // 「一键转漫剧」无参调用时默认选中的是它, 客户看到"选到旧篇"。
+    function mnBack() {
+      state.manga.id = 0; state.manga.proj = null;
+      state.manga.chapters = []; state.manga.stats = null;
+      mnNovels();
+    }
     async function mnDetail() {
       const id = state.manga.id;
       if (!id) return;
@@ -11162,8 +11172,17 @@ const app = createApp({
       const mg = state.manga;
       const nid = nv ? nv.id : (mg.proj ? mg.proj.id : 0);
       const ntitle = nv ? nv.title : (mg.proj ? mg.proj.title : '');
-      mg.mkForm = { novel_id: nid, title: '', preset_key: 'xianxia3d', style_custom: '' };
-      mg._mkTitle = ntitle || '';
+      // 2026-12-20(客户反馈「一键转漫剧默认选到旧小说」): 没有明确来源时默认选**最新一本**
+      // (列表按 updated_at DESC, 第 0 项即最新); 并且保证这本出现在下拉选项里 ——
+      // 目标不在选项里时 x-select 匹配不到, 下拉框会显示空白或显示成上一本。
+      const latest = (mg.novels || [])[0] || null;
+      const pickId = nid || (latest ? latest.id : 0);
+      const pickTitle = ntitle || (latest ? latest.title : '');
+      if (pickId && !(mg.novels || []).some(n => n.id === pickId)) {
+        mg.novels = [{ id: pickId, title: pickTitle || ('小说 #' + pickId) }].concat(mg.novels || []);
+      }
+      mg.mkForm = { novel_id: pickId, title: '', preset_key: 'xianxia3d', style_custom: '' };
+      mg._mkTitle = pickTitle || '';
       mg.mkDlg = true;
     }
     async function mnMkSave() {
@@ -11178,10 +11197,39 @@ const app = createApp({
       if (!r.ok) return toast(r.msg || '转漫剧失败', 'error');
       state.manga.mkDlg = false;
       toast('漫剧作品已创建, 正在进入分镜工作台…', 'success');
+      // 2026-12-20(客户反馈「漫剧制作看不懂」): 转完别只弹一句 toast 就把人扔进
+      // 另一个菜单, 弹一张"下一步"卡 —— 明确告诉他正文已经带过去了,
+      // 免费怎么拆成分镜 / 哪条要扣算力。
       mnWorks();
       const pid = (r.data && r.data.project_id) || 0;
-      if (pid) { goPage('sb'); sbOpen(pid); }
+      if (pid) {
+        goPage('sb'); sbOpen(pid);
+        mg.nextDlg = { show: true, pid: pid,
+                       title: (f.title || '').trim() || (mg.proj && mg.proj.title) || '',
+                       chapters: (r.data && r.data.chapters) || 0,
+                       truncated: !!(r.data && r.data.truncated) };
+      }
     }
+    // ── 转漫剧后的「下一步」(2026-12-20) ──
+    // 客户原话: "我本来就有剧本正文了, 不用 AI 分镜/一键成片, 怎么免费把正文变成分镜?"
+    // 答案: 「按标点拆镜」是纯前端正则切句, 零调用零扣费 —— 这里直接把入口递过去。
+    async function mnNextSplit() {
+      const pid = state.manga.nextDlg.pid;
+      state.manga.nextDlg.show = false;
+      if (!pid) return;
+      goPage('sb');
+      await sbOpen(pid);          // sbOpen 里已 await sbLoadDetail(正文/分镜都到齐)
+      sbSplitOpen();
+    }
+    async function mnNextAi() {
+      const pid = state.manga.nextDlg.pid;
+      state.manga.nextDlg.show = false;
+      if (!pid) return;
+      goPage('sb');
+      await sbOpen(pid);
+      sbAiOpen('generate');
+    }
+    function mnNextClose() { state.manga.nextDlg.show = false; }
     // ── 漫剧作品(source=manga 分镜作品) ──
     async function mnWorks() {
       state.manga.worksLoading = true;
@@ -11730,6 +11778,13 @@ const app = createApp({
       } else if (t === 'ai_xcdh') {
         // 2026-12-06(无限量视频专区): 提示词必填; 参考图≤9 / 参考视频≤1 / 参考音频≤1
         if (!f.prompt.trim()) return toast('请输入视频画面描述', 'warn');
+        // 档位必填(2026-12-20 视频专区-H3): 档位列表是异步拉的,
+        // 用户手快点「提交」会拿到空档位 → 任务进队列后跑到一半才报「请选择档位」,
+        // 白占一个队列位。这里补拉一次档位, 还是空就直接拦住。
+        if (!f.preset) {
+          await loadXcdhPresets(true);
+          if (!f.preset) return toast('请先选择档位(档位列表拉取失败, 请稍后再试)', 'warn');
+        }
         // 本板块单独按套餐开通(不拦卡密激活): 没开通直接弹购买框
         // (状态超过 60s 就先刷新一次 —— 刚续费完或刚过期, 本地缓存不能当准)
         await loadXcdhSub();
@@ -12157,6 +12212,26 @@ const app = createApp({
     function captchaClose() {
       if (state.captcha) state.captcha.open = false;
     }
+
+    // 2026-12-20 九宫格: 客户点「收回浏览器」→ 把豆包浏览器窗口收回(摘置顶+最小化)。
+    // 收回成功才关遮罩: 之前只关弹窗, 浏览器窗口还置顶压着 EXE, 客户照样没法操作。
+    function captchaRetract() {
+      const c = state.captcha;
+      if (!c || !c.open || c.stage === 'retracting') return;
+      c.stage = 'retracting';
+      callApi('captcha_retract', c.key).then(r => {
+        if (r && r.ok) {
+          state.captcha = { open: false, key: '', name: '', stage: '', msg: '' };
+          toast((r && r.msg) || '浏览器窗口已收回, 可继续操作本程序', 'success');
+        } else {
+          c.stage = 'opened';
+          toast((r && r.msg) || '收回浏览器窗口失败, 请重试', 'error');
+        }
+      }).catch(() => {
+        c.stage = 'opened';
+        toast('收回浏览器窗口失败, 请重试', 'error');
+      });
+    }
     // 2026-11-19 账号健康管理(竞品 JingpinAI 口径): 状态列优先展示健康态 ——
     // 冷却中/今日超限/连续失败/当日用量; 暂停(登录态失效手动暂停)仍最高优先。
     function accHealth(key) {
@@ -12214,23 +12289,54 @@ const app = createApp({
     // run_ms = 队列层累加的本机实际运行时间(毫秒); 运行中的任务 = run_ms + 当前这一段。
     // 老记录没有 run_ms → 退回原来的墙钟口径(created_at → finished_at)。
     function fmtDur(row) {
-      const start = toTs(row.created_at);
-      if (!start) return '—';
-      const runMs = Number(row.run_ms || 0);
+      // 2026-12-20(视频专区-H3 用户反馈「耗时算得不对」): 之前用 run_ms>0 判断分支,
+      // 第一段还没累加(run_ms 还是 0)时退回了墙钟(created_at→now) —— 把「本地队列
+      // 等位 + exe 关掉的那段时间」也算进去了, 任务一结束数字还会突然变小。
+      // 现在按「有没有开跑」分支: 开了跑 = 累计 run_ms + 当前这一段; 没开跑 = 未开始。
       const started = toTs(row.started_at);
+      const finished = toTs(row.finished_at);
+      const runMs = Number(row.run_ms || 0);
       let ms = 0;
-      if (runMs > 0) {
+      if (started) {
         ms = runMs;
-        if (!row.finished_at) {
+        if (!finished) {
           // 还在跑: 已累计的 + 当前这一段(now - started_at), 界面照样实时跳秒
-          ms += started ? Math.max(0, Date.now() - started * 1000) : 0;
+          ms += Math.max(0, Date.now() - started * 1000);
         }
+      } else if (finished) {
+        // 老记录没有 started_at → 退回原来的墙钟口径(created_at → finished_at)
+        const c = toTs(row.created_at);
+        ms = c ? Math.max(0, finished - c) * 1000 : 0;
       } else {
-        const end = toTs(row.finished_at) || Math.floor(Date.now() / 1000);
-        ms = Math.max(0, end - start) * 1000;
+        return '未开始';   // 还在本地队列里没开跑, 不该显示耗时
       }
       const s = Math.floor(ms / 1000);
-      return s >= 60 ? `${Math.floor(s / 60)}分${s % 60}秒` : `${s}秒`;
+      return s >= 60
+        ? (Math.floor(s / 60) + '分' + (s % 60) + '秒')
+        : (s + '秒');
+    }
+
+    // 排队等位时长(还没开跑的任务): 让客户看得见「排了多久」, 不用猜
+    function fmtWait(row) {
+      if (String((row || {}).status || '') !== 'pending') return '';
+      const c = toTs((row || {}).created_at);
+      if (!c) return '';
+      const s = Math.max(0, Math.floor(Date.now() / 1000) - c);
+      if (s < 60) return '排队等位中 · 已等 ' + s + ' 秒';
+      return '排队等位中 · 已等 ' + Math.floor(s / 60) + ' 分钟';
+    }
+
+    // 状态列说实话(2026-12-20 视频专区-H3): 上游任务位满时任务是在「等位」,
+    // 不是「生成中」—— 客户看到"生成中"会以为已经在出片, 其实还在等位。
+    function taskChip(row) {
+      const r = row || {};
+      const p = String(r.progress || '');
+      if (r.status === 'running' && (p.indexOf('排队等待') >= 0 || p.indexOf('任务位已满') >= 0
+          || p.indexOf('前面还有') >= 0 || p.indexOf('提交排队中') >= 0)) {
+        return { cls: 'warn', txt: '等位中' };
+      }
+      if (r.status === 'pending') return { cls: '', txt: '排队等位' };
+      return statusChip(r.status);
     }
 
     // ── 菜单名自定义(2026-11-12): 远程 nav_labels 覆盖左侧菜单/页头文案 ──
@@ -12256,6 +12362,32 @@ const app = createApp({
       state.navHidden = arr;
       // 当前页被隐藏 → 拉回一个可见页(别把客户留在看不见的页面上, 会以为程序坏了)
       if (navPageHidden(state.page)) state.page = navFallbackPage();
+    }
+    // ── 菜单排序(2026-12-20): 代理后台用上下按钮排好的顺序 ──
+    // 结构: { top: [一级key...], groups: { 分组key: [二级key...] } }
+    // 排序里没提到的菜单接在后面, 不会被弄丢; 深链/别名不受影响(只改显示顺序)
+    function applyNavOrder(order) {
+      if (!order || typeof order !== 'object') return;
+      const top = Array.isArray(order.top) ? order.top : [];
+      if (top.length) {
+        const byKey = {};
+        state.nav.forEach(n => { byKey[n.key] = n; });
+        const ordered = [];
+        top.forEach(k => { if (byKey[k]) { ordered.push(byKey[k]); delete byKey[k]; } });
+        state.nav.forEach(n => { if (byKey[n.key]) ordered.push(n); });
+        state.nav = ordered;
+      }
+      const groups = (order.groups && typeof order.groups === 'object') ? order.groups : {};
+      state.nav.forEach(n => {
+        const list = groups[n.key];
+        if (!Array.isArray(list) || !list.length || !n.children) return;
+        const byC = {};
+        n.children.forEach(c => { byC[c.key] = c; });
+        const ordered = [];
+        list.forEach(k => { if (byC[k]) { ordered.push(byC[k]); delete byC[k]; } });
+        n.children.forEach(c => { if (byC[c.key]) ordered.push(c); });
+        n.children = ordered;
+      });
     }
     // 侧栏实际渲染的菜单: 按 navHidden 过滤后的树(一级/二级都在里面)
     const navVisible = computed(() => {
@@ -12289,10 +12421,11 @@ const app = createApp({
     }
     // get_brand 吸收: nav_labels / nav_hidden 单独走各自的函数, 不混入 brand 对象
     function absorbBrand(data) {
-      const { nav_labels, nav_hidden, theme, ...rest } = data || {};
+      const { nav_labels, nav_hidden, nav_order, theme, ...rest } = data || {};
       Object.assign(state.brand, rest);
       applyNavLabels(nav_labels);
       applyNavHidden(nav_hidden);
+      applyNavOrder(nav_order);
       // 主题(2026-11-19): get_brand 运行时双保险 —— URL 参数已在首帧设置,
       // 这里兜底同步(brand.json 手改/热更新场景), 仅 light/dark 两个合法值
       if (theme === 'light' || theme === 'dark') applyTheme(theme);
@@ -12402,6 +12535,9 @@ const app = createApp({
       } else if (ev.event === 'nav_labels') {
         // 菜单名自定义(2026-11-12): 代理后台改完 → bridge 周期刷新推送 → 运行中热生效
         applyNavLabels(ev.payload);
+      } else if (ev.event === 'nav_order') {
+        // 菜单排序(2026-12-20): 代理用上下按钮排好顺序 → 左侧栏实时重排
+        applyNavOrder(ev.payload);
       } else if (ev.event === 'nav_hidden') {
         // 菜单显示/隐藏(2026-12-20): 代理后台隐藏/恢复菜单 → 左侧栏实时增减
         applyNavHidden(ev.payload);
@@ -12775,12 +12911,12 @@ const app = createApp({
              // 豆包批量视频(2026-12-15)
              bvRefresh, bvPickProject, bvPickPrompts, bvPickAssets, bvBuild, bvStart, bvStop, bvRetryPrepare, bvMarkRework, bvOpenFolder, bvCreateSample, bvChip, bvBatchLabel, bvCopy,
              aiBatchCount,
-             prodNowmFiles, prodWmFiles, prodText,
+             prodNowmFiles, prodWmFiles, prodText, fmtWait, taskChip,
              toast, toastIcon, toastIcoName, doLogin, doRegister, doLogout, doRedeem, doChangePwd, refreshMe,
              backToLogin, openRedeem, doUpdate, updateOpenInstaller, updateOpenFolder, retryUpdate, exportDiagnose, openTutorial, tutPrev, tutNext, goPage,
              toggleGroup, groupHasOn,
              openMonitor, openLogFolder, openAccount, accStatus, accHealthTip, toggleAccountScreen, toggleAccountFull, loadAccounts,
-             captchaConfirm, captchaClose,
+             captchaConfirm, captchaClose, captchaRetract,
              // fsg(豆包飞书账号)模块
              fsgCall, fsgEnter, fsgLoadAccounts, fsgLoadTasks, fsgLoadSettings,
              fsgDo, fsgImportAccount, fsgCheckAccount, fsgDeleteAccount, fsgExportCookies,
@@ -12951,6 +13087,7 @@ const app = createApp({
              mnBlueprint, mnBpOpen, mnBpSave,
              mnChOpen, mnChSave, mnChDel, mnChGen,
              mnStartAll, mnStopAuto, mnExport, mnMkOpen, mnMkSave,
+             mnNextSplit, mnNextAi, mnNextClose,
              mnWorks, mnWorksOpen, mnWorksDel,
              mnLib, mnLibOpen, mnLibSave, mnLibDel, mnLibImg,
              mnLibToggle, mnLibSelCount, mnLibToProjOpen, mnLibToProjGo,
