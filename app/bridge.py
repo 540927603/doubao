@@ -151,7 +151,7 @@ NAV_LABEL_DEFAULTS = {
     'ai_h3s25': '云端Seedance 2.5',
     # 2026-12-20: 云端视频中转新增 3 个视频模型
     'ai_h3s26': '云端Seedance 2.6', 'ai_happywan': '云端HappyWan', 'ai_pixverse': '云端PixVerse V7',
-    'grp_create': '豆包创作', 'grp_sb': '分镜工作台', 'grp_tools': '视频工具',
+    'grp_create': '豆包无限量专区', 'grp_sb': '分镜工作台', 'grp_tools': '视频工具',
     'grp_asset': '素材灵感', 'grp_ai': 'AI 应用',
     # 2026-12-06(无限量视频/图片专区): 中转通道
     'ai_xcdh': '视频专区-H3', 'ai_xcdh_img': '图片专区', 'grp_xcdh': '无限量专区',
