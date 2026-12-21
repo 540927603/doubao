@@ -54,11 +54,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $ok = $false
-          for ($i = 1; $i -le 3; $i++) {
+          for ($i = 1; $i -le 6; $i++) {
             Write-Host "download try $i ..."
-            # 2026-12-20: 服务器上行实测 ~265KB/s, 217MB 源码包要 ~14 分钟 —— 原 600s 上限必然截断
-            # (本轮连截 3 次: 188MB / 177MB / 158MB)。上限放宽到 1800s, 重试收到 3 次(作业总时限 90 分钟)
-            curl.exe -sS --max-time 1800 -o client-src.zip "$env:SITE_URL/api/gh_build/source?token=$env:UPLOAD_TOKEN"
+            curl.exe -sS --max-time 600 -o client-src.zip "$env:SITE_URL/api/gh_build/source?token=$env:UPLOAD_TOKEN"
             $sz = (Test-Path client-src.zip) ? (Get-Item client-src.zip).Length : 0
             Write-Host "curl exit=$LASTEXITCODE zip size=$sz"
             # 2026-11-11: 失败时必须把服务器实际返回的内容打进日志, 否则只能瞎猜
@@ -229,7 +227,22 @@ jobs:
           SITE_URL: ${{ inputs.site_url }}
         run: |
           Set-Location client-src
-          python build_exe.py --installer --version "${{ inputs.version }}" --site-url "$env:SITE_URL"
+          # 2026-12-21: 构建输出全部落 build_log.txt 并做成 artifact —— 服务器侧
+          # PAT 无 job logs 权限(401/403), 以前构建一失败就只能盲猜重试
+          $log = Join-Path (Get-Location).Path '..\build_log.txt'
+          & python build_exe.py --installer --version "${{ inputs.version }}" --site-url "$env:SITE_URL" 2>&1 | Tee-Object -FilePath $log
+          $rc = $LASTEXITCODE
+          Write-Host "build_exe exit=$rc"
+          if ($rc -ne 0) { throw "build_exe.py --installer failed (exit $rc) - 完整日志见 build-log artifact" }
+
+      - name: Upload build log (failure diagnostics)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build_log.txt
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: Upload installer to server (chunked, resumable)
         shell: pwsh
