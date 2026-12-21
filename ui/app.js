@@ -11342,8 +11342,11 @@ const app = createApp({
       mnLoadPresets();
       // 来源标记(2026-12-21): 小说详情页的「转漫剧」明确针对当前这本;
       // 列表页/工作台的「一键转漫剧」没有明确来源 → 默认选最新创建的一本(见下)。
-      mg._mkFromProj = !nv;
+      // ⚠ 2026-12-21(第八批 P0): const mg 原来写在下一行, 而上面这行已经用了 mg
+      //   → TDZ ReferenceError(Cannot access 'mg' before initialization),
+      //   「一键转漫剧」三个入口一点就炸、弹窗根本打不开。声明必须提到最前面。
       const mg = state.manga;
+      mg._mkFromProj = !nv;
       // ⚠ 2026-12-21 修正: 原来无显式来源时回落到 mg.proj(当前打开的那本),
       // 于是开着旧书点「一键转漫剧」仍会选到旧篇 —— 客户报的原问题在另一条路径上复现。
       // 现在**没有显式来源就一律用最新创建的一本**; 详情页入口才用 mg.proj。
