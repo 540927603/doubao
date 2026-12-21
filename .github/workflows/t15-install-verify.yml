@@ -146,7 +146,7 @@ jobs:
           for ($i = 1; $i -le 5; $i++) {
             Write-Host "download try $i ..."
             curl.exe -sS -L --retry 3 --connect-timeout 30 --max-time 1500 `
-              -o $dst "$env:SITE_URL/agent/build/download?id=$env:BUILD_ID&token=$env:AGENT_TOKEN"
+              -o $dst ("{0}/api/dl/installer-{1}.exe?id={1}&token={2}" -f $env:SITE_URL, $env:BUILD_ID, $env:AGENT_TOKEN)
             $sz = (Test-Path $dst) ? (Get-Item $dst).Length : 0
             Write-Host "curl exit=$LASTEXITCODE size=$sz"
             if ($LASTEXITCODE -eq 0 -and $sz -gt 100MB) { $ok = $true; break }
