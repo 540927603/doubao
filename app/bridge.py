@@ -1780,7 +1780,7 @@ class Bridge:
     def _fill_rb_accounts(self, tasks: list) -> None:
         """RB 老任务补「账号」列: 本地 params 没有就用服务端流水补。
 
-        服务端 rb_free_tasks 记着「任务号 → 账号」(免费通道每次成功都上报),
+        服务端 rb_free_tasks 记着「任务号 → 账号」(vip通道每次成功都上报),
         旧版本客户端引擎没把账号写回本地任务, 所以这里按任务号问一次服务端,
         补上后写回本地 params —— 之后这条任务就不用再问了。
         """
@@ -6832,11 +6832,11 @@ class Bridge:
         return self._call(run)
 
     def rb_health_check(self, platform: str = '') -> dict:
-        """账号池体检: 逐个探 RH 账号的登录态与免费额度, 写回本机并上报服务器。
+        """账号池体检: 逐个探 RH 账号的登录态与vip额度, 写回本机并上报服务器。
 
         体检结果决定账号能不能派单:
           expired → 登录态过期, 需要客户用「浏览器登录」重新抓凭据
-          limited → 免费额度用尽, 换号即可(不用重新登录)
+          limited → vip额度用尽, 换号即可(不用重新登录)
         """
         from . import rb_health as rb_health_mod
         from . import rb_store as rb_store_mod
@@ -6869,7 +6869,7 @@ class Bridge:
         return self._call(run)
 
     def rb_account_refresh(self, platform: str, account_name: str) -> dict:
-        """刷新单个 RH 账号(状态 / 免费额度 / 每日赠送)。
+        """刷新单个 RH 账号(状态 / vip额度 / 每日赠送)。
 
         2026-12-15: 账号密码输入框下线后, 账号表里的「刷新」不能再走 rb_login
         (它要账号密码 → 报「请输入账号和密码」)。这里改成用**已存的登录态**
@@ -6977,7 +6977,7 @@ class Bridge:
         return self._call(run)
 
     def rb_pool_status(self, platform: str = '') -> dict:
-        """各账号的积分余额 + 免费额度(看哪个号还能跑)。"""
+        """各账号的积分余额 + vip额度(看哪个号还能跑)。"""
         from . import rb_client as rb_client_mod
         from . import rb_store as rb_store_mod
 
@@ -7011,7 +7011,7 @@ class Bridge:
         return self._call(run)
 
     def rb_claim_gift(self, platform: str, account_name: str) -> dict:
-        """一键领取该账号的每日免费积分(RH /api/welfare/daily-gift/claim)。"""
+        """一键领取该账号的每日vip积分(RH /api/welfare/daily-gift/claim)。"""
         from . import rb_client as rb_client_mod
         from . import rb_store as rb_store_mod
 
@@ -7052,7 +7052,7 @@ class Bridge:
         return self._call(run)
 
     def rb_free_config(self) -> dict:
-        """免费通道策略(总后台下发)。"""
+        """vip通道策略(总后台下发)。"""
         def run():
             data = self._api.rb_free_config() or {}
             return {'ok': True, 'data': data.get('data') or data}
@@ -7088,10 +7088,10 @@ class Bridge:
         return self._call(run)
 
     def rb_free_snapshot(self) -> dict:
-        """各 RH国内账号的免费额度快照(并回报服务器)。
+        """各 RH国内账号的vip额度快照(并回报服务器)。
 
-        免费来源三类:
-          freeVideo  福利免费视频额度(RH 快速创作模型专用) → 真·0 积分
+        vip来源三类:
+          freeVideo  福利vip视频额度(RH 快速创作模型专用) → 真·0 积分
           dailyGift  每日赠送积分桶(每天 30 分)   → 只扣赠送桶
           newbieTask 新人任务赠送(一次性)
         """
@@ -7129,13 +7129,13 @@ class Bridge:
                     k: v for k, v in it.items() if not str(k).startswith('_')}
                     for it in out])
             except Exception as e:  # noqa: BLE001
-                bridge_log('免费额度快照回报服务器失败(忽略): %s' % e, level='warn')
+                bridge_log('vip额度快照回报服务器失败(忽略): %s' % e, level='warn')
             return {'ok': True, 'data': {'list': out}}
 
         return self._call(run)
 
     def rb_free_claim_gift(self, account_name: str) -> dict:
-        """领取指定 RH国内账号的每日免费积分(并刷新快照)。"""
+        """领取指定 RH国内账号的每日vip积分(并刷新快照)。"""
         from . import rb_client as rb_client_mod
         from . import rb_store as rb_store_mod
 

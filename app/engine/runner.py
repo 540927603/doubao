@@ -966,8 +966,8 @@ class Runner:
         _t0 = time.time()
         prompt = (task.get('prompt') or '').strip()
         _label = 'RB工作流'
-        # 2026-12-14: params.rb_free=1 → 走「免费通道」编排器
-        #   (优先福利免费视频额度 0 分, 其次每日赠送桶; 付费积分桶全程不动)
+        # 2026-12-14: params.rb_free=1 → 走「vip通道」编排器
+        #   (优先福利vip视频额度 0 分, 其次每日赠送桶; 付费积分桶全程不动)
         _free = False
         try:
             _raw = task.get('params') or {}
@@ -977,8 +977,8 @@ class Runner:
         except Exception:  # noqa: BLE001
             _free = False
         if _free:
-            _label = 'RB免费额度'
-            log_fn('任务 #%s 开始: type=%s prompt=%d字 (%s · 只吃免费额度)'
+            _label = 'RBvip额度'
+            log_fn('任务 #%s 开始: type=%s prompt=%d字 (%s · 只吃vip额度)'
                    % (task['id'], task.get('type') or 'ai_rb', len(prompt), _label))
             try:
                 result = ai_rb_mod.run_free(task, self._api, on_progress,

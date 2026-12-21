@@ -5,11 +5,11 @@ RH 账号"不健康"有好几种原因, 处理方式完全不同, 必须分开:
     ok        正常
     expired   登录态过期 —— RH 的 access token 是短期 JWT, 过期后所有接口 401。
               唯一解法是客户自己用「浏览器登录」重新抓凭据(验证码也是客户过)。
-    limited   免费额度用尽(赠送桶 0 且 福利免费视频次数 0) —— 换号就行, 不用重新登录。
+    limited   vip额度用尽(赠送桶 0 且 福利vip视频次数 0) —— 换号就行, 不用重新登录。
     error     网络/其它异常 —— 稍后重试。
 
-另外盯一个硬约束: 免费通道要求 paidPoint 恒为 0。客户自己充了钱(pay_point>0)时,
-免费通道就不该再跑, 这里单独标出来提醒。
+另外盯一个硬约束: vip通道要求 paidPoint 恒为 0。客户自己充了钱(pay_point>0)时,
+vip通道就不该再跑, 这里单独标出来提醒。
 
 状态直接落在本机账号池(rb_store)的行上, 不另开状态文件 —— 账号池本身就是真相。
 """
@@ -27,7 +27,7 @@ HEALTH_BANNED = 'banned'
 HEALTH_TEXT = {
     HEALTH_OK: '正常',
     HEALTH_EXPIRED: '登录态已过期, 需要重新登录',
-    HEALTH_LIMITED: '免费额度已用尽',
+    HEALTH_LIMITED: 'vip额度已用尽',
     HEALTH_BANNED: '已被平台封号(风控限制)',
     HEALTH_ERROR: '异常',
     HEALTH_UNKNOWN: '未检测',
@@ -101,13 +101,13 @@ def probe(account: dict) -> dict:
         fv = int(free_video or 0)
         if gift <= 0 and fv <= 0:
             out['health'] = HEALTH_LIMITED
-            out['note'] = '赠送桶已空且免费视频次数用尽, 换号或明天再来'
+            out['note'] = '赠送桶已空且vip视频次数用尽, 换号或明天再来'
     except (TypeError, ValueError):
         pass
-    # ④ 付费桶被占用 → 提示(不是不健康, 但免费通道该停)
+    # ④ 付费桶被占用 → 提示(不是不健康, 但vip通道该停)
     try:
         if float(paid or 0) > 0:
-            out['note'] = '付费积分桶有余额(%.2f), 免费通道不再消耗它' % float(paid or 0)
+            out['note'] = '付费积分桶有余额(%.2f), vip通道不再消耗它' % float(paid or 0)
     except (TypeError, ValueError):
         pass
     return out

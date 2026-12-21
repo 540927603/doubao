@@ -11,7 +11,7 @@
      要拿全量 KEY 走: GET /uc/openapi/reset → data 就是完整 KEY
    (原版就是靠 [\\s*•●…] 掩码判断来触发 reset)
 ④ **免积分的真机制**(实测): POST /api/welfare/summary → data.freeVideo = {remaining, entry, modelKey, modelNames}
-   每账号 1 次免费视频额度(freeVideo) + 3 次免费图片(freeImage) + 每日积分(dailyGift, 30 POINT/天)
+   每账号 1 次vip视频额度(freeVideo) + 3 次vip图片(freeImage) + 每日积分(dailyGift, 30 POINT/天)
    → POST /api/welfare/daily-gift/claim 领每日积分(原版在 414 算力不足时自动领+重试)
 ⑤ MiniMax-H3 走「快速创作 SKU」通道(实测成功, isFree=true / rhAmount=0 / cashAmount=0):
    POST /api/qc/v2/models                      → 模型目录(含 bindingId/skuId/字段定义 mappedApiParamKey)
@@ -275,7 +275,7 @@ class RhClient:
 
     # ── 福利 / 积分 ───────────────────────────────────────────
     def welfare(self):
-        """POST /api/welfare/summary —— 免费额度与每日积分现状。"""
+        """POST /api/welfare/summary —— vip额度与每日积分现状。"""
         status, result = self.post('/api/welfare/summary', {})
         data = result.get('data') if isinstance(result.get('data'), dict) else {}
         return {
@@ -343,7 +343,7 @@ class RhClient:
         return exp - int(time.time())
 
     def pool_status(self):
-        """账号池状态汇总: 积分余额 + 免费额度(供客户端显示「哪个号还能跑」)。"""
+        """账号池状态汇总: 积分余额 + vip额度(供客户端显示「哪个号还能跑」)。"""
         out = {'points': {}, 'free_video': {}, 'free_image': {}, 'daily_gift': {}}
         try:
             out['points'] = self.point_summary()
@@ -359,13 +359,13 @@ class RhClient:
         return out
 
     def free_snapshot(self):
-        """免费额度统一快照(2026-12-14)。
+        """vip额度统一快照(2026-12-14)。
 
-        把「还剩多少免费额度」一次拉齐, 字段与总后台 rb_free_quota 表一一对应:
-          freeVideo  福利免费视频额度(RH 快速创作模型专用; total/used/remaining 由官网给) → 真·0 积分
+        把「还剩多少vip额度」一次拉齐, 字段与总后台 rb_free_quota 表一一对应:
+          freeVideo  福利vip视频额度(RH 快速创作模型专用; total/used/remaining 由官网给) → 真·0 积分
           dailyGift  每日赠送积分桶(每天 30 分)             → 只扣赠送桶
           newbieTask 新人任务赠送(一次性)                  → 一次性
-          activityPoint / paidPoint  两个积分桶余额(免费通道里 paidPoint 必须不动)
+          activityPoint / paidPoint  两个积分桶余额(vip通道里 paidPoint 必须不动)
         """
         out = {
             'platform': getattr(self, 'platform', ''),
@@ -404,7 +404,7 @@ class RhClient:
         except RbError as e:
             # 2026-12-14: 官网限流(429)不是账号故障 —— 别把它当成"这个号不能用"。
             # 光影AI 0.4.25「修复无法免费使用问题」就是栽在这里: 领取每日赠送被限流后
-            # 账号被判成异常 → 免费通道整条链断掉。这里单独标记, 编排器照常排它。
+            # 账号被判成异常 → vip通道整条链断掉。这里单独标记, 编排器照常排它。
             if _is_rate_limited(e):
                 out['status'] = 'rate_limited'
                 out['error'] = '官网操作频繁, 稍后重试'
@@ -423,7 +423,7 @@ class RhClient:
         return out
 
     def claim_daily_gift(self):
-        """领每日免费积分(原版 /api/welfare/daily-gift/claim, 最多 3 次×3s)。"""
+        """领每日vip积分(原版 /api/welfare/daily-gift/claim, 最多 3 次×3s)。"""
         status, result = self.post('/api/welfare/summary', {})
         data = result.get('data') if isinstance(result.get('data'), dict) else {}
         if (data.get('dailyGift') or {}).get('granted'):

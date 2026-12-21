@@ -436,11 +436,11 @@ class ApiClient:
         return self.request('rb/config', {})
 
     def rb_free_config(self):
-        """免费通道策略(2026-12-14): 工作流/自动领赠送/换号/只吃免费来源。"""
+        """vip通道策略(2026-12-14): 工作流/自动领赠送/换号/只吃vip来源。"""
         return self.request('rb/free_config', {})
 
     def rb_free_snapshot(self, items):
-        """上报账号免费额度快照(福利免费视频/每日赠送/两个积分桶)。"""
+        """上报账号vip额度快照(福利vip视频/每日赠送/两个积分桶)。"""
         return self.request('rb/free_snapshot', {'items': list(items or [])})
 
     def xcdh_subscribe(self, plan_id: int):

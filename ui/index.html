@@ -3732,17 +3732,20 @@
                     <!-- 2026-12-21(审查 P1-4): 免费入口原本埋在第 2 个面板里, 最显眼的「一键成片」空表时会
                          悄悄跑 AI 分镜(扣算力)。这里把**免费拆镜**提到最前, 并给每个会花钱的按钮挂角标。 -->
                     <button class="btn ok" @click="sbSplitOpen"
-                            title="免费: 按句末标点/换行把剧本正文拆成一镜一句, 零调用零扣费">
+                            title="免费拆镜(按标点拆): 用句末标点/换行把剧本正文切成一句一镜, 每镜 15 秒; 本机完成, 不调接口不扣算力">
                       <x-ico n="scissors" :s="14"></x-ico>免费拆镜<span class="btn-fee fee-free">免费</span></button>
                     <button class="btn orch" :disabled="sb.orch.running" @click="sbOrchOpen"
-                            title="全自动: AI分镜(空表时) → 资产概念图 → 逐镜生成视频 → 导出剪映+拼接">
-                      <x-ico n="zap" :s="14"></x-ico>一键成片<span class="btn-fee fee-pow">可能扣算力</span></button>
+                            title="一键成片: 按剧本 → AI分镜(每镜15秒) → 自动出资产概念图并整理进资产库 → 逐镜生成视频 → 导出剪映草稿+本地拼接。只有「AI分镜」这一步扣服务器算力, 逐镜视频走豆包号额度(不扣算力), 换 H3/Seedance 引擎才按次/按秒另计">
+                      <x-ico n="zap" :s="14"></x-ico>一键成片<span class="btn-fee fee-pow">AI分镜扣算力</span></button>
                     <button class="btn" :disabled="sb.orch.running" @click="sbAiOpen('generate')"><x-ico n="sparkles" :s="14"></x-ico>AI 分镜<span class="btn-fee fee-pow">扣算力</span></button>
                     <button class="btn primary" :disabled="!sb.shots.length || sb.orch.running" @click="sbShotsVideoAll"
                             title="把所有待生成分镜逐镜入队: 选豆包(可多号轮换或单号排队)或 Minimax-H3(按次计费)">
                       <x-ico n="film" :s="14"></x-ico>批量发起视频<span class="btn-fee fee-dou">豆包/算力</span></button>
                     <button class="btn ok" :disabled="!sb.shots.length || sb.orch.running" @click="sbJyOpen">
                       <x-ico n="download" :s="14"></x-ico>导出剪映草稿<span class="btn-fee fee-free">免费</span></button>
+                  </div>
+                  <div class="vhint" style="margin-top:8px">
+                    <b>一键成片</b>按这个顺序自动跑: 剧本正文 → <b>AI 分镜</b>(每镜 15 秒) → <b>自动出资产概念图</b>(角色/场景/道具, 自动整理进资产库) → <b>逐镜生成视频</b> → <b>导出剪映草稿 + 本地拼接</b>。分镜表里已经有内容时会跳过「AI 分镜」那一步。
                   </div>
                   <div class="sb-orch-bar" v-if="sb.orch.running || sb.orch.stage === 'done' || sb.orch.stage === 'failed'">
                     <div class="bar"><div class="fill" :class="{err: sb.orch.stage === 'failed'}"
@@ -4493,17 +4496,17 @@
                   <span class="t">AI 分镜</span>
                   <span class="d">{{ sb.shots.length
                     ? '已有分镜, 一键成片不会重拆(要重拆请先清空分镜表)'
-                    : '按剧本正文自动拆镜(必选)' }}</span>
+                    : '按剧本正文自动拆镜, 每镜 15 秒(必选 · 扣服务器算力)' }}</span>
                 </label>
                 <label class="sb-cfg-step">
                   <input type="checkbox" v-model="sb.orchCfg.assets">
                   <span class="t">资产概念图</span>
-                  <span class="d">给没基准图的角色/场景/道具补图, 按张扣算力</span>
+                  <span class="d">AI 分镜识别出的角色/场景/道具自动整理进资产库, 再给没基准图的补概念图(按张扣算力)</span>
                 </label>
                 <label class="sb-cfg-step locked">
                   <input type="checkbox" v-model="sb.orchCfg.shots" disabled>
                   <span class="t">逐镜视频</span>
-                  <span class="d">必选 · 成片的必要步骤</span>
+                  <span class="d">必选 · 每镜一条; 走豆包号额度(不扣算力), 换 H3/Seedance 引擎按次/按秒扣算力</span>
                 </label>
                 <label class="sb-cfg-step">
                   <input type="checkbox" v-model="sb.orchCfg.jy">
@@ -4961,7 +4964,8 @@
               共 {{ manga.nextDlg.chapters || 0 }} 章<span v-if="manga.nextDlg.truncated" style="color:var(--warn-t)">(后文因 10000 字上限被截断)</span>)。<br>
               把正文变成一镜一镜的画面, 有两条路, 都不需要「一键成片」:
               <ul style="margin:6px 0 0 18px; line-height:1.95">
-                <li><b>① 按标点拆镜(免费)</b> —— 用句末标点把正文切成一句一镜, 纯本地零调用零扣费;
+                <li><b>① 免费拆镜(按标点拆)</b> —— 用句末标点/换行把正文切成一句一镜, <b>每镜 15 秒</b>;
+                    纯本机完成, 不调任何接口、不扣算力、不占豆包额度;
                     切完每镜已自动填好画面描述, 可直接出视频, 也可以自己改。</li>
                 <li><b>② AI 分镜(扣服务器算力)</b> —— 让 AI 读正文自动写每镜的画面提示词, 更准但按次计费。</li>
               </ul>
@@ -4970,7 +4974,7 @@
             <template #footer>
               <button class="btn ghost" @click="mnNextClose">先看看</button>
               <button class="btn" @click="mnNextAi">② AI 分镜(扣算力)</button>
-              <button class="btn primary" @click="mnNextSplit">① 按标点拆镜(免费)</button>
+              <button class="btn primary" @click="mnNextSplit">① 免费拆镜(按标点拆)</button>
             </template>
           </x-modal>
 
@@ -5387,6 +5391,32 @@
               </div>
             </div>
             <div class="tbl-empty" v-else>{{ power.loading ? '加载中…' : '暂无价格配置' }}</div>
+          </div>
+
+          <!-- 无限量专区价格表(2026-12-21 第七批-9): 客户之前在个人中心找不到这个价,
+               只能去问代理。价格读的是**代理自己配的套餐**(ai_xcdh_plan: 代理专属价 + 总后台统一价),
+               服务端 xcdh_sub_info 已按"用户所属代理"过滤好, 这里只负责显示。 -->
+          <div class="panel panel-pad mb12">
+            <div class="panel-hd"><span class="t">无限量专区价格表</span>
+              <span class="right">
+                <span class="chip ok" v-if="xcdhSub.active"><span class="d"></span>已开通 · 还剩 {{ xcdhSub.days_left || 0 }} 天</span>
+                <span class="chip warn" v-else><span class="d"></span>未开通</span>
+                <button class="lnk" @click="loadXcdhSub(true)"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
+              </span>
+            </div>
+            <div class="tbl" v-if="(xcdhSub.plans || []).length">
+              <div class="tbl-row tbl-hd" style="grid-template-columns: 1.5fr .8fr 1fr 1.6fr">
+                <span>套餐</span><span>天数</span><span>价格</span><span>说明</span>
+              </div>
+              <div v-for="pl in xcdhSub.plans" :key="pl.id" class="tbl-row" style="grid-template-columns: 1.5fr .8fr 1fr 1.6fr">
+                <span class="c strong">{{ pl.label || (pl.days + ' 天') }}</span>
+                <span class="c">{{ pl.days }} 天</span>
+                <span class="c acc mono">{{ pl.price }} 算力</span>
+                <span class="c dim">{{ pl.global ? '总后台统一价' : '你的代理专属价' }}</span>
+              </div>
+            </div>
+            <div class="tbl-empty" v-else>{{ xcdhSub.loaded ? '你的代理暂未配置无限量专区套餐, 请联系代理' : '加载中…' }}</div>
+            <div class="tbl-foot">开通后按套餐时长使用无限量专区(视频 / 图片); 套餐价格从你的算力余额里扣, 开通失败自动退还。</div>
           </div>
 
           <!-- 免费功能(2026-11-18): 走豆包浏览器/本地引擎的功能, 不耗算力, 与收费单价并列展示 -->
@@ -6996,7 +7026,7 @@
                   <x-ico n="zap" :s="14"></x-ico>{{ rb.claiming ? '领取中…' : '一键领积分' }}
                 </button>
               </div>
-              <div class="vhint mt8" v-if="rbHasBrowser(rb.platform)">「浏览器登录」会弹出内置 Chromium 窗口, 在里面人工登录(平台自己的验证码/扫码), 登录成功自动抓取凭据并回传服务器。</div>
+              <div class="vhint mt8" v-if="rbHasBrowser(rb.platform)">「浏览器登录」会弹出内置 Chromium 窗口, 在里面人工登录(平台自己的验证码/扫码), 登录成功自动抓取凭据并回传服务器。不想继续时<b>直接把那个浏览器窗口关掉</b>即可, 页面会立刻结束等待, 不会一直转圈。</div>
               <div class="vhint mt8" v-else>把登录后的 JWT / Cookie 粘到上面的框里点「登录 / 检测」, 成功后会回传服务器。</div>
               <div class="banner" v-if="rb.msg" style="margin-top:12px;margin-bottom:0">
                 <span class="bmsg">{{ rb.msg }}</span>
@@ -7062,9 +7092,7 @@
               <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
                 <span class="chip ok" v-if="rbFormHasAspect()"><span class="d"></span>画幅 {{ rb.form.ratio }}</span>
                 <span class="chip violet" v-if="(rbPreset().kind || 'video') !== 'image'"><span class="d"></span>成片 {{ rb.form.resolution }}</span>
-                <span class="chip violet" v-if="(rbPreset().kind || 'video') !== 'image'"><span class="d"></span>生成固定 {{ rbPreset().fixed_mp }} MP</span>
                 <span class="chip violet" v-if="(rbPreset().kind || 'video') !== 'image'"><span class="d"></span>时长 {{ rb.form.duration }} 秒</span>
-                <span class="chip violet" v-if="rbPreset().fixed_mp"><span class="d"></span>分辨率固定 {{ rbPreset().fixed_mp }} MP</span>
                 <span class="chip" v-if="rbFormMaxImages() > 0"><span class="d"></span>参考图 {{ rbFormMaxImages() }} 张</span>
                 <span class="chip" v-if="rbFormMaxVideos() > 0"><span class="d"></span>参考视频 {{ rbFormMaxVideos() }} 段</span>
                 <span class="chip" v-if="rbFormMaxAudios() > 0"><span class="d"></span>参考音频 {{ rbFormMaxAudios() }} 段</span>
@@ -7073,8 +7101,6 @@
                 <span class="chip warn" v-if="!rbFormHasAspect()"><span class="d"></span>没有画幅</span>
               </div>
               <div class="vhint" style="margin-top:10px">{{ rbPreset().tech || '' }}</div>
-              <div class="vhint" style="margin-top:6px" v-if="rbQualityHint()">{{ rbQualityHint() }}</div>
-              <div class="vhint" style="margin-top:6px" v-if="rbPreset().mp_guide">{{ rbPreset().mp_guide }}</div>
             </div>
 
             <!-- 本组档位一览: 把这一页所有工作流的差别摆出来给客户看 -->
@@ -7086,7 +7112,6 @@
                 <div class="vhint" style="margin-top:4px">{{ r.scene }}</div>
                 <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
                   <span class="chip" v-if="r.dtxt"><span class="d"></span>时长 {{ r.dtxt }}</span>
-                  <span class="chip" v-if="r.fixedMp"><span class="d"></span>生成固定 {{ r.fixedMp }} MP</span>
                   <span class="chip" v-if="r.imgs > 0"><span class="d"></span>参考图 {{ r.imgs }} 张</span>
                   <span class="chip" v-if="r.vids > 0"><span class="d"></span>参考视频 {{ r.vids }} 段</span>
                   <span class="chip" v-if="r.auds > 0"><span class="d"></span>参考音频 {{ r.auds }} 段</span>
@@ -7117,7 +7142,6 @@
                           :options="rbUsableAccounts().map(a => ({value: a.account_name, label: a.account_name + rbAccUsageText(a)}))"></x-select>
                 <span class="vhint">{{ (rbPreset() || {}).desc || '' }}</span>
               </div>
-              <div class="vhint" style="margin-top:8px" v-if="rbQualityHint()">{{ rbQualityHint() }}</div>
 
               <textarea id="rbPromptTa" class="inp" style="width:100%;min-height:110px;margin-top:12px"
                         v-if="rbFormHasPrompt()"

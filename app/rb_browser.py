@@ -59,6 +59,37 @@ PLATFORM_LOGIN = {
 _TOKEN_RE = re.compile(r'^[A-Za-z0-9_\-\.]{16,}$')
 
 
+def _browser_gone(page, context) -> bool:
+    """浏览器窗口是不是已经被客户手动关掉了。
+
+    2026-12-21(第七批-1): Playwright 里客户关掉窗口 = 浏览器进程退出 → 连接断开,
+    之后 page/context 的任何调用都会抛 "Target page, context or browser has been closed"。
+    原来登录循环把异常当"还没抓到 token"吞掉, 结果空转到 300 秒超时, 页面上的
+    「登录中…」一直不消失 —— 客户早就关了浏览器, 界面还在转。
+
+    这里只认**明确的证据**(page 明确 closed / context 取不到页面 / browser 断开),
+    不猜、不靠异常次数拍脑袋, 免得把正常登录误判成"被关掉了"。
+    """
+    try:
+        if page.is_closed():
+            return True
+    except Exception:  # noqa: BLE001 连接已断 → 页面必然不在了
+        return True
+    try:
+        pages = context.pages
+    except Exception:  # noqa: BLE001 context 已随浏览器一起销毁
+        return True
+    if pages is None:
+        return True
+    try:
+        br = getattr(context, 'browser', None)
+        if br is not None and not br.is_connected():
+            return True
+    except Exception:  # noqa: BLE001
+        return True
+    return False
+
+
 def _pick_token(values, keys):
     """从 localStorage/cookie 里挑最像 token 的一个。"""
     for key in keys:
@@ -177,11 +208,23 @@ def login(platform: str, timeout: int = 300, on_status=None, log=None):
 
         deadline = time.time() + timeout
         last_seen = ''
+        miss = 0
         while time.time() < deadline:
             try:
                 found = _collect(page, cfg)
+                miss = 0
             except Exception:  # noqa: BLE001
                 found = {'token': '', 'cookies': '', 'raw': {}}
+                miss += 1
+            # 2026-12-21(第七批-1): 客户手动把浏览器关了 → 立刻收工, 别空转到超时,
+            #   否则界面上的「登录中…」一直不消失(客户早就关了, 界面还在转)。
+            #   连续 2 次读不到 + 浏览器确实不在了 → 判定"被手动关闭"。
+            if miss >= 2 and _browser_gone(page, context):
+                msg = '浏览器窗口已被关闭, 已取消登录(要继续请重新点「浏览器登录」)'
+                if on_status:
+                    on_status(msg)
+                log('检测到浏览器窗口已被手动关闭, 取消登录')
+                raise RuntimeError(msg)
             token = str(found.get('token') or '')
             if token and token != last_seen:
                 # 抓到 token 不等于能用: 必须打一次接口验活, 否则可能抓到

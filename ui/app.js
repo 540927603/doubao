@@ -97,7 +97,7 @@ const NAV_LABELS = {
   ai_agnes: '视频专区-排队多',
   // 2026-12-10(视频专区-豆包): 豆包游客通道(直连豆包画布, 不占豆包账号)
   ai_db_guest: '视频专区-豆包',
-  grp_create: '豆包创作', grp_sb: '分镜工作台', grp_tools: '视频工具',
+  grp_create: '豆包无限量专区', grp_sb: '分镜工作台', grp_tools: '视频工具',
   grp_asset: '素材灵感', grp_ai: 'AI 应用', grp_dsd: '带货/探店短剧',
   // 2026-12-04(飞书账号): fsg 菜单并入豆包账号下并改名后登记内置名 ——
   // 页头顶栏标题不再为空, 代理后台 nav_labels 也可按 key 改名
@@ -402,7 +402,6 @@ const app = createApp({
         { key: 'home', ico: 'home', label: '工作台' },
         // 2026-11-02(算力计费): 个人中心 = 余额 + 4类单价 + 算力流水(紧跟工作台, 2026-11-03)
         { key: 'profile', ico: 'avatar', label: '个人中心' },
-        { key: 'accs', ico: 'users', label: '豆包账号' },
         // 2026-12-07: 无限量专区(视频/图片)按要求改名并移到「豆包账号」下面
         { key: 'grp_xcdh', ico: 'mlink', label: '无限量专区', children: [
           { key: 'ai_xcdh', ico: 'film', label: '视频专区-H3' },
@@ -441,7 +440,9 @@ const app = createApp({
           { key: 'dsd', ico: 'bag', label: '带货短剧' },
           { key: 'tds', ico: 'store', label: '探店短剧' },
         ]},
-        { key: 'grp_create', ico: 'chat', label: '豆包创作', children: [
+        { key: 'grp_create', ico: 'chat', label: '豆包无限量专区', children: [
+          // 2026-12-21(第七批-7): 「豆包账号」从一级挪进「豆包创作」组, 组名改「豆包无限量专区」
+          { key: 'accs', ico: 'users', label: '豆包账号' },
           // 2026-11-16(小说/法务智能体): 结构化提示词 → 豆包对话采集 → .md 产物落本机
           // (走豆包账号额度, 全程不经服务器算力; 引擎侧归一 chat 链路复用全部护栏)
           { key: 'chat', ico: 'chat', label: '豆包对话' },
@@ -2686,19 +2687,6 @@ const app = createApp({
       const h = Math.max(8, Math.round(total / w / 8) * 8);
       return w + '×' + h;
     }
-    function rbQualityHint() {
-      const p = rbPreset();
-      if (!p || (p.kind || 'video') === 'image') return '';
-      const tier = String(state.rb.form.resolution || '720P');
-      const short = RB_RES_SHORT[tier] || 1080;
-      const gen = Number(p.fixed_mp || 1) + ' MP(16:9 下约 1376×768)';
-      if (tier === '720P') {
-        return '分辨率: 生成固定 ' + gen + ', 就是 720P 档 —— 直接用原片, 不做超分。';
-      }
-      return '分辨率: 生成固定 ' + gen + ', 成片按 ' + tier + ' 交付 —— '
-        + '视频回来后由本机 ffmpeg 按短边等比放大到短边 ' + short + ' 像素'
-        + '(原画幅不变, 不裁剪不变形), 不额外消耗账号次数, 只是本机多花点时间。';
-    }
     // 本组档位一览(给客户对比"这几个工作流到底差在哪")
     function rbFormPresetRows() {
       const cur = (rbPreset() || {}).key;
@@ -2719,7 +2707,6 @@ const app = createApp({
           vids: Number(p.max_videos || 0),
           auds: Number(p.max_audios || 0),
           hasAspect: p.has_aspect !== false,
-          fixedMp: Number(p.fixed_mp || 0),
           cur: p.key === cur,
         };
       });
@@ -3965,11 +3952,8 @@ const app = createApp({
       if (n) parts.push('无水印×' + n);
       if (m) parts.push('水印×' + m);
       let out = '产物 ' + parts.join(' / ');
-      // 档位确权标注(2026-11-25): 队列超分闭环成功才写 result.resolution
-      if (j.resolution && j.resolution !== '720p') {
-        const lbl = { '1080p': '1080P', '2k': '2K', '4k': '4K' }[j.resolution];
-        if (lbl) out += ' · 已超分' + lbl;
-      }
+      // 2026-12-21(第七批-4): 客户要求 RB 任务列表里不要「已超分 1080P」这类档位标注
+      //   (ai_xcdh / ai_agnes 有自己的分支写「已增强至」, 只有 ai_rb 走这个兜底分支) —— 直接去掉。
       return out;
     }
     function openTaskView(row) {
@@ -4948,7 +4932,7 @@ const app = createApp({
         if (fsgTimer) { clearInterval(fsgTimer); fsgTimer = null; }
         if (p === 'fsg_tasks') fsgTimer = setInterval(() => fsgLoadTasks(), 3000);
       }
-      else if (p === 'profile') { loadPowerSummary(); loadPowerLogs(); }
+      else if (p === 'profile') { loadPowerSummary(); loadPowerLogs(); loadXcdhSub(true); }
       else if (p === 'remake') { rkxEnter(); }
       // 2026-11-05(无限画布): 拉配置 + 绑定全局指针监听
       // 2026-11-06(流程收口): 空画布不再自动铺镜头, 先弹「新建画布」命名创建
@@ -11520,7 +11504,7 @@ const app = createApp({
 
       S.push({
         key: 'split', no: 5, title: '把正文拆分镜',
-        desc: '正文切成一句一镜：按标点拆免费零扣费，AI 分镜更准但扣算力',
+        desc: '正文切成一句一镜, 每镜 15 秒: 免费拆镜(按标点切句, 本机完成零扣费) / AI 分镜(更准, 扣服务器算力)',
         fee: 'mix', feeText: '免费 或 扣算力',
         state: shotKnown ? 'done' : 'todo',
         stateText: shotKnown ? ('已拆 ' + shotKnown + ' 镜') : (pid ? '还没拆' : '先做第 4 步'),
@@ -13402,7 +13386,7 @@ const app = createApp({
              rbFormMaxImages, rbFormMaxVideos, rbFormMaxAudios, rbFormHasPrompt, rbFormMaterialHint,
              assetCtxRb, rbFormRemoveAsset,
              rbPageKind, isRbFormPage, rbFormPresets, rbFormPresetSync, rbFormTasks,
-             rbTaskKind, rbQualityHint, rbPixelEq, rbMpNumber, rbScaleOf, rbFormPresetRows,
+             rbTaskKind, rbPixelEq, rbMpNumber, rbScaleOf, rbFormPresetRows,
              isRbTask, rbFailInfo, failAccName,
              rbFormDurations, rbFormHasAspect, rbFormSyncPreset,
              rbFormTemplate, rbFormSmartPrompt, rbFormSubmit, rbFormReset, rbEdRetryOpen,

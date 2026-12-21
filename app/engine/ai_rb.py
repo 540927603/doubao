@@ -286,8 +286,8 @@ def _run_with_account(task, api, on_progress, save_params, platform, token,
     #   ① 复制/解析工作流(归属当前账号) ② getContent 还原 ComfyUI prompt
     #   ③ 按 class_type 识别槽位填参 ④ POST /task/connect + /task/create
     #   ⑤ POST /task/list 轮询 + /api/output/v2/history 取片
-    # 计费走「活动积分」(每日赠送那桶) —— 官方 OpenAPI 明确禁止免费积分(821),
-    # 只有网页通道能用免费积分, 这就是"免积分工作流"的入口。
+    # 计费走「活动积分」(每日赠送那桶) —— 官方 OpenAPI 明确禁止vip积分(821),
+    # 只有网页通道能用vip积分, 这就是"免积分工作流"的入口。
     # 网页通道: 优先用「本账号已导入的工作流」, 没有就**自动导入**(客户新号免手动)
     model_id = str(params.get('rb_model_id') or '')
     workflow_id = _local_workflow_id(api, platform, account_name, model_id)
@@ -369,7 +369,7 @@ def _run_with_account(task, api, on_progress, save_params, platform, token,
                 if '积分不足' in msg or '额度不足' in msg or '余额' in msg:
                     log_fn('任务 #%s 账号 %s 额度不足, 换下一个号'
                            % (task['id'], account_row.get('account_name')))
-                    # 顺手领每日免费积分(原版 414 分支同逻辑), 再试这个号
+                    # 顺手领每日vip积分(原版 414 分支同逻辑), 再试这个号
                     try:
                         if client.claim_daily_gift():
                             prepare_token, fee, request = client.prepare(
@@ -387,7 +387,7 @@ def _run_with_account(task, api, on_progress, save_params, platform, token,
                 try:
                     probe = RhClient(platform, str(account_row.get('token') or ''))
                     st = probe.pool_status()
-                    balances.append('%s(积分%.0f/免费视频%s)'
+                    balances.append('%s(积分%.0f/vip视频%s)'
                                     % (account_row.get('account_name'),
                                        float((st.get('points') or {}).get('balance_point') or 0),
                                        (st.get('free_video') or {}).get('remaining', '?')))
@@ -400,7 +400,7 @@ def _run_with_account(task, api, on_progress, save_params, platform, token,
             raise RuntimeError('%s 额度不足: %s'
                                % (label, fee.get('insufficient_type')
                                   or fee.get('insufficientType') or '未知'))
-        log_fn('任务 #%s 费用预检: free=%s welfareFree=%s 剩余免费=%s 需算力=%s'
+        log_fn('任务 #%s 费用预检: free=%s welfareFree=%s 剩余vip=%s 需算力=%s'
                % (task['id'], fee.get('free'), fee.get('welfareFree'),
                   fee.get('freeQuotaRemaining'), fee.get('requiredRhAmount')))
         try:
@@ -408,7 +408,7 @@ def _run_with_account(task, api, on_progress, save_params, platform, token,
         except RbError as e:
             raise RuntimeError('%s 提交失败: %s' % (label, e))
         task_id = task_info['task_id']
-        log_fn('任务 #%s 已提交: task_id=%s 免费=%s 扣算力=%s'
+        log_fn('任务 #%s 已提交: task_id=%s vip=%s 扣算力=%s'
                % (task['id'], task_id, task_info.get('is_free'), task_info.get('rh_amount')))
         # 登记在途任务(还没拿到视频就算进行中, 超过 1 小时判失败)
         _mark_inflight(str((account or {}).get('account_name') or ''), task_id,
@@ -642,7 +642,7 @@ def _run_web_workflow_body(task, api, on_progress, platform, token, params, acco
     task_id = str(params.get('_rb_task_id') or '').strip()
     box['task_id'] = task_id
 
-    # 额度快照: 免费视频额度(freeVideo)剩几次 —— 决定这次能不能 0 分
+    # 额度快照: vip视频额度(freeVideo)剩几次 —— 决定这次能不能 0 分
     quota = {}
     try:
         welfare = client.welfare()
@@ -651,7 +651,7 @@ def _run_web_workflow_body(task, api, on_progress, platform, token, params, acco
                  'free_video_model': (free_video.get('modelNames') or [''])[0],
                  'daily_gift': (welfare.get('daily_gift') or {}).get('amount')}
         if free_video.get('remaining'):
-            log_fn('任务 #%s 账号 %s 还有 %s 次免费视频额度(可用 RH 权重模型吃额度 → 0 积分)'
+            log_fn('任务 #%s 账号 %s 还有 %s 次vip视频额度(可用 RH 权重模型吃额度 → 0 积分)'
                    % (task['id'], account.get('account_name'), free_video.get('remaining')))
     except Exception as e:  # noqa: BLE001
         log_fn('任务 #%s 额度查询失败(忽略): %s' % (task['id'], e))
@@ -762,7 +762,7 @@ def _run_web_workflow_body(task, api, on_progress, platform, token, params, acco
         # ★ 厂商同款建单: POST /task/openapi/create + nodeInfoList
         #   (参数按节点 id + 控件名写进"已保存的工作流" → 图被剪也不影响参数生效 ✓;
         #    而且这是**另一套额度池** → 不撞网页那条的 423 建单上限 ✓)
-        # OpenAPI 那条**只能用付费积分**(RH 原话: 免费积分不可用于 API 调用) → 有付费余额才试
+        # OpenAPI 那条**只能用付费积分**(RH 原话: vip积分不可用于 API 调用) → 有付费余额才试
         try:
             _snap = client.free_snapshot()
             _paid = float(_snap.get('paid_point') or 0)
@@ -780,7 +780,7 @@ def _run_web_workflow_body(task, api, on_progress, platform, token, params, acco
             except Exception as e:  # noqa: BLE001
                 log_fn('任务 #%s OpenAPI 建单失败(%r), 改用网页建单' % (task['id'], e))
         elif not task_id and graph:
-            log_fn('任务 #%s 走网页建单(免费积分不能用 OpenAPI: RH 明确免费积分不可用于 API 调用)' % task['id'])
+            log_fn('任务 #%s 走网页建单(vip积分不能用 OpenAPI: RH 明确vip积分不可用于 API 调用)' % task['id'])
         for attempt in range(1, 7):
             if task_id:
                 break
@@ -818,11 +818,11 @@ def _run_web_workflow_body(task, api, on_progress, platform, token, params, acco
                 time.sleep(6)
                 continue
             if code == '414' and 'POWER_VALUE' in msg.upper():
-                # 算力/积分不足: 领每日免费积分, 再试; 还不行就换号
+                # 算力/积分不足: 领每日vip积分, 再试; 还不行就换号
                 quota_msgs.append('%s: %s' % (account.get('account_name'), msg))
                 try:
                     if client.claim_daily_gift():
-                        log_fn('任务 #%s 已领取每日免费积分, 重试建单' % task['id'])
+                        log_fn('任务 #%s 已领取每日vip积分, 重试建单' % task['id'])
                         time.sleep(2)
                         continue
                 except Exception as e:  # noqa: BLE001
@@ -942,7 +942,7 @@ def _run_web_workflow_body(task, api, on_progress, platform, token, params, acco
             'model': '网页版工作流',
             'rb_task_id': task_id, 'quota': quota,
             'lastText': 'RB工作流(网页版) · %s%s' % (name,
-                (' · 免费额度剩 %s' % quota['free_video_remaining']) if quota.get('free_video_remaining') else '')}
+                (' · vip额度剩 %s' % quota['free_video_remaining']) if quota.get('free_video_remaining') else '')}
 
 
 def _run_web_browser(task, api, on_progress, platform, token, params, account,
@@ -1493,17 +1493,17 @@ def _auto_import_workflow(api, platform, token, account_name, model_id, params):
         return ''
 
 
-# ══════════════════════ 免费通道(RH国内·真免费) ══════════════════════
-# 2026-12-14 新增。三类免费来源, 扣分口径完全不同, 优先级固定:
-#   ① freeVideo  福利免费视频额度(RH 快速创作模型专用) → 计费 sumPoint=0, 真·0 积分
+# ══════════════════════ vip通道(RH国内·真vip) ══════════════════════
+# 2026-12-14 新增。三类vip来源, 扣分口径完全不同, 优先级固定:
+#   ① freeVideo  福利vip视频额度(RH 快速创作模型专用) → 计费 sumPoint=0, 真·0 积分
 #   ② dailyGift  每日赠送积分桶(每天 30 分)   → 只扣赠送桶, 付费桶全程不动
 #   ③ newbieTask 新人任务赠送(一次性)         → 一次性
-# 官方 OpenAPI 明确禁止免费积分用于 API 调用(code 821), 所以:
-#   - 想吃 freeVideo 免费额度 → 必须走 SKU 通道(prepare 的 feePreview.welfareFree)
+# 官方 OpenAPI 明确禁止vip积分用于 API 调用(code 821), 所以:
+#   - 想吃 freeVideo vip额度 → 必须走 SKU 通道(prepare 的 feePreview.welfareFree)
 #   - 想用赠送桶跑长视频     → 必须走网页通道(自己导入的工作流 + /task/create)
 # 两条通道各取所长, 由本模块按账号额度自动编排。
 
-FREE_CHANNEL_SKU = 'sku_free'   # SKU 通道吃福利免费视频额度(0 分)
+FREE_CHANNEL_SKU = 'sku_free'   # SKU 通道吃福利vip视频额度(0 分)
 FREE_CHANNEL_WEB = 'web'        # 网页通道吃每日赠送桶
 FREE_SRC_FV = 'free_video'
 FREE_SRC_GIFT = 'daily_gift'
@@ -1512,7 +1512,7 @@ FREE_SRC_NONE = 'none'
 
 
 def _free_config(api):
-    """取总后台下发的免费通道策略(拿不到就用保守默认)。"""
+    """取总后台下发的vip通道策略(拿不到就用保守默认)。"""
     cfg = {
         'enabled': 1, 'platform': 'rh_cn', 'model_id': 0, 'sku_model_id': 0,
         'claim_gift': 1, 'auto_switch': 1, 'only_free': 1, 'max_switch': 6,
@@ -1528,26 +1528,26 @@ def _free_config(api):
             if isinstance(data.get(key), list):
                 cfg[key] = data[key]
     except Exception as e:  # noqa: BLE001
-        log_fn('取免费通道策略失败(用默认值): %s' % e)
+        log_fn('取vip通道策略失败(用默认值): %s' % e)
     return cfg
 
 
 def _free_report_quota(api, items):
-    """把账号免费额度快照上报总后台(rb_free_quota 表)。"""
+    """把账号vip额度快照上报总后台(rb_free_quota 表)。"""
     if not items:
         return
     try:
         api.request('rb/free_snapshot', {'items': items}, auth=True, timeout=20)
     except Exception as e:  # noqa: BLE001
-        log_fn('免费额度快照上报失败(忽略): %s' % e)
+        log_fn('vip额度快照上报失败(忽略): %s' % e)
 
 
 def _free_report_task(api, payload):
-    """免费通道任务流水上报(rb_free_tasks 表, 用来核对付费桶没被动过)。"""
+    """vip通道任务流水上报(rb_free_tasks 表, 用来核对付费桶没被动过)。"""
     try:
         api.request('rb/free_task', payload, auth=True, timeout=20)
     except Exception as e:  # noqa: BLE001
-        log_fn('免费任务流水上报失败(忽略): %s' % e)
+        log_fn('vip任务流水上报失败(忽略): %s' % e)
 
 
 def _free_accounts():
@@ -1567,13 +1567,13 @@ def _free_pick(accounts, cfg):
         try:
             snap = RhClient('rh_cn', str(acc.get('token') or '')).free_snapshot()
         except Exception as e:  # noqa: BLE001
-            log_fn('账号 %s 免费额度读取失败: %s' % (acc.get('account_name'), e))
+            log_fn('账号 %s vip额度读取失败: %s' % (acc.get('account_name'), e))
             continue
         # 只在"真故障"时跳过这个号; rate_limited(官网限流)照排, 不然会白丢一个可用号
         if snap.get('status') == 'error' and not snap.get('activity_point'):
             continue
         snap['account_name'] = str(acc.get('account_name') or '')
-        # 免费视频额度 = 真 0 分; 赠送桶 = 次优
+        # vip视频额度 = 真 0 分; 赠送桶 = 次优
         snap['_rank'] = (int(snap.get('free_video_remaining') or 0) > 0,
                          float(snap.get('activity_point') or 0))
         scored.append((snap, acc))
@@ -1692,7 +1692,7 @@ def _free_bucket_delta(before, after):
 def _free_failure_was_free(before, after):
     """这次失败到底扣没扣分? —— 靠余额实测, 不猜。
 
-    余额没动(或变多) = 失败免费(上游退了) → 留在本号重试即可;
+    余额没动(或变多) = 失败vip(上游退了) → 留在本号重试即可;
     余额少了       = 失败照样扣 → 必须换号。
     这条正面回答「取消/失败能不能拿回积分」: 退款是 RH 的行为, 我们用余额实测出来。
     """
@@ -1789,10 +1789,10 @@ def _write_account_used(task: dict, save_params, account_name: str) -> None:
 
 
 def _free_block_reason(acc: dict) -> str:
-    """免费通道的「这个号现在不能派单」判定(空串 = 能用)。
+    """vip通道的「这个号现在不能派单」判定(空串 = 能用)。
 
     与 rb_guard.unavailable_reason 的唯一区别: 登录态过期(expired)在这里**不算死**
-    —— 免费通道的 ensure_token 会用 refreshToken 续期, 续期成功照样能跑。
+    —— vip通道的 ensure_token 会用 refreshToken 续期, 续期成功照样能跑。
     真正要挡的是: 平台封号 / 被禁用 / 今日次数超上限。
     """
     from .. import rb_guard as guard
@@ -1806,10 +1806,10 @@ def _free_block_reason(acc: dict) -> str:
 
 
 def _free_govern(ranked, wanted: str = ''):
-    """免费通道的账号治理(2026-12-18)。
+    """vip通道的账号治理(2026-12-18)。
 
     - 指定了账号(wanted) → 只用它; 不在池子里 / 被封 / 超次数 / 正忙 → 报错。
-    - 没指定(自动) → 滤掉被封 / 超每日上限 / 正忙的号, 保留「免费额度优先」的排序。
+    - 没指定(自动) → 滤掉被封 / 超每日上限 / 正忙的号, 保留「vip额度优先」的排序。
 
     返回 (ranked, why): ranked 空时 why 是给用户看的原因。
     """
@@ -1843,11 +1843,11 @@ def _free_govern(ranked, wanted: str = ''):
 
 
 def run_free(task: dict, api, on_progress, save_params=None) -> dict:
-    """免费通道入口: 只消耗免费来源, 付费积分桶全程不动。
+    """vip通道入口: 只消耗vip来源, 付费积分桶全程不动。
 
     编排:
       1. 读总后台策略 + 本机 RH 国内账号
-      2. 逐号读免费额度快照(freeVideo 剩余 / 赠送桶 / 付费桶)
+      2. 逐号读vip额度快照(freeVideo 剩余 / 赠送桶 / 付费桶)
       3. 按优先级挑号:
            有 freeVideo 剩余 → SKU 通道吃福利额度(0 分)
            赠送桶够        → 网页通道跑自己的工作流(扣赠送桶)
@@ -1858,10 +1858,10 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
     from .. import rb_guard as guard
     cfg = _free_config(api)
     if not int(cfg.get('enabled') or 0):
-        raise RuntimeError('免费通道已被总后台关闭')
+        raise RuntimeError('vip通道已被总后台关闭')
     platform = str(cfg.get('platform') or 'rh_cn')
     if platform != 'rh_cn':
-        raise RuntimeError('免费通道目前只支持 RH 国内版')
+        raise RuntimeError('vip通道目前只支持 RH 国内版')
 
     accounts = _free_accounts()
     if not accounts:
@@ -1872,11 +1872,11 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
     claim_gift = int(cfg.get('claim_gift') or 0) == 1
     auto_switch = int(cfg.get('auto_switch') or 0) == 1
 
-    on_progress('读取免费额度…')
+    on_progress('读取vip额度…')
     ranked = _free_pick(accounts, cfg)
     if not ranked:
         raise RuntimeError('没有可用账号(登录态都失效了), 请重新登录 RH 国内版账号')
-    # 2026-12-18: 账号治理 —— UI 表单固定走免费通道(rb_free=1), 所以治理必须在这里做,
+    # 2026-12-18: 账号治理 —— UI 表单固定走vip通道(rb_free=1), 所以治理必须在这里做,
     #   否则「每日次数上限 / 封号 / 单号单任务」在这条真机通道上形同虚设。
     #   指定了账号 → 就用它; 没指定(自动) → 挑没被封 / 没超次数 / 没在跑的号。
     ranked, gov_why = _free_govern(ranked, str(params.get('rb_account') or '').strip())
@@ -1889,7 +1889,7 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
 
     total_free_video = sum(int(s.get('free_video_remaining') or 0) for s, _ in ranked)
     total_gift = sum(float(s.get('activity_point') or 0) for s, _ in ranked)
-    log_fn('免费通道: %d 个账号, 免费视频额度 %d 次, 赠送桶合计 %.2f 分'
+    log_fn('vip通道: %d 个账号, vip视频额度 %d 次, 赠送桶合计 %.2f 分'
            % (len(ranked), total_free_video, total_gift))
 
     errors = []
@@ -1925,10 +1925,10 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
         _write_account_used(task, save_params, account_name)
 
         try:
-            # ── ① 优先吃福利免费视频额度(SKU 通道, 真·0 分) ──
-            # H3 三档预设走的是「自己的工作流」, 免费视频额度绑定的是指定模型 → 不走这条
+            # ── ① 优先吃福利vip视频额度(SKU 通道, 真·0 分) ──
+            # H3 三档预设走的是「自己的工作流」, vip视频额度绑定的是指定模型 → 不走这条
             if has_fv and not params.get('rb_preset'):
-                on_progress('用免费视频额度跑(0 积分)…')
+                on_progress('用vip视频额度跑(0 积分)…')
                 sku_model_id = int(cfg.get('sku_model_id') or 0)
                 try:
                     result = _run_free_sku(task, api, on_progress, client, acc, cfg,
@@ -1953,7 +1953,7 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
                         'client_version': str(params.get('client_version') or ''),
                     })
                     if only_free and float(result.get('paid_used') or 0) > 0:
-                        log_fn('⚠ 本次动用了付费积分 %.2f —— 免费通道本该 0 消耗, 请核对'
+                        log_fn('⚠ 本次动用了付费积分 %.2f —— vip通道本该 0 消耗, 请核对'
                                % float(result.get('paid_used') or 0))
                     result['free_channel'] = FREE_CHANNEL_SKU
                     result['free_source'] = FREE_SRC_FV
@@ -1966,10 +1966,10 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
                     except Exception:  # noqa: BLE001
                         after_fail = {}
                     was_free, fail_delta = _free_failure_was_free(snap, after_fail)
-                    log_fn('账号 %s 免费视频额度建单失败: %s (净扣 %s 分, %s)'
+                    log_fn('账号 %s vip视频额度建单失败: %s (净扣 %s 分, %s)'
                            % (account_name, msg,
                               fail_delta['activity_delta'] + fail_delta['paid_delta'],
-                              '失败免费→本号重试' if was_free else '失败要扣→换号'))
+                              '失败vip→本号重试' if was_free else '失败要扣→换号'))
                     if was_free and retried_free < 2:
                         retried_free += 1
                         continue
@@ -2020,7 +2020,7 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
             except Exception as e:  # noqa: BLE001
                 msg = str(e)
                 _mark_health(acc, msg, platform, api)
-                # 失败扣没扣分: 量余额 —— 退了就在本号重试(免费失败不浪费额度)
+                # 失败扣没扣分: 量余额 —— 退了就在本号重试(vip失败不浪费额度)
                 try:
                     after_fail = client.free_snapshot()
                 except Exception:  # noqa: BLE001
@@ -2029,7 +2029,7 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
                 log_fn('账号 %s 网页通道失败: %s (净扣 %s 分, %s)'
                        % (account_name, msg,
                           fail_delta['activity_delta'] + fail_delta['paid_delta'],
-                          '失败免费→本号重试' if was_free else '失败要扣→换号'))
+                          '失败vip→本号重试' if was_free else '失败要扣→换号'))
                 if was_free and retried_free < 2:
                     retried_free += 1
                     continue
@@ -2076,17 +2076,17 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
             #   不撤的话这个号会被「在途超时清扫」误判成卡死, 凭空判失败。
             guard.clear_inflight(account_name)
 
-    log_fn('免费通道: 所有账号的免费额度都用尽了(%d 个号)' % len(ranked))
-    raise RuntimeError('免费通道跑不通: ' + ('; '.join(errors) if errors
+    log_fn('vip通道: 所有账号的vip额度都用尽了(%d 个号)' % len(ranked))
+    raise RuntimeError('vip通道跑不通: ' + ('; '.join(errors) if errors
                                           else '没有可用账号(具体原因看日志里上一条失败)'))
 
 
 def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id, save_params=None):
-    """SKU 通道吃福利免费视频额度(真·0 积分)。
+    """SKU 通道吃福利vip视频额度(真·0 积分)。
 
     走 /task/quick-creation/prepare 的费用预检:
       feePreview.free / feePreview.welfareFree 为真 → requiredRhAmount=0, 提交不扣分。
-    官方 OpenAPI 禁止免费积分用于 API 调用(code 821), 但**福利免费视频额度**走的是
+    官方 OpenAPI 禁止vip积分用于 API 调用(code 821), 但**福利vip视频额度**走的是
     快速创作 SKU 通道, 预检里 welfareFree=true 时 requiredRhAmount=0, 这是真·0 积分。
     """
     models = list(cfg.get('models') or [])
@@ -2101,7 +2101,7 @@ def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id, sa
                 model = m
                 break
     if not model:
-        raise RuntimeError('后台没配可吃免费额度的模型(SKU 通道需要 skuId/bindingId)')
+        raise RuntimeError('后台没配可吃vip额度的模型(SKU 通道需要 skuId/bindingId)')
 
     params = _params(task)
     sku_id = str(model.get('sku_id') or model.get('skuId') or '')
@@ -2132,7 +2132,7 @@ def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id, sa
                     uploaded.setdefault(kind, []).append(client.upload(api_key, path))
         _apply_refs(model_params, {'fields': fields}, uploaded)
 
-        on_progress('费用预检(免费额度)…')
+        on_progress('费用预检(vip额度)…')
         prepare_token, fee, request = client.prepare(
             sku_id, binding_id,
             str(model.get('category') or CATEGORY_ID.get('rh_cn', 'VIDEO')), model_params)
@@ -2141,9 +2141,9 @@ def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id, sa
                                % (fee.get('insufficient_type') or fee.get('msg') or '未知原因'))
         free_ok = bool(fee.get('free')) or bool(fee.get('welfareFree'))
         if int(cfg.get('only_free') or 0) == 1 and not free_ok:
-            raise RuntimeError('本次不满足免费条件(预检 free=false welfareFree=false), 换号或等额度恢复')
+            raise RuntimeError('本次不满足vip条件(预检 free=false welfareFree=false), 换号或等额度恢复')
         points_used = float(fee.get('requiredRhAmount') or 0)
-        log_fn('费用预检: free=%s welfareFree=%s 剩余免费=%s 需算力=%s'
+        log_fn('费用预检: free=%s welfareFree=%s 剩余vip=%s 需算力=%s'
                % (fee.get('free'), fee.get('welfareFree'),
                   fee.get('freeQuotaRemaining'), fee.get('requiredRhAmount')))
         committed = client.commit(prepare_token, request)
@@ -2158,7 +2158,7 @@ def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id, sa
                                          'rb_account_used': str((account or {}).get('account_name') or '')})
             except Exception as e:  # noqa: BLE001
                 log_fn('提交状态落库失败(忽略): %s' % e)
-        log_fn('免费额度提交成功: task_id=%s isFree=%s 扣算力=%s'
+        log_fn('vip额度提交成功: task_id=%s isFree=%s 扣算力=%s'
                % (task_id, committed.get('is_free'), committed.get('rh_amount')))
 
     on_progress('等待生成…')
@@ -2176,11 +2176,11 @@ def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id, sa
             break
         if status in ('FAILED', 'FAILURE', 'ERROR', 'CANCELLED', 'ABORT'):
             _drop_rh_task(client, task_id, task, '失败收尾')
-            raise RuntimeError('免费额度任务失败: %s'
+            raise RuntimeError('vip额度任务失败: %s'
                                % (record.get('task_result_desc') or record.get('taskResultDesc') or status))
     else:
         _drop_rh_task(client, task_id, task, '失败收尾')
-        raise RuntimeError('免费额度任务超时')
+        raise RuntimeError('vip额度任务超时')
 
     url = client.output_video(record)
     if not url:
@@ -2203,7 +2203,7 @@ def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id, sa
         'ok': True, 'type': 'ai_rb', 'files': [local], 'files_wm': [],
         'videos': [url], 'model': model.get('name') or '',
         'rb_task_id': task_id, 'rh_task_id': task_id, 'media_path': local,
-        'lastText': 'RB免费额度 · %s' % (model.get('name') or ''),
+        'lastText': 'RBvip额度 · %s' % (model.get('name') or ''),
         'points_used': round(points_used, 2),
         'paid_used': round(max(0.0, points_used), 2),
         'billing_sec': 0, 'duration_sec': 0, 'free_video_remaining': fv_left,
