@@ -1004,6 +1004,17 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
     need = [(kind, path) for kind, _ in groups
             for path in (params.get(kind) or [])
             if str(path or '').strip() and os.path.isfile(str(path).strip())]
+    # ★ 预检: 提示词里的素材编号必须在(**上传之前**就拦 —— 别白传素材、别白等)
+    #   (真校验在 rb_h3.build 里, 那里拿到的是 RH 上传后的真名单; 这里是提前一拍)
+    pre_map = rb_h3.build_media_map({
+        'images': ['x'] * len([p for k, p in need if k == 'ref_images']),
+        'videos': ['x'] * len([p for k, p in need if k == 'ref_videos']),
+        'audios': ['x'] * len([p for k, p in need if k == 'ref_audios']),
+    })
+    try:
+        rb_h3.check_media_references(str(rb_params.get('prompt') or ''), pre_map)
+    except rb_h3.RbContentError as e:
+        raise rb_h3.RbContentError('%s: %s' % (label, e))
     if need:
         api_key = ''
         try:
@@ -1042,6 +1053,10 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
         graph, prompt = rb_h3.build(key, prompt=str(rb_params.get('prompt') or ''),
                                      duration=duration, ratio=ratio, quality=quality,
                                      media=uploaded, with_sentinel=want_refund)
+    except rb_h3.RbContentError as e:
+        # 内容类错误(提示词引用了不存在的素材编号) —— **不是账号的问题**:
+        #   换号/重试都一样失败 → 保留类型往上抛, 上层据此不换号、不标账号健康
+        raise rb_h3.RbContentError('%s: %s' % (label, e))
     except Exception as e:  # noqa: BLE001
         raise RuntimeError('%s 工作流拼装失败: %s' % (label, e))
 
@@ -1856,6 +1871,7 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
     """
     params = _params(task)
     from .. import rb_guard as guard
+    from ..rb_h3 import RbContentError
     cfg = _free_config(api)
     if not int(cfg.get('enabled') or 0):
         raise RuntimeError('vip通道已被总后台关闭')
@@ -1895,6 +1911,7 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
     errors = []
     tried = 0
     retried_free = 0   # 失败没扣分的重试次数(留在本号, 不换号)
+    last_err = ''      # ★ 最后一个失败原因 —— 换号/重试别把它弄丢了
     for snap, acc in ranked:
         if tried >= max_switch:
             break
@@ -1970,6 +1987,7 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
                            % (account_name, msg,
                               fail_delta['activity_delta'] + fail_delta['paid_delta'],
                               '失败vip→本号重试' if was_free else '失败要扣→换号'))
+                    last_err = msg      # ★ 留底(同上)
                     if was_free and retried_free < 2:
                         retried_free += 1
                         continue
@@ -2017,6 +2035,11 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
                 else:
                     result = _run_web_workflow(task, api, on_progress, platform, token, params,
                                                acc, workflow_id, save_params)
+            except RbContentError as e:
+                # ★ 内容类错误(提示词引用了不存在的素材编号等) —— **不是账号的问题**:
+                #   换号/重试都一样失败, 标账号健康也是误伤 → 直接把真因抛给任务
+                log_fn('账号 %s 任务内容有误(不换号、不标账号健康): %s' % (account_name, e))
+                raise
             except Exception as e:  # noqa: BLE001
                 msg = str(e)
                 _mark_health(acc, msg, platform, api)
@@ -2030,6 +2053,7 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
                        % (account_name, msg,
                           fail_delta['activity_delta'] + fail_delta['paid_delta'],
                           '失败vip→本号重试' if was_free else '失败要扣→换号'))
+                last_err = msg          # ★ 留底: 循环走完时报真因, 别只剩一句「没有可用账号」
                 if was_free and retried_free < 2:
                     retried_free += 1
                     continue
@@ -2077,8 +2101,10 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
             guard.clear_inflight(account_name)
 
     log_fn('vip通道: 所有账号的vip额度都用尽了(%d 个号)' % len(ranked))
+    # ★ 把最后一个失败原因带出来(以前 errors 空了就只剩「没有可用账号」→ 真因被盖掉)
     raise RuntimeError('vip通道跑不通: ' + ('; '.join(errors) if errors
-                                          else '没有可用账号(具体原因看日志里上一条失败)'))
+                                          else ('没有可用账号: ' + last_err if last_err
+                                                else '没有可用账号(具体原因看日志里上一条失败)')))
 
 
 def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id, save_params=None):

@@ -2852,6 +2852,16 @@ const app = createApp({
         if (v > n) return '<' + tag + ' ' + (v - 1) + '>';
         return m;
       });
+      // 中文写法 @图片N —— 客户手敲的那套, 删素材后同样要重排
+      // (不重排 → 留下悬空编号 → 引擎报「引用了 @图片2 但这次只接了 1 张」)
+      const cn = { image: '图片', video: '视频', audio: '音频' }[kind];
+      const reCn = new RegExp('@' + cn + '(\\d+)', 'g');
+      f.prompt = f.prompt.replace(reCn, (m, num) => {
+        const v = parseInt(num, 10);
+        if (v === n) return '';
+        if (v > n) return '@' + cn + (v - 1);
+        return m;
+      });
       // 去掉删除后留下的多余空格(这段要原样发给模型)
       f.prompt = f.prompt.replace(/[ \t]{2,}/g, ' ').replace(/ +([,.;，。])/g, '$1');
     }
@@ -2871,14 +2881,27 @@ const app = createApp({
         Video: (f.refVideos || []).length,
         Audio: (f.refAudios || []).length,
       };
+      // ★ 两套写法都要校:
+      //   ① 标准写法 <Picture 1>/<Video 1>/<Audio 1>(RB 页面口径)
+      //   ② 中文写法 @图片1/@视频1/@音频1(客户手敲 / 从别的菜单拷过来的)
+      // 以前只校 ① → 客户写 @图片2 但只接了 1 张图 → 页面放行 → 引擎才炸(客户任务 #34)
+      const cnName = { Picture: '图片', Video: '视频', Audio: '音频' };
+      const bad = (raw, tag, v, count) => '提示词引用了 ' + raw + '(第 ' + v + ' 个), 但这次只接了 '
+        + count + ' 个' + (RB_TAG_LABEL[tag] || '素材') + ' —— 请改编号或补素材。';
       for (const tag of Object.keys(counts)) {
         const re = new RegExp('<' + tag + '\\s+(\\d+)\\s*>', 'gi');
         let m;
         while ((m = re.exec(s))) {
           const v = parseInt(m[1], 10);
           if (v < 1 || v > counts[tag]) {
-            return '提示词引用了 <' + tag + ' ' + v + '>, 但这次只接了 ' + counts[tag]
-              + ' 个' + (RB_TAG_LABEL[tag] || '素材') + ' —— 请改编号或补素材。';
+            return bad(m[0], tag, v, counts[tag]);
+          }
+        }
+        const reCn = new RegExp('@' + cnName[tag] + '(\\d+)', 'g');
+        while ((m = reCn.exec(s))) {
+          const v = parseInt(m[1], 10);
+          if (v < 1 || v > counts[tag]) {
+            return bad(m[0], tag, v, counts[tag]);
           }
         }
       }
@@ -3205,7 +3228,8 @@ const app = createApp({
       if (state.page !== want) goPage(want);
       const f = state.rb.form;
       f.preset = preset;
-      f.prompt = String(rp.prompt || row.prompt || '');
+      // 回填也统一口径: 老任务里可能是 @图片N 那套(豆包/别的菜单拷来的)
+      f.prompt = rbPromptToStandard(String(rp.prompt || row.prompt || ''));
       if (rp.aspectRatio) f.ratio = String(rp.aspectRatio);
       f.resolution = String(p.resolution || '720P');
       if (kind !== 'image') {
@@ -3241,9 +3265,13 @@ const app = createApp({
       const f = state.rb.form;
       // 提示词: 图片超清(SeedVR2)没有提示词槽 → 不逼用户写
       if (rbFormHasPrompt() && !String(f.prompt || '').trim()) return toast('请先写提示词', 'warn');
-      // 素材引用编号必须存在(标准写法 <Picture 1>/<Video 1>/<Audio 1>)
+      // 素材引用编号必须存在(标准写法 <Picture 1>/<Video 1>/<Audio 1>;
+      // 客户手敲的 @图片N 那套也一起校 —— 别让这种错白跑一次 RH)
       const badRef = rbPromptRefCheck();
       if (badRef) return toast(badRef, 'warn');
+      // 提交前统一口径: @图片N → <Picture N>(引擎两套都认, 统一后日志/重试/回填同一套编号)
+      const promptStd = rbPromptToStandard(f.prompt);
+      if (promptStd !== f.prompt) f.prompt = promptStd;
       // 参考图按**档位**要: 视频档都要; 文生图(h3_t2i)没有图槽 → 不能强制
       const curPreset = rbPreset() || {};
       if (curPreset.need_image !== false && !f.refImages.length) {

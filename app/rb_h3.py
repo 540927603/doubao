@@ -36,6 +36,15 @@ H3_TAG_VIDEO = 'Video'
 H3_TAG_AUDIO = 'Audio'
 
 
+class RbContentError(RuntimeError):
+    """**内容类**错误(提示词里的素材编号对不上) —— 不是账号的问题。
+
+    2026-12-20 客户任务 #34 就是这种: 提示词写了 @图片2, 但这次只接了 1 张图。
+    以前它跟账号错误混在一起 → 引擎换号重试 → 最后报「没有可用账号」, 真因被盖掉。
+    这个类型给上层区分用: 遇到它**别换号、别标账号健康**, 直接把真因抛回给客户。
+    """
+
+
 # 画质单位 MP = 百万像素。给客户看的对照(成片分辨率, 16:9 下的厂商像素表)
 MP_GUIDE = (
     '分辨率口径: 工作流里生成固定 1.0 MP(16:9 下约 1376×768, 就是 720P 档), '
@@ -847,9 +856,9 @@ def check_media_references(text, media_map):
             continue
         for slot in {int(n) for n in re.findall(re.escape(prefix) + r'(\d+)', text)}:
             if slot not in table:
-                raise RuntimeError('提示词引用了 %s%d，但这次没有接那么多%s素材(共 %d 个)。'
-                                   '请改编号或补素材。'
-                                   % (prefix, slot, kind, len(table)))
+                raise RbContentError('提示词引用了 %s%d，但这次没有接那么多%s素材(共 %d 个)。'
+                                     '请改编号或补素材。'
+                                     % (prefix, slot, kind, len(table)))
     # 厂商的编号校验: **标准写法** <Picture N>/<Video N>/<Audio N> 的编号必须在 1..count
     # (RB 国内版任务 2026-12-19 起在界面里就直接用标准写法; @图片N 那套仍在, 两条都校)
     for tag, key, label in ((H3_TAG_PICTURE, 'picture', '参考图'),
@@ -863,9 +872,9 @@ def check_media_references(text, media_map):
         refs = '、'.join('<%s %d>' % (tag, n) for n in missing)
         available = ('本次只接入了 %d 个%s' % (count, label)) if count else ('本次没有接入%s' % label)
         if tag == H3_TAG_AUDIO:
-            raise RuntimeError('提示词引用了 %s，但%s。请添加对应音频或修正提示词里的编号。'
-                               '普通对白可以直接写在提示词里。' % (refs, available))
-        raise RuntimeError('提示词引用了 %s，但%s。请改编号或补素材。' % (refs, available))
+            raise RbContentError('提示词引用了 %s，但%s。请添加对应音频或修正提示词里的编号。'
+                                 '普通对白可以直接写在提示词里。' % (refs, available))
+        raise RbContentError('提示词引用了 %s，但%s。请改编号或补素材。' % (refs, available))
 
 
 def _to_h3_tags(text, media_map=None):
