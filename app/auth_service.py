@@ -72,8 +72,11 @@ class AuthService:
                                  self.dev_id, self.dev_name)
         return self._on_auth_ok(data, username)
 
-    def login(self, username: str, password: str) -> dict:
-        data = self.api.login(username, password, self.dev_id, self.dev_name)
+    def login(self, username: str, password: str, agent_code: str = '') -> dict:
+        # agent_code(2026-12-21 多租户隔离): 客户端归属代理, 登录时上报给服务端核对。
+        # 优先用安装包自带的 brand 值; 品牌丢失时用登录页手填的兜底值。
+        eff = (agent_code or '').strip().upper() or str(self.brand.get('agent_code') or '').strip().upper()
+        data = self.api.login(username, password, self.dev_id, self.dev_name, eff)
         return self._on_auth_ok(data, username)
 
     def _on_auth_ok(self, data: dict, username: str) -> dict:
@@ -89,6 +92,13 @@ class AuthService:
                         'agent_code': srv_agent or self.brand.get('agent_code') or ''}
         if srv_agent:
             self.brand['agent_code'] = srv_agent
+        # 登录成功即把归属代理固化到 ApiClient(2026-12-21): 之后每个请求都带
+        # X-Agent-Code, 服务端持续核对客户端与账号是否同一代理。
+        if self.session.get('agent_code'):
+            try:
+                self.api.set_agent_code(self.session['agent_code'])
+            except AttributeError:
+                pass
         self.api.set_token(token)
         self._save_session()
         self.start_heartbeat()

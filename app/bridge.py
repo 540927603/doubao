@@ -309,7 +309,10 @@ class Bridge:
         self._brand = brand
         self._dev_id = dev_id or device_id()
         self._api = ApiClient(brand.get('api_base') or dev_api_base,
-                              device_id=self._dev_id)
+                              device_id=self._dev_id,
+                              # 代理码(2026-12-21 多租户隔离): 启动即带上客户端归属代理,
+                              # 之后每个请求头都带 X-Agent-Code, 服务端持续核对。
+                              agent_code=str(brand.get('agent_code') or ''))
         self._auth = AuthService(
             self._api, brand, self._dev_id, dev_name or device_name(),
             on_kicked=self._on_kicked, on_membership=self._on_membership)
@@ -1117,9 +1120,20 @@ class Bridge:
             return {'ok': True, 'msg': '注册成功', 'data': data}
         return self._call(run)
 
-    def login(self, username: str, password: str) -> dict:
+    def login(self, username: str, password: str, agent_code: str = '') -> dict:
+        # agent_code(2026-12-21 多租户隔离): 登录页手填的代理码(丢品牌兜底)优先,
+        # 否则用安装包自带的 brand 代理码 —— 服务端据此隔离「每个代理的用户只能用
+        # 对应代理的客户端」。
         def run():
-            data = self._auth.login(username.strip(), password)
+            eff = (agent_code or '').strip().upper()
+            if eff:
+                self._brand['agent_code'] = eff
+                try:
+                    self._api.set_agent_code(eff)
+                except AttributeError:
+                    pass
+            data = self._auth.login(username.strip(), password,
+                                    (agent_code or '').strip().upper())
             self._me_cache = None
             self._ensure_queue()
             return {'ok': True, 'msg': '登录成功', 'data': data}

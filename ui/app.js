@@ -523,7 +523,9 @@ const app = createApp({
       redeemDlg: false, cardCode: '',
       pwdDlg: false,
       pwdForm: { old: '', n1: '', n2: '' },
-      loginForm: { username: '', password: '' },
+      // agent_code(2026-12-21 多租户隔离): 登录页可手填代理码 ——
+      // 安装包丢品牌时靠它自报归属代理; 带品牌的专属包不显示这个输入框。
+      loginForm: { username: '', password: '', agent_code: '' },
       regForm: { username: '', password: '', password2: '', agent_code: '' },
       notice: null, noticeDlg: false,
       update: null, updateDlg: false, updating: false, dlPct: 0,
@@ -1368,10 +1370,17 @@ const app = createApp({
     // ── 认证 ──
     async function doLogin() {
       if (!state.loginForm.username || !state.loginForm.password) { state.loginErr = '请输入账号和密码'; return; }
+      // 代理码兜底(2026-12-21 多租户隔离): 服务端按「客户端归属代理」核对账号归属,
+      // 装错代理的包会直接被拒(「该账号不属于当前代理」)。品牌丢失时让用户手填。
+      const ac = (state.loginForm.agent_code || '').trim().toUpperCase();
+      if (!state.brand.agent_code && !ac) {
+        state.loginErr = '请填写代理码(向代理商索取), 或重新下载专属安装包';
+        return;
+      }
       state.loginErr = '';
       state.busy = true;
       try {
-        const r = await callApi('login', state.loginForm.username, state.loginForm.password);
+        const r = await callApi('login', state.loginForm.username, state.loginForm.password, ac);
         if (!r.ok) { state.loginErr = r.msg || '登录失败'; return; }
         toast('登录成功', 'success');
         state.loginForm.password = '';
@@ -11346,9 +11355,16 @@ const app = createApp({
     // ── 转漫剧(小说 → source=manga 分镜作品, 进 sb 工作台) ──
     function mnMkOpen(nv) {
       mnLoadPresets();
+      // 来源标记(2026-12-21): 小说详情页的「转漫剧」明确针对当前这本;
+      // 列表页/工作台的「一键转漫剧」没有明确来源 → 默认选最新创建的一本(见下)。
+      mg._mkFromProj = !nv;
       const mg = state.manga;
-      const nid = nv ? nv.id : (mg.proj ? mg.proj.id : 0);
-      const ntitle = nv ? nv.title : (mg.proj ? mg.proj.title : '');
+      // ⚠ 2026-12-21 修正: 原来无显式来源时回落到 mg.proj(当前打开的那本),
+      // 于是开着旧书点「一键转漫剧」仍会选到旧篇 —— 客户报的原问题在另一条路径上复现。
+      // 现在**没有显式来源就一律用最新创建的一本**; 详情页入口才用 mg.proj。
+      const useProj = !nv && !!mg.proj && mg._mkFromProj === true;
+      const nid = nv ? nv.id : (useProj ? mg.proj.id : 0);
+      const ntitle = nv ? nv.title : (useProj ? mg.proj.title : '');
       // 2026-12-20(客户反馈「一键转漫剧默认选到旧小说」): 没有明确来源时默认选**最新建的一本**。
       // ⚠ 复查修正: 列表服务端是按 updated_at DESC 排的, 而"最近更新"≠"最近创建" ——
       //   旧书的后台任务(大纲/正文)一完成就会把它的 updated_at 顶到最新, 于是这里

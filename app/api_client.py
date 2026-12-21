@@ -41,15 +41,22 @@ class KickedError(Exception):
 
 
 class ApiClient:
-    def __init__(self, base_url: str, token: str = '', device_id: str = ''):
+    def __init__(self, base_url: str, token: str = '', device_id: str = '',
+                 agent_code: str = ''):
         self.base_url = (base_url or '').rstrip('/')
         self.token = token or ''
         # 设备指纹: 让服务器能分辨「被别的设备挤掉」和「令牌本来就失效」
         self.device_id = device_id or ''
+        # 代理码(2026-12-21 多租户隔离): 本客户端属于哪个代理。
+        # 随请求头 X-Agent-Code 上报, 服务端核对「账号归属代理 == 客户端归属代理」。
+        self.agent_code = (agent_code or '').strip().upper()
         self.session = requests.Session()
 
     def set_token(self, token: str):
         self.token = token or ''
+
+    def set_agent_code(self, agent_code: str):
+        self.agent_code = (agent_code or '').strip().upper()
 
     def request(self, path: str, data: dict = None, auth: bool = True,
                 timeout: int = DEFAULT_TIMEOUT) -> dict:
@@ -58,6 +65,9 @@ class ApiClient:
             headers['X-Token'] = self.token
         if self.device_id:
             headers['X-Device-Id'] = self.device_id
+        # 代理身份(2026-12-21): 服务端据此做「客户端归属代理 == 账号归属代理」核对
+        if self.agent_code:
+            headers['X-Agent-Code'] = self.agent_code
         url = self.base_url + '/' + path.lstrip('/')
         t0 = time.time()
         try:
@@ -111,9 +121,12 @@ class ApiClient:
             'agent_code': agent_code, 'device_id': dev_id, 'device_name': dev_name,
         }, auth=False)
 
-    def login(self, username, password, dev_id, dev_name):
+    def login(self, username, password, dev_id, dev_name, agent_code=''):
+        # agent_code(2026-12-21 多租户隔离): 登录必须自报客户端归属代理,
+        # 服务端据此校验账号是否属于该代理 —— 代理A 的用户不能登代理B 的客户端。
         return self.request('auth/login', {
             'username': username, 'password': password,
+            'agent_code': (agent_code or self.agent_code or ''),
             'device_id': dev_id, 'device_name': dev_name,
         }, auth=False)
 

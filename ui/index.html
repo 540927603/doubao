@@ -713,11 +713,19 @@
           <label class="field mt12"><span class="lb">密码</span>
             <input class="inp" type="password" v-model="loginForm.password" placeholder="输入密码" @keyup.enter="doLogin">
           </label>
+          <!-- 代理码兜底(2026-12-21 多租户隔离): 每个代理的用户只能登录对应代理的客户端,
+               服务端按安装包里的代理码核对账号归属。品牌信息丢失时手动填代理码即可,
+               带品牌的专属包不显示本输入框。 -->
+          <label class="field mt12" v-if="!brand.agent_code"><span class="lb">代理码</span>
+            <input class="inp" v-model="loginForm.agent_code" placeholder="请向代理商索取, 如 AGAE3AVH" @keyup.enter="doLogin">
+          </label>
           <div class="login-err">{{ loginErr }}</div>
           <button class="btn primary lg block mt8" :disabled="busy" @click="doLogin">
             <span v-if="busy" class="spin"></span>{{ busy ? '登录中…' : '登 录' }}
           </button>
-          <div class="login-tip">没有账号? <span class="a" @click="view='register'; loginErr=''">立即注册</span></div>
+          <div class="login-tip">没有账号? <span class="a" @click="view='register'; loginErr=''">立即注册</span>
+            <span class="a" v-if="update && update.build" style="margin-left:12px" @click="updateDlg=true">发现新版本</span>
+          </div>
         </template>
         <template v-else>
           <label class="field"><span class="lb">用户名</span>
@@ -2449,12 +2457,15 @@
                   <button v-if="row.status==='pending' || row.status==='running'" class="lnk danger" @click="cancelTask(row)">取消</button>
                   <button v-if="row.status!=='pending' && row.status!=='running'" class="lnk danger" @click="delTask(row)">删除</button>
                 </span>
-              </div>
-              <!-- 2026-12-21(审查 P1-4): 失败行原来只有一行"查看失败", 客户看不到原因也不知道下一步怎么办。
-                   补一条通栏: 左边写失败原因, 右边写"下一步"(人话)。 -->
-              <div class="fd-note" v-if="row.status==='failed' && (row.error || failNext(row))">
-                <span class="fd-why" :title="row.error || ''">{{ row.error || '(上游没有返回具体原因)' }}</span>
-                <span class="fd-next" v-if="failNext(row)">{{ failNext(row) }}</span>
+                <!-- 2026-12-21(审查 P1-4): 失败行原来只有一行"查看失败", 客户看不到原因也不知道下一步怎么办。
+                 补一条通栏: 左边写失败原因, 右边写"下一步"(人话)。
+                 ⚠ 2026-12-21 P0 修复: 这块原本写在 v-for 元素**外面**却引用 row ——
+                 Vue 编译后 row 不在作用域(读 _ctx.row → undefined), 渲染抛 TypeError
+                 让根组件渲染失败 → EXE 界面全白。必须待在 v-for 元素内部。 -->
+                <div class="fd-note" v-if="row.status==='failed' && (row.error || failNext(row))">
+                  <span class="fd-why" :title="row.error || ''">{{ row.error || '(上游没有返回具体原因)' }}</span>
+                  <span class="fd-next" v-if="failNext(row)">{{ failNext(row) }}</span>
+                </div>
               </div>
             </div>
             <div class="tbl-empty" v-else>暂无任务, 在上方发起第一个</div>
@@ -7182,7 +7193,7 @@
                   <button class="lnk" @click="loadRbTasks">刷新</button>
                 </span>
               </div>
-              <div class="tbl" v-if="rbFormTasks().length" style="margin-top:10px">
+              <div class="tbl tbl-tasks" v-if="rbFormTasks().length" style="margin-top:10px">
                 <div class="tbl-row tbl-hd" style="grid-template-columns: 44px 150px 130px 1.4fr 90px 1.1fr 1.2fr 80px 232px">
                   <span>#</span><span>档位</span><span>账号</span><span>提示词</span><span>状态</span><span>进度</span>
                   <span>结果</span><span>耗时</span><span style="text-align:right">操作</span>
@@ -7353,16 +7364,6 @@
           <div class="nova-ring"></div>
           <div class="big" style="margin-top:16px">登录成功, 正在启动豆包浏览器…</div>
           <div class="tip">首次启动约需 5-10 秒, 启动完成后即可提交任务</div>
-        </div>
-
-        <!-- 2026-12-21(审查): 通用全屏遮罩 —— 凡是"点了要等云端返回"的操作都盖住整窗。
-             原来这些按钮只有一个 4 秒 toast 甚至什么都不显示 → 客户以为没点上, 再点一次
-             → **重复扣算力**。这里写清"正在做什么 + 大概多久 + 会不会扣费"。 -->
-        <div class="lock full t15-gen-lock" v-if="genLock.open">
-          <div class="t15-cap-card">
-            <div class="big"><span class="spin"></span> {{ genLock.title }}</div>
-            <div class="tip" v-if="genLock.tip">{{ genLock.tip }}</div>
-          </div>
         </div>
 
         <!-- 会员未激活锁定层(2026-12-09: 无限量专区三个菜单不锁, 它们单独卖套餐) -->
@@ -7824,6 +7825,18 @@
       </button>
     </template>
   </x-modal>
+
+  <!-- 2026-12-21(审查): 通用全屏遮罩 —— 凡是"点了要等云端返回"的操作都盖住整窗。
+       原来这些按钮只有一个 4 秒 toast 甚至什么都不显示 → 客户以为没点上, 再点一次
+       → **重复扣算力**。这里写清"正在做什么 + 大概多久 + 会不会扣费"。
+       ⚠ 必须放在根层级(不在 .main / .app-shell 内): .app-shell 有 z-index:1 形成
+       层叠上下文, 放里面会实际低于根层 modal-mask(90) → 弹窗压过全屏 loading。 -->
+  <div class="lock full t15-gen-lock" v-if="genLock.open">
+    <div class="t15-cap-card">
+      <div class="big"><span class="spin"></span> {{ genLock.title }}</div>
+      <div class="tip" v-if="genLock.tip">{{ genLock.tip }}</div>
+    </div>
+  </div>
 
   <!-- 爆品复刻全流程 loading(2026-11-04 问题3): 上传→拆解→截帧→重绘 阶段标题+耗时实时跳动 -->
   <div class="lock full t15-gen-lock" v-if="rkxLoading">
