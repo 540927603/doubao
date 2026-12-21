@@ -71,6 +71,49 @@ def _fixed_quality(scale=None):
     return [item]
 
 
+# ── 画幅标签(RH 这套 H3 工作流的 aspect_ratio 槽位只认这 5 个值) ──
+# 前端 RB_RATIOS 同口径; 剧本模式逐集生成那边只有 '16:9' 这种短写法 → 走这里转
+ASPECT_LABELS = {
+    '16:9': '16:9 (Widescreen)',
+    '9:16': '9:16 (Portrait Widescreen)',
+    '1:1': '1:1 (Square)',
+    '4:3': '4:3 (Standard)',
+    '3:4': '3:4 (Portrait Standard)',
+}
+DEFAULT_ASPECT = ASPECT_LABELS['16:9']
+
+
+def aspect_label(ratio: str) -> str:
+    """任意画幅写法 → 工作流槽位认的标签(认不出来按 16:9 横屏)。"""
+    r = str(ratio or '').strip()
+    if r in ASPECT_LABELS:
+        return ASPECT_LABELS[r]
+    for k, v in ASPECT_LABELS.items():
+        if r.startswith(k):
+            return v
+    return DEFAULT_ASPECT
+
+
+def preset_max_images(key: str) -> int:
+    """档位的参考图上限(按工作流实际槽位算, 与 presets() 同源)。
+
+    ⚠ 上限不在 PRESETS 字典里 —— 是从工作流图的槽位数出来的(presets() 里同理)。
+    """
+    k = str(key or '')
+    if k not in PRESETS:
+        return 0
+    try:
+        slots = find_slots(template(k))
+    except Exception:   # noqa: BLE001 模板缺失/读不了 → 按 0(调用方有兜底)
+        return 0
+    return len(slots.get('images') or {})
+
+
+def video_preset_keys():
+    """视频档位 key(剧本模式逐集生成只能用视频档)。"""
+    return list(VIDEO_PRESET_KEYS)
+
+
 PRESETS = {
     'h3_fast': {
         'name': 'minimax h3 极速生成(标准图)',

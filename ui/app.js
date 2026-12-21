@@ -8894,10 +8894,18 @@ const app = createApp({
         // 2026-11-27: 剧本模式也能选引擎(豆包/H3/Seedance 2.0), 之前硬编码豆包
         // 2026-11-30: 追加 云端Seedance 2.5(按秒计费)
         // 2026-12-10: 追加 豆包VIP通道(dbguest, 不占豆包账号额度, 固定 720P)
-        engine: ['doubao', 'dbguest', 'h3', 'h3s', 'h3s25', 'h3s26', 'happywan', 'pixverse'].indexOf(String(g.engine || '')) >= 0
-          ? g.engine : (state.page === 'ai_db_guest' ? 'dbguest' : 'doubao'),
+        // 2026-12-21: 追加 rb(RB 国内版 · RunningHub H3 工作流; 走 RH 账号额度, 不占算力)
+        engine: ['doubao', 'dbguest', 'h3', 'h3s', 'h3s25', 'h3s26', 'happywan', 'pixverse', 'rb'].indexOf(String(g.engine || '')) >= 0
+          ? g.engine : (state.page === 'ai_db_guest' ? 'dbguest' : (state.page === 'rb_video' ? 'rb' : 'doubao')),
+        // RB 档位(RunningHub H3 工作流); 逐集生成只用视频档
+        rb_preset: String(g.rb_preset || 'h3_fast'),
       };
     }
+    // RB 视频档位(剧本模式逐集生成用; 与 RB 任务页同一份 presets())
+    const scrRbPresetOptions = computed(() =>
+      (state.rb.canvas.presets || [])
+        .filter(p => (p.kind || 'video') === 'video')
+        .map(p => ({ value: p.key, label: p.label || p.name })));
     async function scrOpenDetail(id) {
       const scr = state.scr;
       scr.detailLoading = true;
@@ -8909,6 +8917,8 @@ const app = createApp({
       scr.expandEp = 0;
       scr.overlayHide = false;   // 重新进详情: 在拆剧/归纳中则重新显示遮罩
       scr.genForm = scrGenFormOf(r.data.gen);
+      // 剧本模式选 RB 通道时要档位清单(与 RB 任务页同一份 presets())
+      if (!(state.rb.canvas.presets || []).length) loadRbPresets();
       // 定妆照缩略图加载(缓存命中不重读; 候选版本一并预载)
       (r.data.char_sheet.characters || []).forEach(c => {
         if (c.path) scrThumb(c.path);
@@ -13485,6 +13495,7 @@ const app = createApp({
              rbZoom, rbZoomFit, rbSetView, rbPreview, rbPreviewClose, rbPromptTemplate, rbDirectorSend,
              rbDirectorApply,
              RB_RATIOS, RB_RESOLUTIONS, RB_PLATFORM_NAME, RB_RES_TIERS, RB_RES_SHORT,
+             scrRbPresetOptions,
              askConfirm, confirmResolve, fmtTime, fmtDur,
              // 2026-12-21(审查): 模板要用到这些, 必须从 setup() return 暴露,
              //   否则模板里绑到 undefined → 点击无反应或渲染报错白屏。

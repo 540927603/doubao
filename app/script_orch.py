@@ -29,6 +29,7 @@ import time
 
 from . import paths
 from . import quality
+from . import rb_h3          # RB 国内版(RunningHub H3 工作流)档位/画幅口径
 from .script_store import (ScriptStore, MAX_SCRIPT_LEN, MAX_BIBLE_LEN, MAX_TITLE_LEN,
                            MAX_FIXED_EPISODES, MIN_EP_CONTENT, MAX_EP_SUMMARY)
 
@@ -59,6 +60,8 @@ DEFAULT_GEN = {
     'bgm': 'auto', 'sfx': [], 'soundExtra': '',
     'subtitle': 'auto', 'subStyle': 'douyin', 'subLang': 'zh-CN', 'subExtra': '',
     'noText': '1', 'script': '',
+    # RB 国内版(RunningHub H3 工作流)档位; 剧本模式逐集生成走 RB 通道时用
+    'rb_preset': 'h3_fast',
     # 注意: 这里不放 resolution —— 老剧本存量 gen 没存过档位, 若服务端注入默认值,
     # UI 就无法区分"显式存的 720p"与"默认 720p", 视频模式档位继承会失效。
     # 缺档位统一由 quality.normalize(None)→'720p' 与 UI scrGenFormOf 继承兜底。
@@ -731,6 +734,15 @@ def _h3_shots(text: str, seconds: int = 15) -> str:
     return '\n'.join(out)
 
 
+def _rb_std_tags(text: str) -> str:
+    """@图片N → <Picture N>(RB 页面统一 MiniMax-H3 标准写法; @图片N 是豆包那套)。"""
+    s = str(text or '')
+    s = re.sub(r'@图片(\d+)', r'<Picture \1>', s)
+    s = re.sub(r'@视频(\d+)', r'<Video \1>', s)
+    s = re.sub(r'@音频(\d+)', r'<Audio \1>', s)
+    return s
+
+
 def compose_h3_prompt(ep_no: int, ep_content: str, ep_summary: str = '',
                        priors: dict = None, bible: str = '', chars: list = None,
                        pic_chars: list = None, gen: dict = None,
@@ -1368,6 +1380,12 @@ class ScriptOrch:
         # @图片N 与真正发上去的图一一对应, 不会点到没传的编号
         if engine == 'h3' and len(cs_paths) > 8:
             cs_paths, cs_used = cs_paths[:8], cs_used[:8]
+        # RB 国内版: 参考图上限按**档位实际槽位**截(视频档 9 张);
+        #   截完再拼提示词 → 提示词里点到的编号与真正发上去的图一一对应
+        if engine == 'rb':
+            _rb_cap = rb_h3.preset_max_images(str(gen.get('rb_preset') or 'h3_fast')) or 9
+            if len(cs_paths) > _rb_cap:
+                cs_paths, cs_used = cs_paths[:_rb_cap], cs_used[:_rb_cap]
         # 单张定妆照降级文字出场(test10 2026-10-17: 1 图 + 长提示词确定性误进 AI 编程模式;
         # 剧本模式无手传图/尾帧, 总附件恰 1 张即此形态)
         # 只对豆包生效: 那是豆包网页端的毛病; H3/Seedance 走的是纯 HTTP 接口,
@@ -1402,6 +1420,13 @@ class ScriptOrch:
             final = compose_h3_prompt(no, ep_content, str(ep.get('summary') or ''),
                                       priors, str(script.get('char_bible') or ''),
                                       chars, cs_used, gen, seconds=15)
+        elif engine == 'rb':
+            # RB 国内版 = RunningHub 上的 MiniMax H3 工作流 → 同样是 H3 官方六段式;
+            #   素材编号统一成 RB 口径 <Picture N>(@图片N 是豆包那套写法)
+            final = _rb_std_tags(compose_h3_prompt(
+                no, ep_content, str(ep.get('summary') or ''),
+                priors, str(script.get('char_bible') or ''),
+                chars, cs_used, gen, seconds=15))
         else:
             final = prompt   # Seedance 2.0/2.5: 沿用基础中文画面提示词(非 H3 六段式)
         ref_used = [{'kind': 'char', 'path': p, 'char_name': (cs_used[i] if i < len(cs_used) else '')}
@@ -1428,7 +1453,7 @@ class ScriptOrch:
         #   h3s25=云端Seedance 2.5(0.36 算力/秒 × 秒数, 4~15s, 图≤9/视频≤3/音频≤3)
         engine = str(gen.get('engine') or 'doubao').strip().lower()
         # 2026-12-20: 追加 h3s26/happywan/pixverse(云端视频中转新增的 3 个云端模型)
-        if engine not in ('h3', 'h3s', 'h3s25', 'h3s26', 'happywan', 'pixverse', 'dbguest'):
+        if engine not in ('h3', 'h3s', 'h3s25', 'h3s26', 'happywan', 'pixverse', 'dbguest', 'rb'):
             engine = 'doubao'
         ttype = ('ai_h3s26' if engine == 'h3s26' else
                  ('ai_happywan' if engine == 'happywan' else
@@ -1438,11 +1463,38 @@ class ScriptOrch:
                      ('ai_h3' if engine == 'h3' else
                       ('ai_db_guest' if engine == 'dbguest' else 'video')))))))
         composed = self._episode_prompt(script, ep, gen, engine)
+        if engine == 'rb':
+            ttype = 'ai_rb'
         params = {'ratio': str(gen.get('ratio') or '16:9'), 'script_id': sid,
                   'script_role': 'ep_video', 'ep_id': int(ep_id),
                   # 剧本契约: 每集=一条 15 秒视频; 提示词不带时长文本, 不显式声明
                   # 会被 estimate_task 按 5s 兜底低估 3 倍配额
                   'duration': 15}
+        if engine == 'rb':
+            # RB 国内版任务(RunningHub H3 工作流)—— 2026-12-21 接进剧本模式逐集生成:
+            #   走 RH 账号额度(赠送桶/福利vip次数), **不占服务器算力**。
+            rb_preset = str(gen.get('rb_preset') or 'h3_fast').strip() or 'h3_fast'
+            if (rb_preset not in rb_h3.PRESETS
+                    or (rb_h3.PRESETS[rb_preset].get('kind') or 'video') != 'video'):
+                rb_preset = 'h3_fast'
+            if not composed['ref_images']:
+                # 4 个 RB 视频档位都是 Ref2VA(要参考图) —— 本集没有可用定妆照就别白跑
+                raise ValueError('RB 档位需要参考图: 本集没有可用定妆照 —— '
+                                 '先生成定妆照, 或换其它引擎')
+            params.update({
+                'rb_platform': 'rh_cn',
+                'rb_free': 1,                       # 只吃 RH 账号额度(不占服务器算力)
+                'rb_preset': rb_preset,
+                # 成片档位: 工作流固定 1.0 MP(720P 档), 1080P/2K/4K 是本机 ffmpeg 超分
+                'resolution': quality.tier_label(gen.get('resolution')),
+                'rb_params': {
+                    'prompt': composed['prompt'],
+                    'duration': 15,                 # 剧本契约: 每集一条 15 秒
+                    'aspectRatio': rb_h3.aspect_label(gen.get('ratio')),
+                    'quality': '1.0 MP',            # RB 固定 1.0 MP
+                },
+                'rb_plain': '0', 'rb_ws': '1', 'rb_browser': '0',
+            })
         if engine == 'doubao':
             # 清晰度档位与手动视频任务同口径: runner 注入分辨率意图 + 秒数配额
             # 按档位倍率准入 + 落盘后队列本地超分, 三处全读 params.resolution
@@ -1460,6 +1512,8 @@ class ScriptOrch:
         if composed['ref_images']:
             # 参考图上限: ai_h3 8 张, 豆包/豆包VIP通道/ai_h3s 9 张
             lj_max = {'h3s25': 10, 'h3s26': 10, 'happywan': 50, 'pixverse': 30}.get(engine, 9)
+            if engine == 'rb':
+                lj_max = rb_h3.preset_max_images(str(params.get('rb_preset') or '')) or 9
             params['ref_images'] = composed['ref_images'][:8 if engine == 'h3' else lj_max]
         tid = self._queue.add_task(ttype, composed['prompt'], '', params)
         self.store.update_episode(ep_id, status='submitted', video_task_id=tid,

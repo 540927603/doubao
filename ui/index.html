@@ -1373,13 +1373,19 @@
                           {value:'h3s25',label:'云端Seedance 2.5(' + powerPrice('ai_h3s25') + ' 算力/秒)'},
                           {value:'h3s26',label:'云端Seedance 2.6(' + powerPrice('ai_h3s26') + ' 算力/秒)'},
                           {value:'happywan',label:'云端HappyWan(' + powerPrice('ai_happywan') + ' 算力/秒)'},
-                          {value:'pixverse',label:'云端PixVerse V7(' + powerPrice('ai_pixverse') + ' 算力/秒)'}]"></x-select></div>
+                          {value:'pixverse',label:'云端PixVerse V7(' + powerPrice('ai_pixverse') + ' 算力/秒)'},
+                          {value:'rb',label:'RB国内版(RunningHub H3 · 走 RH 账号额度 · 不占算力)'}]"></x-select></div>
                       <div class="vf"><span class="lb hud">画面比例</span>
                         <x-select v-model="scr.genForm.ratio" :options="videoRatioOptions"></x-select></div>
                       <div class="vf"><span class="lb hud">人声</span>
                         <x-seg v-model="scr.genForm.sound" :options="[{value:'1',label:'要人声'},{value:'0',label:'静音'}]"></x-seg></div>
                       <div class="vf wide"><span class="lb hud">字幕</span>
                         <x-seg v-model="scr.genForm.subtitle" :options="[{value:'auto',label:'自动字幕'},{value:'none',label:'无字幕'}]"></x-seg></div>
+                    </div>
+                    <div class="v-attr-row mt12" v-show="scr.genForm && scr.genForm.engine==='rb'">
+                      <div class="vf"><span class="lb hud">RB 档位</span>
+                        <x-select v-model="scr.genForm.rb_preset" :options="scrRbPresetOptions"></x-select></div>
+                      <div class="vf wide"><div class="vhint" style="margin:0">RB 国内版: 走 RH 国内版账号额度(赠送桶/福利vip次数), 不占服务器算力 · 每集 15 秒 · 本集要有定妆照(至少 1 张参考图, 没有会直接报错不白跑) · 1080P 以上成片回来后在本机超分 · 按账号每日次数上限扣, 30 集请分批生成。</div></div>
                     </div>
                     <div class="v-attr-row mt12">
                       <div class="vf"><span class="lb hud">清晰度</span>
