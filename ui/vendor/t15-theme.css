@@ -3013,3 +3013,105 @@ html[data-theme="light"] .mn-step .mn-state.st-done { color: var(--ok-t); backgr
 html[data-theme="light"] .mn-step .mn-state.st-doing { color: var(--info-t); background: var(--info-b); border-color: var(--info-s); }
 html[data-theme="light"] .mn-step .mn-state.st-todo { color: #5b6478; background: rgba(15, 23, 42, .05); border-color: rgba(15, 23, 42, .10); }
 
+
+
+/* ═════════════════════════════════════════════════════════════
+   2026-12-21 第八批 UI 重整: 漫剧页 7 张横排卡 → 「现在该做什么」+ 2 个阶段面板
+   ------------------------------------------------------------
+   老结构: .mn-flow(grid, auto-fill) > .mn-step(卡片) ×7
+     · 7 张卡横排一屏, 视觉份量比页面上任何实际按钮都重;
+     · 只描述"流程", 不回答"我现在该点哪个按钮";
+     · 步骤元素的样式全挂在 .mn-step 后代选择器上, 换成横排"每步一行"要补一份。
+   新结构:
+     .mn-cur   「现在该做什么」结论条(第 N/7 步 + 一句话 + 直达按钮)
+     .mn-flow > .mn-stage(阶段面板) > .mn-row(每步一行)
+   .mn-flow 的 display 覆盖成 block(同特异性, 靠后生效)。 */
+.mn-flow { display: block; margin-top: 12px; }
+.mn-stage {
+  margin-top: 10px; border: 1px solid var(--line-soft); border-radius: 12px;
+  overflow: hidden; background: rgba(255, 255, 255, .015);
+}
+.mn-stage:first-child { margin-top: 0; }
+.mn-stage-hd {
+  display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap;
+  padding: 9px 13px; background: rgba(255, 255, 255, .035);
+  border-bottom: 1px solid var(--line-soft);
+}
+.mn-stage-no { font-size: 11px; font-weight: 900; font-family: var(--mono); color: #7fdcff; }
+.mn-stage-tt { font-size: 13px; font-weight: 800; color: var(--text); }
+.mn-stage-hint { font-size: 11px; color: var(--muted); line-height: 1.55; }
+.mn-row {
+  display: flex; gap: 11px; align-items: flex-start;
+  padding: 10px 13px; border-top: 1px solid var(--line-soft);
+}
+.mn-row:first-child { border-top: 0; }
+.mn-row:hover { background: rgba(0, 229, 192, .035); }
+.mn-row .mn-no {
+  flex: 0 0 auto; width: 22px; height: 22px; border-radius: 7px;
+  display: grid; place-items: center; font-size: 11px; font-weight: 900;
+  font-family: var(--mono); color: var(--muted); background: rgba(255, 255, 255, .08);
+  border: 1px solid var(--line-soft); margin-top: 1px;
+}
+.mn-row.st-done .mn-no { background: #2ee6a8; color: #062019; border-color: transparent; }
+.mn-row.st-todo .mn-no { background: rgba(255, 255, 255, .07); color: var(--muted2); }
+.mn-row .mn-bd { flex: 1 1 auto; min-width: 0; }
+.mn-row .mn-tt { font-size: 12.5px; font-weight: 780; color: var(--text); }
+.mn-row .mn-ds { font-size: 10.5px; line-height: 1.65; color: var(--muted); margin-top: 2px; }
+.mn-row .mn-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 5px; }
+.mn-row .mn-fee {
+  font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid transparent; white-space: nowrap;
+}
+.mn-row .mn-acts { flex: 0 0 auto; display: flex; gap: 6px; align-items: center; }
+.mn-row.st-done { background: rgba(16, 185, 129, .04); }
+.mn-row.st-doing { background: rgba(56, 189, 248, .05); }
+.mn-row.st-doing .mn-no {
+  background: #22b8ff; color: #04202c; border-color: transparent;
+  animation: mnNoPulse 1.5s ease-in-out infinite;
+}
+.mn-fee.fee-pow { color: #fcd34d; background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .3); }
+.mn-where { font-size: 10px; color: #7fdcff; opacity: .9; line-height: 1.5; }
+
+/* 「现在该做什么」结论条 */
+.mn-cur {
+  margin-top: 12px; padding: 11px 13px; border-radius: 12px;
+  border: 1px solid rgba(0, 229, 192, .32); background: rgba(0, 229, 192, .06);
+}
+.mn-cur.st-done { border-color: rgba(16, 185, 129, .3); background: rgba(16, 185, 129, .05); }
+.mn-cur-hd { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.mn-cur-tag {
+  font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+  color: #062019; background: #2ee6a8;
+}
+.mn-cur-no { font-size: 11px; font-weight: 800; font-family: var(--mono); color: var(--muted); }
+.mn-cur-tt { font-size: 13.5px; font-weight: 800; color: var(--text); }
+.mn-cur .mn-state {
+  display: inline-block; padding: 2px 9px; border-radius: 999px;
+  border: 1px solid transparent; font-size: 11px; font-weight: 700;
+  color: var(--muted); white-space: nowrap;
+}
+.mn-cur .mn-state.st-done { color: var(--ok-t); background: var(--ok-b); border-color: var(--ok-s); }
+.mn-cur .mn-state.st-doing { color: var(--info-t); background: var(--info-b); border-color: var(--info-s); }
+.mn-cur .mn-state.st-todo { color: var(--muted); background: rgba(255, 255, 255, .05); border-color: var(--line-soft); }
+.mn-cur-ds { font-size: 11.5px; line-height: 1.7; color: var(--muted); margin-top: 6px; }
+.mn-cur-acts { display: flex; align-items: center; gap: 8px; margin-top: 9px; flex-wrap: wrap; }
+.mn-cur-acts .spacer { flex: 1 1 auto; }
+
+/* 名词对照表(折叠展开) */
+.mn-gloss {
+  margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+  border: 1px dashed var(--line-soft); background: rgba(255, 255, 255, .02);
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 7px 16px;
+}
+.mn-gloss-item { display: flex; gap: 8px; align-items: baseline; font-size: 11px; line-height: 1.6; }
+.mn-gloss-item b { flex: 0 0 auto; color: #7fdcff; font-weight: 800; }
+.mn-gloss-item span { color: var(--muted); }
+
+html[data-theme="light"] .mn-stage { background: #fbfcfe; }
+html[data-theme="light"] .mn-stage-hd { background: #f3f6fa; }
+html[data-theme="light"] .mn-stage-no { color: #0369a1; }
+html[data-theme="light"] .mn-where { color: #0369a1; }
+html[data-theme="light"] .mn-cur { border-color: rgba(124, 92, 240, .35); background: #f5f0ff; }
+html[data-theme="light"] .mn-cur.st-done { border-color: rgba(16, 185, 129, .3); background: #f2fbf7; }
+html[data-theme="light"] .mn-gloss { background: #f8fafc; }
+html[data-theme="light"] .mn-gloss-item b { color: #0369a1; }

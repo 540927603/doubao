@@ -427,11 +427,11 @@ const app = createApp({
         // 客户在 EXE 本机登录自己的 RH国内/RH国际/爱思/Vidu 账号 → 凭据回传服务器 →
         // 总后台「Rb工作流」按代理商分页查看。平台各自独立二级页, 与原版平台页签一致。
         rbNavGroup(),
-        // 2026-11-19(旗舰独立位): 短剧/漫剧制作 = 小说创作 → 漫剧分镜 → 全局素材库 → 逐镜豆包视频
+        // 2026-11-19(旗舰独立位): 短剧/漫剧制作 = 小说创作 → 漫剧分镜 → 剧本资产库 → 逐镜豆包视频
         // (JingpinAI 3.3.0 同源移植, 一级独立菜单, 用户要求单独页)
         { key: 'manga', ico: 'book', label: '短剧/漫剧制作', solo: true },
         // 2026-12-11: 资产库独立入口(竞品同款顶级页)—— 复用短剧/漫剧页的
-        // 「全局素材库」子页, 不用新开一页(省一套 UI 维护), 但菜单上单列出来,
+        // 「剧本资产库」子页, 不用新开一页(省一套 UI 维护), 但菜单上单列出来,
         // 客户一眼能找到跨作品复用的角色/场景/道具。
         { key: 'manga_lib', ico: 'folder', label: '剧本资产库' },
         // 2026-11-25(短剧向导, 竞品带货/探店短剧同源移植): 3 步向导(识卖点→AI分镜→一键应用)
@@ -541,8 +541,8 @@ const app = createApp({
       // ── 工作台 ──
       // ── @素材引用(2026-11-26, 移植 test12): 提示词光标处插入 @图片N/@视频N/@音频N ──
       promptCaret: { s: null, e: null },   // 提示词 textarea 失焦时记忆的光标(点「@素材」按钮必失焦)
-      // ── 引入素材(2026-12-02): 一个浮层三个来源(本次素材 / 全局素材库 / 本地文件) ──
-      //    test12 的「引入素材 @」+ 本机全局素材库(al_list)接到一起, 各栏共用。
+      // ── 引入素材(2026-12-02): 一个浮层三个来源(本次素材 / 剧本资产库 / 本地文件) ──
+      //    test12 的「引入素材 @」+ 本机剧本资产库(al_list)接到一起, 各栏共用。
       assetPick: {
         open: false, tab: 'cur', ctx: null,   // ctx = 目标栏(表单/画布)的适配层
         libRows: [], libKind: '', libSearch: '', libLoading: false,
@@ -702,7 +702,7 @@ const app = createApp({
       // ── 短剧/漫剧(2026-11-19, JingpinAI 3.3.0 同源移植) ──
       // 三个子页签: novel 小说创作(七要素→大纲蓝图→逐章正文→docx/转漫剧)
       // works 漫剧作品(source=manga 分镜作品, 进 sb 工作台逐镜生成)
-      // lib 全局素材库(跨作品角色/场景/道具复用, 与 sb_assets 双向打通)
+      // lib 剧本资产库(跨作品角色/场景/道具复用, 与 sb_assets 双向打通)
       // 小说/素材全落本地 data.db; 大纲/正文走 chat 队列(豆包引擎纯本地执行);
       // nv_event 推送 + 3s 轮询兜底驱动详情页状态刷新。
       manga: {
@@ -728,7 +728,7 @@ const app = createApp({
         // 转漫剧后的「下一步」引导(2026-12-20: 客户说漫剧制作看不懂)
         nextDlg: { show: false, pid: 0, title: '', chapters: 0, truncated: false },
         presets: [], presetsLoading: false,
-        // ── 全局素材库 ──
+        // ── 剧本资产库 ──
         libRows: [], libKind: '', libSearch: '', libLoading: false,
         libSel: {},             // 素材库多选导入: 勾选 id→true(2026-11-26)
         libToProjDlg: false, libToProjRows: [], libToProjLoading: false,
@@ -741,6 +741,7 @@ const app = createApp({
         pullRows: [],           // 收藏弹窗里的分镜作品候选(sb_projects 全量)
         _mkTitle: '',           // 转漫剧弹窗里来源书名(占位符展示用)
         _mkNovel: null,         // 转漫剧弹窗的目标小说(不在列表里时单独兜底, 不污染 novels)
+        glossaryOpen: false,    // 名词对照表展开(2026-12-21 第八批 UI 重整)
       },
       // ── 无限画布(2026-11-05): 分镜板拖拽编排 → 拼提示词 → 复用豆包视频链路建单 ──
       // 数据口径与服务端 CanvasProject 对齐: 节点={id,x,y,title,prompt,duration,
@@ -4856,7 +4857,7 @@ const app = createApp({
       }
       // 2026-12-11: 短剧/漫剧制作 与 剧本资产库 共用同一页(不同子页签)。
       // 同页再点另一个入口时不能直接 return, 得把子页签切回去,
-      // 否则点「短剧/漫剧制作」还停在「全局素材库」页签上。
+      // 否则点「短剧/漫剧制作」还停在「剧本资产库」页签上。
       if (state.page === p) {
         if (p === 'manga') { state.manga.tab = 'novel'; }
         else if (p === 'manga_lib') { state.manga.tab = 'lib'; }
@@ -4874,7 +4875,7 @@ const app = createApp({
           || p === 'ai_happywan' || p === 'ai_pixverse') loadPowerSummary();
       // 2026-12-06: 无限量视频专区 —— 档位由中转下发, 进页拉一次(每次进页刷新, 档位变了立刻生效)
       if (p === 'drama') drEnter();
-      // 剧本资产库: 跳到短剧/漫剧页的「全局素材库」子页(独立菜单 → 同页不同 tab)
+      // 剧本资产库: 跳到短剧/漫剧页的「剧本资产库」子页(独立菜单 → 同页不同 tab)
       if (p === 'manga_lib') { state.manga.tab = 'lib'; state.page = 'manga'; return; }
       // 2026-12-13: RB工作流 —— 平台页带入该平台, 拉账号/模型/开关
       if (p && p.indexOf('rb_') === 0) {
@@ -4947,7 +4948,7 @@ const app = createApp({
       else if (p === 'svparse') { svpHist(); }
       // 2026-11-18(剧本分镜): 拉作品列表(工作台开着回来还在原作品里)
       else if (p === 'sb') { sbEnter(); }
-      // 2026-11-19(短剧/漫剧): 小说创作 + 漫剧作品 + 全局素材库(JingpinAI 同源)
+      // 2026-11-19(短剧/漫剧): 小说创作 + 漫剧作品 + 剧本资产库(JingpinAI 同源)
       else if (p === 'manga') { mnEnter(); }
       // 2026-11-25(短剧向导): 带货短剧/探店短剧 3 步向导(切换 kind 时重置流程)
       else if (p === 'dsd' || p === 'tds') { dsdEnter(p); }
@@ -8157,11 +8158,11 @@ const app = createApp({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 引入素材(2026-12-02): test12「引入素材 @」+ 本机全局素材库(al_list)
+    // 引入素材(2026-12-02): test12「引入素材 @」+ 本机剧本资产库(al_list)
     // ══════════════════════════════════════════════════════════════════
     // 一个浮层, 三个来源:
     //   本次素材 —— 当前这一栏已挂的参考图/视频/音频, 点一下插 @图片N/@视频N/@音频N
-    //   素材库   —— 本机全局素材库(跨作品复用), 点一下「挂上去 + 插编号」
+    //   素材库   —— 本机剧本资产库(跨作品复用), 点一下「挂上去 + 插编号」
     //   本地文件 —— 选本地图, 挂上去 + 插编号(一步到位, 不用先加参考图再点 @)
     // 各栏语义不同(表单类插编号 / 画布加角色卡 / 分镜用 @资产名), 由 ctx 适配层收口。
     const ASSET_KIND_CN = { image: '图片', video: '视频', audio: '音频', char: '角色' };
@@ -8312,7 +8313,7 @@ const app = createApp({
 
     // 剧本分镜的一镜: 按**名字**引用作品资产(@名字), 不是编号 —— 服务端 expand_refs
     // 会把 @名字 展开成「名字(视觉描述)」并把资产图挂进参考图; 作品资产从
-    // 「从素材库导入」进, 所以这一栏不接全局素材库(候选只列作品资产)。
+    // 「从素材库导入」进, 所以这一栏不接剧本资产库(候选只列作品资产)。
     function assetCtxSb() {
       const sb = state.sb;
       if (!sb || !sb.sDlg) return null;
@@ -8435,7 +8436,7 @@ const app = createApp({
         out.push({ key: 'c' + it.kind + it.i, src: 'cur', kind: it.kind, i: it.i,
           tag, name, thumb: it.thumb || '' });
       });
-      if (ctx && ctx.noLib) return out;   // 分镜那栏只认作品资产, 不列全局素材库
+      if (ctx && ctx.noLib) return out;   // 分镜那栏只认作品资产, 不列剧本资产库
       (ap.libRows || []).forEach(a => {
         const name = a.name || '';
         const blob = ((a.name || '') + ' ' + (a.description || '') + ' ' + (a.visual_prompt || '')).toLowerCase();
@@ -11446,6 +11447,8 @@ const app = createApp({
       const shotRun = liveShots.filter(s => s.status === 'queued' || s.status === 'processing').length;
       const shotKnown = (work && Number(work.shot_count)) || shotAll;
       const S = [];
+      // 跨页步骤的操作位置说明(本轮菜单结构不动, 必须写清去哪个菜单找, 否则客户以为功能不见了)
+      const WHERE_SB = '在左侧菜单「分镜工作台 → 剧本分镜」里操作';
 
       S.push({
         key: 'novel', no: 1, title: '写小说设定',
@@ -11465,7 +11468,7 @@ const app = createApp({
       S.push({
         key: 'bp', no: 2, title: '生成全书大纲',
         desc: 'AI 按你的设定先排出章节结构 —— 这一步只排结构，不写正文',
-        fee: 'dou', feeText: '用豆包号额度',
+        fee: 'dou', feeText: '用豆包额度',
         state: bpDoing ? 'doing' : (bpDone ? 'done' : 'todo'),
         stateText: bpDoing ? '生成中…' : (bpDone ? '大纲已生成' : (proj ? '待生成' : '先完成第 1 步')),
         actText: bpDone ? '看 / 改大纲' : (proj ? '生成大纲' : ''),
@@ -11482,7 +11485,7 @@ const app = createApp({
       S.push({
         key: 'text', no: 3, title: '逐章写正文',
         desc: '按大纲一章一章写正文，中途可停、随时能改',
-        fee: 'dou', feeText: '用豆包号额度',
+        fee: 'dou', feeText: '用豆包额度',
         state: cc ? (cd >= cc ? 'done' : 'doing') : 'todo',
         stateText: cc ? ('已写 ' + cd + ' / ' + cc + ' 章') : (proj ? '待生成' : '先做第 2 步'),
         actText: (proj && cc && cd < cc) ? '批量写正文' : '',
@@ -11504,8 +11507,9 @@ const app = createApp({
 
       S.push({
         key: 'split', no: 5, title: '把正文拆分镜',
-        desc: '正文切成一句一镜, 每镜 15 秒: 免费拆镜(按标点切句, 本机完成零扣费) / AI 分镜(更准, 扣服务器算力)',
+        desc: '把正文切成一句一镜, 每镜 15 秒。「免费拆镜」按标点切句, 本机完成零扣费;「AI 分镜」更准但扣服务器算力',
         fee: 'mix', feeText: '免费 或 扣算力',
+        where: WHERE_SB,
         state: shotKnown ? 'done' : 'todo',
         stateText: shotKnown ? ('已拆 ' + shotKnown + ' 镜') : (pid ? '还没拆' : '先做第 4 步'),
         actText: pid ? '免费拆镜' : '',
@@ -11515,11 +11519,12 @@ const app = createApp({
 
       S.push({
         key: 'video', no: 6, title: '逐镜生成视频',
-        desc: '每一镜单独出一条视频：走豆包号，或用云端算力',
-        fee: 'mix', feeText: '豆包额度 或 算力',
+        desc: '每一镜单独出一条视频: 默认走豆包号额度(不扣算力); 换 H3 / Seedance 引擎才按次扣算力',
+        fee: 'dou', feeText: '用豆包额度',
+        where: WHERE_SB,
         state: shotAll ? (shotDone >= shotAll ? 'done' : (shotRun ? 'doing' : 'todo')) : 'todo',
         stateText: shotAll ? ('已出 ' + shotDone + ' / ' + shotAll + ' 条') : (pid ? '还没发起' : '先做第 5 步'),
-        actText: pid ? '去逐镜发起' : '',
+        actText: pid ? '去批量发起视频' : '',
         primary: !!pid && !!shotAll && shotDone < shotAll,
         act: function () { mnGoSb(pid); }
       });
@@ -11528,13 +11533,63 @@ const app = createApp({
         key: 'export', no: 7, title: '导出成片',
         desc: '把分镜拼成一条完整视频，导出剪映草稿',
         fee: 'free', feeText: '免费',
+        where: WHERE_SB,
         state: (shotAll && shotDone >= shotAll) ? 'done' : 'todo',
         stateText: (shotAll && shotDone >= shotAll) ? '可以导出了' : '等视频出完',
-        actText: pid ? '去导出' : '',
+        actText: pid ? '去导出成片' : '',
         primary: false,
         act: function () { mnGoSb(pid); }
       });
-      return S;
+      // ── 第八批 UI 重整(2026-12-21): 7 张横排卡 → 2 个阶段面板 + 「现在该做什么」结论条 ──
+      //   客户原话: "短剧/漫剧制作那个菜单里面的所有功能都很难用, 特别是漫剧里面的,
+      //              根本都看不懂, 也不知道每个功能是干嘛的, 位置对不对"
+      //   老结构的问题:
+      //     · 7 张卡横排一屏, 视觉份量比页面上任何实际按钮都重, 却只描述"流程"不回答"我现在点哪";
+      //     · 收费说法四种混用(免费 / 扣算力 / 豆包额度 或 算力 / 免费 或 扣算力);
+      //     · 跨页步骤(拆分镜 / 逐镜视频 / 导出)点了会跳去另一个菜单, 客户以为功能不见了。
+      //   新结构:
+      //     1) 阶段①写剧本(3 步) / 阶段②做分镜成片(4 步), 每步一行 —— 这步干嘛 / 收不收钱 / 现在到哪;
+      //     2) 页首给结论「现在该做第几步 + 点哪个按钮」, 不用客户自己扫;
+      //     3) 收费角标统一三档: 免费 / 用豆包额度 / 扣算力;
+      //     4) 跨页步骤标明"在左侧菜单「分镜工作台 → 剧本分镜」里操作"。
+      //   状态全部来自真实数据(小说 / 大纲 / 章节 / 作品 / 分镜), 不写死。
+      const stages = [
+        { key: 'write', no: '阶段①', title: '写剧本',
+          hint: '写设定 / 排大纲 / 写正文 —— 编辑全免费, AI 生成花你自己豆包号的额度(不扣服务器算力)',
+          steps: S.slice(0, 3) },
+        { key: 'make', no: '阶段②', title: '做分镜成片',
+          hint: '拆镜免费, AI 分镜扣算力, 逐镜视频走豆包号额度 —— 后面 3 步都在「剧本分镜」工作台里做',
+          steps: S.slice(3) }
+      ];
+      // 「现在该做什么」: 取第一个没做完的步骤(正在做的排在最前)
+      let cur = null;
+      for (const s of S) { if (s.state !== 'done') { cur = s; break; } }
+      if (!cur) cur = S[S.length - 1];
+      const c = {
+        no: cur.no, total: S.length, title: cur.title, tip: cur.desc,
+        state: cur.state, stateText: cur.stateText, where: cur.where || '',
+        actText: cur.actText || '', act: cur.act,
+        act2Text: cur.act2Text || '', act2: cur.act2
+      };
+      // 这一步只有次按钮 → 次按钮顶上来当主按钮(别让结论条空着)
+      if (!c.actText && c.act2Text) {
+        c.actText = c.act2Text; c.act = c.act2; c.act2Text = ''; c.act2 = null;
+      }
+      return { stages: stages, cur: c };
+    }
+    // 名词对照表(2026-12-21 第八批): 新客户的卡点不是功能少, 是不知道这些词什么意思。
+    // 折叠在漫剧页右上角「名词对照表」按钮里, 想看才展开, 不占版面。
+    function mnGlossary() {
+      return [
+        { k: '分镜', v: '把一段正文拆成一个个画面, 每个画面就是一"镜"' },
+        { k: '镜头', v: '分镜表里的一行 = 一个镜头 = 一条视频' },
+        { k: '资产', v: '角色 / 场景 / 道具, 放进资产库, 分镜里用 @名字 引用' },
+        { k: '基准图', v: '资产的参考图, 发起视频时自动挂给豆包, 保证全片形象一致' },
+        { k: '首帧', v: '每镜视频的第一帧图, 可以先批量出图, 起始画面更稳' },
+        { k: '豆包额度', v: '你自己登录的豆包账号的额度, 用它生成不扣服务器算力' },
+        { k: '算力', v: '服务器的扣费余额, 只有 AI 分镜 / AI 绘图这类服务器侧操作才扣它' },
+        { k: '一键成片', v: '全自动流水线: AI分镜 → 自动出资产图 → 逐镜视频 → 导出, 其中只有 AI 分镜那步扣算力' }
+      ];
     }
     function mnGoSb(pid) {
       if (!pid) return;
@@ -11566,7 +11621,7 @@ const app = createApp({
           mnWorks();
         });
     }
-    // ── 全局素材库(lib_assets, 与 sb_assets 双向打通) ──
+    // ── 剧本资产库(lib_assets, 与 sb_assets 双向打通) ──
     async function mnLib() {
       const mg = state.manga;
       mg.libLoading = true;
@@ -11604,7 +11659,7 @@ const app = createApp({
     }
     function mnLibDel(a) {
       askConfirm({ title: '删除素材', danger: true, okText: '删除',
-        message: '从全局素材库删除「' + (a.name || '') + '」?\n只删素材库记录, 不影响各作品里已引用的资产。' })
+        message: '从剧本资产库删除「' + (a.name || '') + '」?\n只删素材库记录, 不影响各作品里已引用的资产。' })
         .then(async yes => {
           if (!yes) return;
           const r = await callApi('al_delete', a.id);
@@ -11652,7 +11707,7 @@ const app = createApp({
       const r = await callApi('al_pull_from_project', pid);
       if (!r.ok) return toast(r.msg || '收藏失败', 'error');
       state.manga.libPullDlg = false;
-      toast('已收藏 ' + ((r.data && r.data.count) || 0) + ' 条素材到全局素材库', 'success');
+      toast('已收藏 ' + ((r.data && r.data.count) || 0) + ' 条素材到剧本资产库', 'success');
       mnLib();
     }
     // 素材库多选 → 导入分镜作品(2026-11-26): 点卡片勾选, 再选目标作品落库
@@ -13516,7 +13571,7 @@ const app = createApp({
              mnChOpen, mnChSave, mnChDel, mnChGen,
              mnStartAll, mnStopAuto, mnExport, mnMkOpen, mnMkSave,
              mnNextSplit, mnNextAi, mnNextClose,
-             mnFlowSteps, mnGoSb, mnGoSplit,
+             mnFlowSteps, mnGlossary, mnGoSb, mnGoSplit,
              mnWorks, mnWorksOpen, mnWorksDel,
              mnLib, mnLibOpen, mnLibSave, mnLibDel, mnLibImg,
              mnLibToggle, mnLibSelCount, mnLibToProjOpen, mnLibToProjGo,

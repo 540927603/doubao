@@ -1005,7 +1005,7 @@
               <span class="counter" :class="{over: (typeForms[page].prompt || '').length >= typePromptMax}">{{ (typeForms[page].prompt || '').length }} / {{ typePromptMax }}</span>
             </div>
 
-            <!-- 引入素材(2026-12-02, 移植 test12「引入素材 @」+ 接本机全局素材库):
+            <!-- 引入素材(2026-12-02, 移植 test12「引入素材 @」+ 接本机剧本资产库):
                  一个浮层三个来源 —— 本次已挂素材 / 素材库 / 本地文件;
                  选中即「挂到参考图 + 在提示词光标处插 @图片N」。 -->
             <div class="mt8" v-if="promptRefPageOn()">
@@ -3769,7 +3769,7 @@
                 <div class="panel-hd"><span class="t">资产库</span>
                   <span class="sub">分镜里用 @名字 引用 · 发起视频时自动展开成视觉描述并挂参考图</span>
                   <span class="right">
-                    <button class="btn sm" @click="sbLibImportOpen" title="从全局素材库勾选导入: 同名同类型跳过, 图复制成作品独立副本">
+                    <button class="btn sm" @click="sbLibImportOpen" title="从剧本资产库勾选导入: 同名同类型跳过, 图复制成作品独立副本">
                       <x-ico n="download" :s="13"></x-ico>从素材库导入</button>
                     <button class="btn sm" @click="sbGenAssetImages" :disabled="sb.assetImgBusy || sb.assets.some(a => a.img_task_id)"
                             title="AI 绘图给没有基准图的资产逐张生成(按张扣算力, 不占豆包账号); 补齐后点「匹配@素材」即可自动挂到分镜">
@@ -3822,9 +3822,9 @@
                     </template></span>
                   <span class="right">
                     <span class="chip" v-if="sb.shots.length">共 {{ sb.shots.length }} 镜(上限 30)</span>
-                    <!-- 免费: 纯本地正则切句, 零调用零扣费(2026-12-20 给按钮标上"免费") -->
-                    <button class="btn sm" @click="sbSplitOpen" title="免费: 按句末标点/换行把剧本正文拆成一镜一句, 每镜固定 15 秒(豆包单镜物理出片 15 秒, 拆完可逐镜改成 4~15 秒)">
-                      <x-ico n="scissors" :s="13"></x-ico>按标点拆镜(免费)</button>
+                    <!-- 2026-12-21(第八批): 这里原来还有第二个「按标点拆镜(免费)」按钮, 和工作台头部
+                         的「免费拆镜」是同一个函数(sbSplitOpen) —— 同一个功能两个名字两个位置, 客户
+                         以为要点两次。删掉重复入口, 只留头部那一个(带「免费」角标, 更醒目)。 -->
                     <button class="btn sm" :disabled="sb.matchBusy" @click="sbMatchAssetsAll"
                             title="免费: 扫全部 @引用, 把有基准图的资产图自动挂成对应镜的参考图">
                       <x-ico n="wand" :s="13"></x-ico>{{ sb.matchBusy ? '匹配中…' : '匹配@素材' }}</button>
@@ -4283,7 +4283,7 @@
             </div>
             <div class="tbl-empty" v-if="sb.libLoading" style="margin-top:12px">素材加载中…</div>
             <div class="tbl-empty" v-else-if="!sbLibFiltered().length" style="margin-top:12px">
-              {{ sb.libRows.length ? '没有匹配的素材' : '全局素材库还没有这类素材 · 到「短剧/漫剧 → 全局素材库」添加后再来导入' }}</div>
+              {{ sb.libRows.length ? '没有匹配的素材' : '剧本资产库还没有这类素材 · 到「短剧/漫剧 → 剧本资产库」添加后再来导入' }}</div>
             <div v-else class="sb-asset-grid" style="margin-top:12px; max-height:42vh; overflow:auto">
               <div class="sb-asset" v-for="a in sbLibFiltered()" :key="a.id"
                    :class="{sel: sb.libSel[a.id]}" style="cursor:pointer" @click="sbLibToggle(a)">
@@ -4611,48 +4611,80 @@
         <!-- 页: 短剧/漫剧(2026-11-19, JingpinAI 3.3.0 同源移植)。
              三个子页签: 小说创作(七要素→大纲蓝图→逐章正文→docx/转漫剧) /
              漫剧作品(source=manga 分镜作品, 进 sb 工作台逐镜生成) /
-             全局素材库(跨作品角色/场景/道具复用, 与 sb_assets 双向打通)。
+             剧本资产库(跨作品角色/场景/道具复用, 与 sb_assets 双向打通)。
              大纲/正文走 chat 队列复用现役豆包引擎(纯本地不经服务器算力);
              TTS 模块按需求不移植。 -->
         <div v-else-if="page==='manga'" class="page">
           <div class="panel panel-pad mb12">
-            <div class="panel-hd"><span class="t">短剧 / 漫剧</span>
-              <span class="sub">小说创作 → 大纲蓝图 → 逐章正文 → 一键转漫剧 → 分镜逐镜生成</span>
+            <div class="panel-hd"><span class="t">短剧 / 漫剧制作</span>
+              <span class="sub">一条线做完: 写小说 → 拆分镜 → 逐镜出视频 → 导出成片</span>
               <span class="right">
-                <span class="chip ok"><span class="d"></span>小说 / 素材编辑全免费</span>
-                <span class="chip gold"><span class="d"></span>正文走本机豆包队列</span>
+                <span class="chip ok"><span class="d"></span>编辑 · 拆镜 · 导出 免费</span>
+                <span class="chip"><span class="d"></span>AI 生成用豆包额度</span>
+                <span class="chip gold"><span class="d"></span>AI 分镜扣算力</span>
+                <button class="btn sm ghost" @click="manga.glossaryOpen = !manga.glossaryOpen">
+                  <x-ico n="info" :s="13"></x-ico>名词对照表</button>
               </span>
             </div>
-            <div class="seg mt8">
-              <button class="seg-i" :class="{on: manga.tab==='novel'}" @click="manga.tab='novel'">📖 小说创作</button>
-              <button class="seg-i" :class="{on: manga.tab==='works'}" @click="manga.tab='works'; mnWorks()">🎬 漫剧作品</button>
-              <button class="seg-i" :class="{on: manga.tab==='lib'}" @click="manga.tab='lib'; mnLib()">🗂 全局素材库</button>
+            <!-- 名词对照表(2026-12-21 第八批 UI 重整): 新客户的卡点不是功能少, 是不知道这些词啥意思。
+                 折叠在右上角按钮后面, 想看才展开, 不占版面。 -->
+            <div class="mn-gloss" v-if="manga.glossaryOpen">
+              <div class="mn-gloss-item" v-for="g in mnGlossary()" :key="g.k">
+                <b>{{ g.k }}</b><span>{{ g.v }}</span>
+              </div>
             </div>
-            <!-- 流程步骤条(2026-12-20 客户第二次反馈「还是看不懂」):
-                 原来这里只有一堵 ①②③ 的文字墙 → 改成 7 张卡片, 每张写清
-                 这一步做什么 / 收什么钱 / 现在到哪一步 / 点了直接跳过去。
+            <div class="seg mt8">
+              <button class="seg-i" :class="{on: manga.tab==='novel'}" @click="manga.tab='novel'">📖 写小说</button>
+              <button class="seg-i" :class="{on: manga.tab==='works'}" @click="manga.tab='works'; mnWorks()">🎬 漫剧作品</button>
+              <button class="seg-i" :class="{on: manga.tab==='lib'}" @click="manga.tab='lib'; mnLib()">🗂 剧本资产库</button>
+            </div>
+            <!-- 「现在该做什么」(2026-12-21 第八批): 原来 7 张卡横排在页首, 份量比任何实际按钮都重,
+                 客户得自己扫一遍判断下一步该点哪。这里直接给结论 + 一个直达按钮。 -->
+            <div class="mn-cur" :class="'st-' + mnFlowSteps().cur.state">
+              <div class="mn-cur-hd">
+                <span class="mn-cur-tag">现在该做</span>
+                <span class="mn-cur-no">第 {{ mnFlowSteps().cur.no }} / {{ mnFlowSteps().cur.total }} 步</span>
+                <span class="mn-cur-tt">{{ mnFlowSteps().cur.title }}</span>
+                <span class="mn-state" :class="'st-' + mnFlowSteps().cur.state">{{ mnFlowSteps().cur.stateText }}</span>
+              </div>
+              <div class="mn-cur-ds">{{ mnFlowSteps().cur.tip }}</div>
+              <div class="mn-cur-acts">
+                <span class="mn-where" v-if="mnFlowSteps().cur.where">{{ mnFlowSteps().cur.where }}</span>
+                <span class="spacer"></span>
+                <button class="btn primary" v-if="mnFlowSteps().cur.actText" @click="mnFlowSteps().cur.act()">{{ mnFlowSteps().cur.actText }}</button>
+                <button class="btn sm ghost" v-if="mnFlowSteps().cur.act2Text" @click="mnFlowSteps().cur.act2 && mnFlowSteps().cur.act2()">{{ mnFlowSteps().cur.act2Text }}</button>
+              </div>
+            </div>
+            <!-- 两个阶段面板(替代原来 7 张横排卡): 阶段①写剧本 3 步 / 阶段②做分镜成片 4 步。
+                 每步一行: 这步干嘛 / 收不收钱 / 现在到哪 / 点了去哪。
                  状态全部来自真实数据(小说/大纲/章节/作品/分镜), 不写死。 -->
             <div class="mn-flow">
-              <div v-for="s in mnFlowSteps()" :key="s.key" class="mn-step" :class="'st-' + s.state">
-                <div class="mn-hd">
+              <div class="mn-stage" v-for="st in mnFlowSteps().stages" :key="st.key">
+                <div class="mn-stage-hd">
+                  <span class="mn-stage-no">{{ st.no }}</span>
+                  <span class="mn-stage-tt">{{ st.title }}</span>
+                  <span class="mn-stage-hint">{{ st.hint }}</span>
+                </div>
+                <div class="mn-row" v-for="s in st.steps" :key="s.key" :class="'st-' + s.state">
                   <span class="mn-no">{{ s.no }}</span>
-                  <span class="mn-state" :class="'st-' + s.state">{{ s.stateText }}</span>
-                </div>
-                <div class="mn-tt">{{ s.title }}</div>
-                <div class="mn-ds">{{ s.desc }}</div>
-                <div class="mn-tags">
-                  <span class="mn-fee" :class="'fee-' + s.fee">{{ s.feeText }}</span>
-                </div>
-                <div class="mn-acts">
-                  <button v-if="s.actText" class="btn sm" :class="{primary: s.primary}" @click="s.act()">{{ s.actText }}</button>
-                  <button v-if="s.act2Text" class="btn sm ghost" @click="s.act2 && s.act2()">{{ s.act2Text }}</button>
+                  <div class="mn-bd">
+                    <div class="mn-tt">{{ s.title }}</div>
+                    <div class="mn-ds">{{ s.desc }}</div>
+                    <div class="mn-tags">
+                      <span class="mn-fee" :class="'fee-' + s.fee">{{ s.feeText }}</span>
+                      <span class="mn-where" v-if="s.where">{{ s.where }}</span>
+                    </div>
+                  </div>
+                  <div class="mn-acts">
+                    <button v-if="s.actText" class="btn sm" :class="{primary: s.primary}" @click="s.act()">{{ s.actText }}</button>
+                    <button v-if="s.act2Text" class="btn sm ghost" @click="s.act2 && s.act2()">{{ s.act2Text }}</button>
+                  </div>
                 </div>
               </div>
             </div>
             <div class="vhint mt8" style="line-height:1.8">
-              <b>怎么收费：</b>写小说、转漫剧、按标点拆镜、导出全<b>免费</b>；
-              生成大纲和正文用<b>你自己豆包号的额度</b>（不扣服务器算力）；
-              只有「AI 分镜」和云端出片才<b>扣服务器算力</b>。
+              <b>怎么收费：</b>标着<b>免费</b>的完全不扣任何额度；标着<b>用豆包额度</b>的花你自己豆包号的额度（不扣服务器算力）；
+              只有标着<b>扣算力</b>的（AI 分镜 / AI 绘图）才扣服务器余额。
             </div>
             <div class="vrow mt8">
               <div class="vf" style="min-width:220px"><span class="lb">发起豆包号</span>
@@ -4831,10 +4863,10 @@
             </div>
           </template>
 
-          <!-- ═══ 子页签: 全局素材库 ═══ -->
+          <!-- ═══ 子页签: 剧本资产库(与左侧菜单同名) ═══ -->
           <template v-else>
             <div class="panel panel-pad">
-              <div class="panel-hd"><span class="t">全局素材库</span>
+              <div class="panel-hd"><span class="t">剧本资产库</span>
                 <span class="sub">角色 / 场景 / 道具跨作品复用 · 分镜作品资产可一键收藏进来 · 发起视频时自动挂参考图</span>
                 <span class="right">
                   <button class="btn sm" @click="mnLib"><x-ico n="refresh" :s="14"></x-ico>刷新</button>
@@ -5011,7 +5043,7 @@
           <!-- ── 弹窗: 从分镜作品收藏 ── -->
           <x-modal v-model="manga.libPullDlg" title="从分镜作品收藏资产" width="520px">
             <div class="dim" style="font-size:12px; line-height:1.7; margin-bottom:10px">
-              把某个剧本分镜作品里的全部角色 / 场景 / 道具一键收藏进全局素材库,
+              把某个剧本分镜作品里的全部角色 / 场景 / 道具一键收藏进剧本资产库,
               同名同类型只更新不重复建 — 其它作品即可直接复用。
             </div>
             <label class="field"><span class="lb">选择分镜作品</span>
@@ -7949,7 +7981,7 @@
   </div>
   <div class="sb-ctx-mask" v-if="sb.cm.show" @mousedown="sbCmClose" @contextmenu.prevent="sbCmClose"></div>
 
-  <!-- 引入素材浮层(2026-12-02, 移植 test12「引入素材 @」+ 接本机全局素材库):
+  <!-- 引入素材浮层(2026-12-02, 移植 test12「引入素材 @」+ 接本机剧本资产库):
        三个来源 —— 本次已挂素材 / 素材库 / 本地文件;
        选中即「挂到参考图 + 在提示词光标处插 @图片N」。画布那栏走角色卡, 服务端统一编号。 -->
   <div class="asset-pop" v-if="assetPick.open" :style="{ left: assetPick.x + 'px', top: assetPick.y + 'px' }">
@@ -8006,7 +8038,7 @@
       </div>
       <div class="asset-empty" v-if="assetPick.libLoading">素材加载中…</div>
       <div class="asset-empty" v-else-if="!assetLibFiltered().length">
-        素材库里还没有这类素材 —— 到「短剧/漫剧 → 全局素材库」添加后再来引入
+        素材库里还没有这类素材 —— 到「短剧/漫剧 → 剧本资产库」添加后再来引入
       </div>
       <button class="asset-item" type="button" v-for="a in assetLibFiltered()" :key="a.id"
               @mousedown.prevent="assetPickLib(a)" :disabled="assetPick.busy">
