@@ -168,11 +168,18 @@
   .btn-fee.fee-dou.lg { font-size: 11px; }
   html[data-theme="light"] .btn-fee.fee-pow.lg { color: #92400e; background: rgba(245, 158, 11, .18); border-color: rgba(245, 158, 11, .45); }
   /* 主按钮(渐变底)上的算力角标: 换成实心琥珀小药丸 + 深棕字, 深浅两套主题都一眼看清 */
-  .btn.primary .btn-fee.lg, .btn.orch .btn-fee.lg {
+  .btn.primary .btn-fee.fee-pow.lg, .btn.orch .btn-fee.fee-pow.lg {
     color: #7c2d12; background: #fcd34d; border-color: rgba(124, 45, 18, .28); text-shadow: none;
   }
-  html[data-theme="light"] .btn.primary .btn-fee.lg,
-  html[data-theme="light"] .btn.orch .btn-fee.lg { color: #7c2d12; background: #fcd34d; }
+  html[data-theme="light"] .btn.primary .btn-fee.fee-pow.lg,
+  html[data-theme="light"] .btn.orch .btn-fee.fee-pow.lg { color: #7c2d12; background: #fcd34d; }
+  /* 主按钮上的「免费」「豆包额度」角标: 改成实心薄荷/天蓝药丸 + 深色字, 紫底上也看得清 */
+  .btn.primary .btn-fee.fee-free.lg, .btn.orch .btn-fee.fee-free.lg {
+    color: #0b3d2c; background: #a7f3d0; border-color: rgba(11, 61, 44, .25); text-shadow: none;
+  }
+  .btn.primary .btn-fee.fee-dou.lg, .btn.orch .btn-fee.fee-dou.lg {
+    color: #0c4a6e; background: #bae6fd; border-color: rgba(12, 74, 110, .25); text-shadow: none;
+  }
   /* 提交按钮旁边的算力角标(不塞进按钮里, 免得把主按钮撑宽) */
   .fee-out { margin-left: 0; margin-right: -4px; flex: 0 0 auto; }
   /* 选引擎弹窗: 每张引擎卡上写明"这次一共扣多少算力" */
@@ -3999,7 +4006,7 @@
                   </div>
                   <div class="vhint" style="margin-top:8px">
                     <b>一键成片</b>按这个顺序自动跑: 剧本正文 → <b>AI 分镜</b>(每镜 15 秒) → <b>自动出资产概念图</b>(角色/场景/道具, 自动整理进资产库) → <b>逐镜生成视频</b> → <b>导出剪映草稿 + 本地拼接</b>。分镜表里已经有内容时会跳过「AI 分镜」那一步。<br>
-                    服务器算力只花在两处: <b>AI分镜扣算力</b>(按次)和资产概念图(按张), 金额已经算在按钮角标上; 逐镜视频按所选引擎计费, 总额在配置弹窗里写清。
+                    服务器算力只花在两处: <b>AI分镜扣算力</b>(按次)和资产概念图(按张, 张数要等 AI 分镜跑完、资产生成出来才知道)。按钮角标是<b>已知部分</b>; 逐镜视频按所选引擎计费, 总额在配置弹窗里写清。
                   </div>
                   <div class="sb-orch-bar" v-if="sb.orch.running || sb.orch.stage === 'done' || sb.orch.stage === 'failed'">
                     <div class="bar"><div class="fill" :class="{err: sb.orch.stage === 'failed'}"
@@ -4056,7 +4063,7 @@
                         <button class="lnk" @click="sbAssetOpen(sb.assetTab, a)">编辑</button>
                         <button class="lnk" @click="sbVariantOpen(a)" title="形态: 同一个角色在不同镜段换装(西装/婚纱…), 每个形态一张基准图, 形态2+ 可锁住形态1的脸">
                           形态</button>
-                        <button class="lnk" v-if="!a.image_path && !a.img_task_id" :disabled="!!sb.assetImgBusy[a.id]" @click="sbGenOneAssetImage(a)" title="AI 绘图生成一张基准图(按张扣算力, 不占豆包账号), 发起视频时才会作为参考图发给豆包">补基准图</button>
+                        <button class="lnk" v-if="!a.image_path && !a.img_task_id" :disabled="!!sb.assetImgBusy[a.id]" @click="sbGenOneAssetImage(a)" title="AI 绘图生成一张基准图(按张扣算力, 不占豆包账号), 发起视频时才会作为参考图发给豆包">补基准图<span class="btn-fee fee-pow">{{ shortFee('ai_image_t2i') }}</span></button>
                         <span class="lnk" v-else-if="a.img_task_id" style="opacity:.65">生成中…</span>
                         <button class="lnk danger" @click="sbAssetDel(a)">删除</button>
                       </div>
@@ -4084,13 +4091,13 @@
                             title="免费: 扫全部 @引用, 把有基准图的资产图自动挂成对应镜的参考图">
                       <x-ico n="wand" :s="13"></x-ico>{{ sb.matchBusy ? '匹配中…' : '匹配@素材' }}</button>
                     <button class="btn sm" :disabled="sb.ffBusy || !sb.shots.length" @click="sbFirstFrameAll"
-                            title="两段式: 先给全部有画面描述的镜批量出首帧图(图片队列, 不占豆包账号); 发起视频时首帧图钉在参考图第一位, 起始画面更稳">
+                            title="两段式: 先给全部有画面描述的镜批量出首帧图(走豆包出图队列, 不扣服务器算力, 只占豆包账号的免费额度); 发起视频时首帧图钉在参考图第一位, 起始画面更稳">
                       <x-ico n="image" :s="13"></x-ico>{{ sb.ffBusy ? '出图中…' : '一键首帧' }}
-                      <span v-if="sbFfTodo()" class="btn-fee fee-pow lg">{{ sbImgFee(sbFfTodo()) }}</span></button>
+                      <span v-if="sbFfTodo()" class="btn-fee fee-dou lg">免费 · 占豆包额度</span></button>
                     <button class="btn sm" @click="sbShotOpen()"><x-ico n="plus" :s="13"></x-ico>添加分镜</button>
                     <button class="btn sm" @click="sbReverseOpen" :disabled="sb.reverseBusy"
                             title="看片拆解出镜头描述, 落成分镜表(按次计费, 失败自动退款)">
-                      <x-ico n="film" :s="13"></x-ico>{{ sb.reverseBusy ? '拆解中…' : '视频反推剧本' }}</button>
+                      <x-ico n="film" :s="13"></x-ico>{{ sb.reverseBusy ? '拆解中…' : '视频反推剧本' }}<span v-if="!sb.reverseBusy" class="btn-fee fee-pow lg">{{ shortFee('remake') }}</span></button>
                     <button class="btn sm" @click="sbGridCompose" :disabled="sb.gridBusy"
                             title="把已出的首帧图按 4 张一组拼成 2x2 宫格(纯本地不耗算力), 发起视频时当整段参考图">
                       <x-ico n="grid" :s="13"></x-ico>{{ sb.gridBusy ? '拼宫中…' : '四宫格图' }}</button>
@@ -4686,7 +4693,7 @@
                   <div class="acts">
                     <button class="lnk" @click="sbVariantEdit(v)">编辑</button>
                     <button class="lnk" :disabled="sb.vImgBusy[v.id] || !v.visual_prompt"
-                            @click="sbVariantGenImg(v)" title="按张扣算力, 不占豆包账号">出基准图</button>
+                            @click="sbVariantGenImg(v)" title="按张扣算力, 不占豆包账号">出基准图<span class="btn-fee fee-pow">{{ shortFee('ai_image_t2i') }}</span></button>
                     <button class="lnk" @click="sbVariantLockIdentity(v)" title="用这张图当新形态的锁身份参考图">锁这张</button>
                     <button class="lnk danger" @click="sbVariantDel(v)">删除</button>
                   </div>
@@ -5363,7 +5370,7 @@
             <div class="panel-hd"><span class="t">{{ dsdKindCn() }}</span>
               <span class="sub">{{ dsd.kind==='tds' ? '拍店铺环境 / 菜品图 → 提炼卖点 → 生成探店分镜 → 成片' : '拍商品图 → 提炼卖点 → 生成带货分镜 → 成片' }}</span>
               <span class="right">
-                <span class="chip"><span class="d"></span>手动走 2 环(识别卖点 + 生成分镜), 各扣 1 次算力({{ dsdFee() }})</span>
+                <span class="chip"><span class="d"></span>手动走 2 环: 识别卖点免费, 生成分镜扣 1 次算力({{ dsdFee() }})</span>
                 <span class="chip ok"><span class="d"></span>上传 / 手填 / 手编全免费</span>
               </span>
             </div>
@@ -5438,17 +5445,17 @@
               <div class="vpanel-t"><x-ico n="zap" :s="14"></x-ico>提炼卖点(下面二选一)</div>
               <div class="vrow">
                 <div class="vf wide">
-                  <span class="lb">让 AI 读图自动提炼(约 10~60 秒)。识别失败自动退一次算力。</span>
+                  <span class="lb">让 AI 读图自动提炼(约 10~60 秒)。识别卖点免费, 不扣算力。</span>
                 </div>
                 <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end; gap:8px">
                   <button class="btn primary" :disabled="dsd.pointsBusy || !dsd.images.length" @click="dsdRecognize">
                     <span v-if="dsd.pointsBusy" class="spin"></span><x-ico v-else n="zap" :s="15"></x-ico>{{ dsd.pointsBusy ? '识别中…' : 'AI 识别卖点' }}
-                    <span v-if="!dsd.pointsBusy" class="btn-fee fee-pow lg">{{ dsdFeeBadge() }}</span>
+                    <span v-if="!dsd.pointsBusy" class="btn-fee fee-free lg">免费</span>
                   </button>
                   <button class="btn" :disabled="dsd.pointsBusy" @click="dsd.step=2" title="自己写卖点, 免费, 直接去第 2 步">手填卖点 →</button>
                 </div>
               </div>
-              <div class="fee-hint">「AI 识别卖点」扣 1 次算力({{ dsdFee() }}), 失败自动退一次; <b>上传图片与手填卖点都免费</b>。</div>
+              <div class="fee-hint">「AI 识别卖点」<b>免费</b>(只调云端识别模型, 服务端不扣算力); <b>上传图片与手填卖点也都免费</b>。真正扣算力的是第 2 步的「AI 分镜」({{ dsdFee() }}, 失败自动退)。</div>
             </div>
 
             <!-- 一键直出收进折叠区: 原来顶在最上面还标「推荐」, 其实是最不可控、最贵的一条路 -->
@@ -5456,7 +5463,7 @@
               <summary class="dsd-fold-hd">
                 <span class="dsd-fold-t">全自动: 一键直出</span>
                 <span class="dsd-fold-d">识别 + 生成分镜 + 弹引擎发布, 中途不用管</span>
-                <span class="dsd-fold-warn">最多 3 次扣费</span>
+                <span class="dsd-fold-warn">分镜 1 次 + 视频按引擎</span>
               </summary>
               <div class="dsd-fold-bd">
                 <div class="vrow">
@@ -5467,11 +5474,11 @@
                     <button class="btn orch" :disabled="dsd.autoBusy || dsd.pointsBusy || dsd.genBusy || !dsd.images.length"
                             @click="dsdOneShot">
                       <span v-if="dsd.autoBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.autoBusy ? '自动生成中…' : '一键直出' }}
-                      <span v-if="!dsd.autoBusy" class="btn-fee fee-pow lg">识别+分镜 {{ dsdFeeBadge() }}</span>
+                      <span v-if="!dsd.autoBusy" class="btn-fee fee-pow lg">{{ dsdOneShotFee() }}</span>
                     </button>
                   </div>
                 </div>
-                <div class="fee-hint"><b>一键直出 = 识别卖点 + 生成分镜 + 逐镜发布, 最多 3 次扣费</b>(发布按所选引擎计费, 确认弹窗里会写清金额)。<br>
+                <div class="fee-hint"><b>一键直出 = 识别卖点(免费) + 生成分镜(扣 1 次算力) + 逐镜发布(按所选引擎计费)</b>(发布的确切金额在确认弹窗里会写清)。<br>
                   全程约 1~2 分钟, 期间请勿重复点击(重复点击会重复扣算力)。</div>
               </div>
             </details>

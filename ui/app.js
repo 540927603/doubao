@@ -1731,10 +1731,20 @@ const app = createApp({
     }
     // 剧本分镜: AI 分镜(按次) / 概念图·首帧(按张)
     function sbAiFee() { return powerFee('sb_ai', 1, '1 次'); }
-    // 一键补齐基准图: 还要补几张(和 sbGenAssetImages 的过滤条件保持一致)
+    // 一键补齐基准图: 还要补几张(和 sbGenAssetImages 的真实过滤条件保持一致:
+      //   没图 + 不在途 + 有提示词 —— 没有提示词的那张根本生成不出来, 不能算进金额)
     function sbAssetImgTodo() {
       const sb = state.sb;
-      return (sb.assets || []).filter(a => !a.image_path).length;
+      return (sb.assets || []).filter(a => !String(a.image_path || '').trim()
+        && !Number(a.img_task_id || 0)
+        && String(a.visual_prompt || a.description || '').trim()).length;
+    }
+    // 一键成片里的资产概念图: 和服务端 sb_orch 的真实筛选一致(没图 + 有提示词), 且最多 12 张
+    function sbOrchImgTodo() {
+      const sb = state.sb;
+      const n = (sb.assets || []).filter(a => !String(a.image_path || '').trim()
+        && String(a.visual_prompt || a.description || '').trim()).length;
+      return Math.min(n, 12);
     }
     // 一键首帧: 还要出几张(和 sbFirstFrameAll 的过滤条件保持一致)
     function sbFfTodo() {
@@ -1747,10 +1757,10 @@ const app = createApp({
     // 一键成片: AI分镜(按次) + 概念图(按张×N) + 视频(按引擎, 精确金额在配置弹窗里按引擎算)
     function sbOrchFee() {
       const sb = state.sb;
-      // 2026-12-22(第十七批收尾): 金额要跟真正会扣的步骤对齐 ——
+      // 2026-12-22(第十八批): 只报「已知部分」——
       //   已有分镜时 AI 分镜那一步会跳过(不收这 1 次); 概念图按「还差几张资产没图」算, 不按镜数猜。
       const hasShots = (sb.shots || []).length > 0;
-      const nImg = sbAssetImgTodo();
+      const nImg = sbOrchImgTodo();
       const tot = Math.round((powerCost('sb_ai', hasShots ? 0 : 1) + powerCost('ai_image_t2i', nImg)) * 100) / 100;
       if (!powerPrice('sb_ai') && !powerPrice('ai_image_t2i')) return '扣算力';
       if (!tot) return '本次不扣算力 · 视频按引擎计费';
@@ -1764,13 +1774,22 @@ const app = createApp({
     // 分镜画布: AI 分镜(按次) / 概念图(按张)
     function cvAiFee() { return powerFee('canvas', 1, '1 次'); }
     function cvImgFee() { return powerFee('ai_image_t2i', 1, '1 张'); }
-    // 画布节点上的按钮很小 → 短版(只报金额)
-    function cvImgFeeShort() {
-      const p = Number(powerPrice('ai_image_t2i')) || 0;
-      return p ? ('扣 ' + p + ' 算力') : '扣算力';
+    // 小按钮用的短版角标(只报金额, 免得撑破按钮)
+    function shortFee(key, qty) {
+      const p = Number(powerPrice(key)) || 0;
+      if (!p) return '扣算力';
+      const n = (qty === undefined || qty === null) ? 1 : (Number(qty) || 0);
+      return '扣 ' + (Math.round(p * n * 100) / 100) + ' 算力';
     }
-    // 带货/探店: AI 识别卖点 + AI 生成分镜, 各扣 1 次 dsd
+    // 画布节点上的按钮很小 → 短版(只报金额)
+    function cvImgFeeShort() { return shortFee('ai_image_t2i'); }
+    // 带货/探店: 只有「AI 生成分镜」扣 1 次 dsd;
+    //   「AI 识别卖点」服务端 2026-11-26 起合并计费, 不再单独收算力(界面必须写免费, 别乱标)
     function dsdFeeBadge() { return powerFee('dsd', 1, '1 次'); }
+    // 一键直出 = 识别卖点(免费) + 生成分镜(1 次) + 逐镜发布(按所选引擎计费)
+    function dsdOneShotFee() {
+      return powerFee('dsd', 1, '1 次') + ' · 视频按引擎计费';
+    }
     // 爆品复刻: 按次
     function remakeFeeBadge() { return powerFee('remake', 1, '1 次'); }
     // 选引擎弹窗: 这次操作(按镜数)用某个引擎一共扣多少算力
@@ -12436,7 +12455,7 @@ const app = createApp({
         if (!d.points.trim()) {
           return { no: 1, title: '点「AI 识别卖点」, 让 AI 读图提炼卖点',
                    tip: '不想用 AI 也可以, 点下面的「手填卖点」自己写, 一样免费。',
-                   fee: '识别扣 1 次算力(' + dsdFee() + '), 失败自动退',
+                   fee: '识别卖点免费, 不扣算力',
                    actText: 'AI 识别卖点', act: function () { dsdRecognize(); } };
         }
         return { no: 1, title: '卖点已经识别好了',
@@ -12551,9 +12570,11 @@ const app = createApp({
       if (!d.images.length) return toast('请先上传商品图/店铺图(1-5 张)', 'warn'), false;
       if (d.pointsBusy) return false;
       d.pointsBusy = true;
-      // 2026-12-21(审查): 「AI 识别卖点」按次扣费且要等 10~60 秒 —— 原来界面上连个转圈都没有,
-      //   客户以为没点上, 连点两次 → 扣两次算力。这里全程盖住整窗并写清预期。
-      genLockOpen('正在识别卖点…', '这一步调用云端识别模型, 约 10~60 秒。期间请勿重复点击(重复点击会重复扣算力)。', 'ai');
+      // 2026-12-21(审查): 「AI 识别卖点」要等 10~60 秒 —— 原来界面上连个转圈都没有,
+      //   客户以为没点上就连点。这里全程盖住整窗并写清预期。
+      //   2026-12-22(第十八批): 服务端 2026-11-26 起「识别卖点不再单独扣费」,
+      //   原文案里「重复点击会重复扣算力」是错的 —— 改成实话(这一步免费, 要扣的是下一步生成分镜)。
+      genLockOpen('正在识别卖点…', '这一步调用云端识别模型, 约 10~60 秒。识别卖点不扣算力, 但要等它出结果才能往下走, 期间请勿重复点击。', 'ai');
       try {
         const remote = d.images.map(x => x.remote).filter(Boolean);
         const r = await callApi('dsd_points', d.kind, remote, d.hint);
@@ -12665,16 +12686,17 @@ const app = createApp({
       const d = state.dsd;
       if (d.autoBusy) return;
       if (!d.images.length) return toast('一键直出前请先上传 1-5 张商品图/店铺图', 'warn');
-      // 2026-12-22(第十批): 已经识别过卖点再跑一次 = 再扣 1 次识别费 —— 先说清楚再跑
+      // 2026-12-22(第十批): 已经识别过卖点再跑一次 = 白跑一遍 —— 先说清楚再跑
+      //   2026-12-22(第十八批): 识别卖点本身免费, 要扣算力的是其中的「生成分镜」那一步
       if (d.points && d.points.trim()) {
         const ok = await askConfirm({ title: '已经识别过卖点', okText: '仍然重新识别',
-          message: '现在再跑一次「一键直出」会**重新识别卖点**, 也就是再扣 1 次算力(识别费)。\n要继续吗?' });
+          message: '现在再跑一次「一键直出」会**重新识别卖点 + 重新生成分镜**。\n识别卖点免费; 生成分镜那一步要扣 1 次算力(' + dsdFee() + ', 失败自动退)。\n要继续吗?' });
         if (!ok) return;
       }
       d.autoBusy = true;
-      // 2026-12-21(审查): 一键直出 = 识别卖点 + 生成分镜 **两次计费** 串联, 原来全程无遮罩,
-      //   客户点完看不到动静就再点一次 → 直接扣两次算力。
-      genLockOpen('一键直出进行中…', '会连做两步: ①识别卖点 ②生成分镜, 全程约 1~2 分钟。期间请勿重复点击(重复点击会重复扣算力)。', 'ai');
+      // 2026-12-21(审查): 一键直出 = 识别卖点 + 生成分镜 两步串联, 原来全程无遮罩,
+      //   客户点完看不到动静就再点一次 → 生成分镜那步直接扣两次算力。
+      genLockOpen('一键直出进行中…', '会连做两步: ①识别卖点(免费) ②生成分镜(扣 1 次算力), 全程约 1~2 分钟。期间请勿重复点击(重复点击会重复扣算力)。', 'ai');
       try {
         if (await dsdRecognize() !== true) return;
         if (!d.mode) {
@@ -14191,9 +14213,9 @@ const app = createApp({
              // 2026-12-22(第十一批): 全站统一的流程条 / 跨页接力
              cvNow, setHandoff, handoffClose, flowPhaseName, flowFee, FLOW_MAIN, pageMain, mainGo,
              // 2026-12-22(第十七批): 算力消耗标识(按钮上写明"本次一共扣多少算力")
-             powerUnit, powerCost, powerFee, typePageFee,
-             sbAiFee, sbImgFee, sbOrchFee, sbShotsTodoCount, sbAssetImgTodo, sbFfTodo,
-             cvAiFee, cvImgFee, cvImgFeeShort, dsdFeeBadge, remakeFeeBadge, engSelCost,
+             powerUnit, powerCost, powerFee, typePageFee, shortFee,
+             sbAiFee, sbImgFee, sbOrchFee, sbShotsTodoCount, sbAssetImgTodo, sbOrchImgTodo, sbFfTodo,
+             cvAiFee, cvImgFee, cvImgFeeShort, dsdFeeBadge, dsdOneShotFee, remakeFeeBadge, engSelCost,
              // 2026-12-22(第十二批): 比例统一(画布级全片比例 / 作品级比例锁定)
              cvRatioOpts: CV_RATIO_OPTS, sbRatioLocked, sbRatioCn, sbRatioLockTip,
              rbCanvasSubmit, rbCanvasTick, rbOptRun, loadRbTasks,
