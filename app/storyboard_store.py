@@ -113,10 +113,14 @@ def _episode_progress(ep: dict) -> dict:
     e['stage_key'] = EP_STAGES[idx][0]
     e['stage_name'] = EP_STAGES[idx][1]
     try:
-        grids = json.loads(e.get('options_json') or '{}').get('grids') or []
-    except Exception:   # noqa: BLE001 脏 options 当没宫格
-        grids = []
-    e['grid_count'] = len(grids)
+        _opt = json.loads(e.get('options_json') or '{}')
+    except Exception:   # noqa: BLE001 脏 options 当空
+        _opt = {}
+    e['grid_count'] = len(_opt.get('grids') or [])
+    # 第二十七批: 这一集用的题材(提示词方案) —— 剧集工作台显示"整剧是否同一题材"
+    _pp = _opt.get('prompts') or {}
+    e['profile_name'] = str(_pp.get('profile_name') or '')
+    e['profile_id'] = int(_pp.get('profile_id') or 0)
     return e
 
 # ── 提示词方案 slot(2026-12-11) ──
@@ -134,6 +138,222 @@ PROMPT_SLOTS = (
     ('video_suffix', '视频提示词后缀', '拼在逐镜视频提示词最后面'),
 )
 PROMPT_SLOT_KEYS = tuple(k for k, _l, _d in PROMPT_SLOTS)
+
+# ── 内置题材库(第二十七批) ──
+# 竞品做法: 「题材」就是一套预填充好的提示词方案 —— 5 个分组 34 个题材, UI 走
+# 两级下拉(左分组 / 右题材)。我们同款: 内置题材随客户端装好就有, 不用先建
+# 方案再手填 8 个格子 —— 这是「一部剧从头到尾风格统一」最省事的一步。
+#
+# 三层:
+#   THEME_GROUP_TPL   分组模板(5 组) —— 该组共用的基准图 / 首帧 / 视频模板措辞
+#   BUILTIN_THEMES    题材(34 个)   —— 组模板 + 自己的画面风格 + 少量差异化
+#   PROMPT_COMMON_LIB 通用词库(4 套)—— 与题材绑定的通用规则, 套用时拼在各 slot 后面
+# 通用词库对应竞品的「通用提示词库(commonPromptId)」: 题材定风格, 通用词库定规矩。
+THEME_GROUP_TPL = {
+    'cg': {
+        'label': '3DGC题材',
+        'common': 'cg',
+        'role_tpl': '3D GC 风格角色设定图, 单人, 正面半身, 中性打光, 干净背景, 面部与发型特征明确。',
+        'scene_tpl': '3D GC 风格场景全景设定图, 环境空镜无人物主体, 建筑与陈设细节清晰, 电影级布光。',
+        'prop_tpl': '3D GC 风格道具设定图, 单件, 中性背景, 材质与纹路清晰。',
+        'ff_prefix': '风格要求: 3D CG 渲染质感, 建模与材质细节清晰。',
+        'ff_suffix': '不要出现字幕、水印与文字, 画面中不要出现多余的人物。',
+        'video_prefix': '本镜为 3D CG 渲染画面, 请按本镜描述生成一段连续动作。',
+        'video_suffix': '画面保持与本镜首帧一致, 人物形象全程稳定, 不要出现字幕与水印。',
+    },
+    'real': {
+        'label': '真人题材',
+        'common': 'real',
+        'role_tpl': '真人写实角色定妆照, 单人, 正面半身, 自然光, 素色背景, 五官清晰可辨。',
+        'scene_tpl': '真人实拍场景空镜, 无人物主体, 自然光, 真实生活质感, 布景与陈设清晰。',
+        'prop_tpl': '真人实拍道具特写, 单件, 真实材质与使用痕迹, 背景干净。',
+        'ff_prefix': '风格要求: 真人实拍质感, 肤质与光影真实自然。',
+        'ff_suffix': '真实质感, 不要出现字幕、水印与文字。',
+        'video_prefix': '本镜为真人实拍画面, 请按本镜描述生成一段连续动作。',
+        'video_suffix': '画面保持与本镜首帧一致, 运动与景深自然, 不要出现字幕与水印。',
+    },
+    'oversea': {
+        'label': '海外题材',
+        'common': 'real',
+        'role_tpl': '海外剧质感角色定妆照, 单人, 正面半身, 影棚柔光, 干净背景, 面部特征清晰。',
+        'scene_tpl': '海外剧质感场景空镜, 无人物主体, 实景搭建与自然光, 美术考究。',
+        'prop_tpl': '海外剧质感道具设定图, 单件, 真实材质, 背景干净。',
+        'ff_prefix': '风格要求: 影视剧集质感, 画面调度与打光专业。',
+        'ff_suffix': '不要出现字幕、水印与文字。',
+        'video_prefix': '本镜为影视剧集画面, 请按本镜描述生成一段连续动作。',
+        'video_suffix': '画面保持与本镜首帧一致, 表演自然, 不要出现字幕与水印。',
+    },
+    'anime': {
+        'label': '2D动漫题材',
+        'common': 'anime',
+        'role_tpl': '二次元角色设定图, 单人全身, 平涂或厚涂上色, 线条干净, 角色特征明确。',
+        'scene_tpl': '二次元场景设定图, 环境全景, 无人物主体, 配色与光影统一, 透视正确。',
+        'prop_tpl': '二次元道具设定图, 单件, 干净背景, 造型明确。',
+        'ff_prefix': '风格要求: 二维动画画风, 线条与配色统一。',
+        'ff_suffix': '保持画风统一, 不要出现字幕与水印。',
+        'video_prefix': '本镜为二维动画画面, 请按本镜描述生成一段连续动作。',
+        'video_suffix': '保持与本镜首帧同一画风与同一角色设定, 不要出现字幕与水印。',
+    },
+    'live': {
+        'label': '商业流量题材',
+        'common': 'live',
+        'role_tpl': '口播出镜角色定妆照, 单人, 正面半身, 明亮均匀打光, 干净背景。',
+        'scene_tpl': '实拍场景空镜, 无人物主体, 明亮干净, 陈设与商品摆放区可见。',
+        'prop_tpl': '商品展示设定图, 单件, 浅色背景, 质感与卖点在图中可见。',
+        'ff_prefix': '风格要求: 真人实拍短视频质感, 画面明亮干净。',
+        'ff_suffix': '明亮干净, 不要出现字幕与水印。',
+        'video_prefix': '本镜为真人实拍短视频画面, 请按本镜描述生成一段连续动作。',
+        'video_suffix': '画面保持与本镜首帧一致, 口播与动作自然, 不要出现字幕与水印。',
+    },
+}
+
+# 通用词库: 与题材绑定的通用规则(对应竞品「通用提示词库」)。套用题材时
+# 这些话术拼在题材 slot 后面 —— 题材定风格, 通用词库定规矩。
+PROMPT_COMMON_LIB = {
+    'cg': {
+        'name': '通用·CG渲染',
+        'slots': {
+            'style': '画面干净、主体清晰, 不出现字幕与水印。',
+            'role_tpl': '面部五官与发型特征清晰可辨, 同一角色跨集保持同一张脸与同一套服装逻辑。',
+            'scene_tpl': '同一场景跨集保持同一套布景、同一时段光线与同一色调。',
+            'prop_tpl': '同一件道具跨集保持同一造型与同一材质。',
+        },
+    },
+    'real': {
+        'name': '通用·真人写实',
+        'slots': {
+            'style': '画面干净、主体清晰, 不出现字幕与水印。',
+            'role_tpl': '五官与发型特征清晰可辨, 同一角色跨集保持同一张脸与同一套服装逻辑。',
+            'scene_tpl': '同一场景跨集保持同一套布景、同一时段光线与同一色调。',
+            'prop_tpl': '同一件道具跨集保持同一造型与同一材质。',
+        },
+    },
+    'anime': {
+        'name': '通用·二次元',
+        'slots': {
+            'style': '画面干净、主体清晰, 不出现字幕与水印。',
+            'role_tpl': '角色造型特征清晰, 同一角色跨集保持同一套发型、瞳色与服装设计。',
+            'scene_tpl': '同一场景跨集保持同一套布景、同一时段光线与同一配色。',
+            'prop_tpl': '同一件道具跨集保持同一造型与同一配色。',
+        },
+    },
+    'live': {
+        'name': '通用·口播带货',
+        'slots': {
+            'style': '画面干净、主体清晰, 不出现字幕与水印。',
+            'role_tpl': '五官与发型特征清晰可辨, 同一出镜人跨集保持同一张脸与同一套衣服。',
+            'scene_tpl': '同一场景跨集保持同一套布景与同一光线。',
+            'prop_tpl': '同一件商品跨集保持同一包装与同一摆放角度。',
+        },
+    },
+}
+
+# 34 个内置题材: (key, 分组, 题材名, 画面风格, 差异化覆盖)
+# 差异化覆盖只写与该题材强相关的 slot(场景/道具模板), 其余用组模板。
+BUILTIN_THEMES = (
+    ('cg_gongdou', 'cg', '3DGC宫斗古言',
+     '3D GC 国风古装剧质感, 宫廷服饰纹样精细, 暖金烛光, 高对比电影打光, 精致建模',
+     {'scene_tpl': '古代宫廷或官宦宅院环境全景, 木构飞檐、纱幔、烛台陈设清晰可见。'}),
+    ('cg_suspense', 'cg', '3DGC悬疑灵异',
+     '3D GC 悬疑灵异题材, 冷青灰调, 低照度雾气, 强明暗对比, 压迫感构图',
+     {'scene_tpl': '阴森旧宅或荒废场所环境全景, 雾气与破损陈设可见, 夜间低照度。'}),
+    ('cg_wargod', 'cg', '3DGC战神归来',
+     '3D GC 战神归来题材, 高对比冷暖对撞, 逆光轮廓, 英雄式仰拍, 金属与机甲细节',
+     {'prop_tpl': '武器或机甲装备设定图, 单件, 金属材质与结构细节清晰。'}),
+    ('cg_apocalypse', 'cg', '3DGC末世求生',
+     '3D GC 末世求生题材, 灰褐废土色调, 尘埃与残阳, 粗粝材质, 手持感构图',
+     {'scene_tpl': '废土城市或荒野环境全景, 残垣断壁与废弃车辆可见, 黄沙弥漫。'}),
+    ('cg_comedy', 'cg', '3DGC沙雕喜剧',
+     '3D GC 沙雕喜剧题材, 高饱和明快配色, 夸张表情, 扁平打光, 喜剧节奏',
+     {'role_tpl': '3D GC 沙雕喜剧角色设定图, 单人, 正面半身, 表情夸张生动, 明快打光, 干净背景。'}),
+    ('cg_xianxia', 'cg', '3DGC玄幻修仙',
+     '3D GC 玄幻修仙题材, 灵光紫青特效, 云雾山门, 仙气柔光, 飘带与法器细节',
+     {'scene_tpl': '仙山门宇或洞府环境全景, 云雾缭绕, 灵光点缀, 无人物主体。'}),
+    ('cg_ability', 'cg', '3DGC都市异能',
+     '3D GC 都市异能题材, 霓虹夜色, 冷蓝与品红对撞, 湿润反光地面, 都市夜景',
+     {'scene_tpl': '现代都市街道或写字楼环境全景, 霓虹招牌与车流可见, 夜间。'}),
+    ('cg_sweet', 'cg', '3DGC都市甜宠',
+     '3D GC 都市甜宠题材, 暖调奶油光, 柔焦浅景深, 干净现代室内, 清新高级感',
+     {'scene_tpl': '现代住宅或高档公共空间环境全景, 奶油暖光, 陈设精致, 无人物主体。'}),
+    ('cg_brain', 'cg', '3DGC都市脑洞',
+     '3D GC 都市脑洞题材, 高饱和撞色, 夸张透视, 潮玩质感, 节奏明快',
+     {'prop_tpl': '夸张造型的潮玩道具设定图, 单件, 高饱和撞色背景。'}),
+    ('cg_reborn', 'cg', '3DGC重生逆袭',
+     '3D GC 重生逆袭题材, 冷暖对比的时间感, 复古胶片颗粒, 强势人物特写, 情绪张力',
+     {}),
+    ('real_ancient', 'real', '真人·古装题材',
+     '真人古装剧质感, 绢本色彩, 柔光庭院与烛火, 真实肤质, 服化考究',
+     {'scene_tpl': '古代场景实拍环境全景, 古建陈设与自然光可见, 无人物主体。'}),
+    ('real_comedy', 'real', '真人·喜剧沙雕',
+     '真人喜剧短剧质感, 明快日光, 饱和暖色, 真实生活场景, 夸张表情',
+     {'role_tpl': '真人喜剧角色定妆照, 单人, 正面半身, 明快日光, 表情生动, 干净背景。'}),
+    ('real_family', 'real', '真人·家庭伦理',
+     '真人家庭伦理剧质感, 柔和室内自然光, 真实居所, 生活化构图, 克制情绪',
+     {'scene_tpl': '真实家庭居室环境全景, 家具与生活陈设可见, 窗边自然光, 无人物主体。'}),
+    ('real_talk', 'real', '真人·栏目访谈',
+     '真人访谈栏目质感, 演播室三点布光, 干净背景板, 中近景固定机位',
+     {'scene_tpl': '演播室或访谈场景环境全景, 背景板与灯光设备可见, 无人物主体。'}),
+    ('real_work', 'real', '真人·现实职场',
+     '真人现实职场剧质感, 玻璃幕墙冷白光, 现代办公空间, 纪实手持感',
+     {'scene_tpl': '现代写字楼或办公区环境全景, 工位与落地窗可见, 无人物主体。'}),
+    ('real_sweet', 'real', '真人·甜宠虐恋',
+     '真人甜宠虐恋剧质感, 柔光逆光, 暖冷交替情绪色, 浅景深特写',
+     {}),
+    ('real_heritage', 'real', '真人·非遗文化',
+     '真人非遗纪录质感, 暖调自然光, 手工与材质细节特写, 沉稳长镜头',
+     {'prop_tpl': '非遗手作或传统物件特写, 真实材质与工艺细节清晰可见。'}),
+    ('os_jp', 'oversea', '海外·日剧短剧',
+     '日式现实主义剧集质感, 柔和自然光, 低饱和清透色调, 克制留白构图',
+     {}),
+    ('os_us', 'oversea', '海外·美剧短剧',
+     '美式商业剧集质感, 高对比电影打光, 冷调城市夜景, 强势节奏',
+     {}),
+    ('os_uk', 'oversea', '海外·英剧短剧',
+     '英式年代剧质感, 沉稳暗调, 侧窗自然光, 厚重材质与构图',
+     {}),
+    ('os_kr', 'oversea', '海外·韩剧短剧',
+     '韩系时尚剧质感, 柔和高光, 清透奶油色调, 精致造型, 竖屏构图',
+     {}),
+    ('an_guofeng', 'anime', '2D·古风厚涂',
+     '国风厚涂插画质感, 厚重笔触, 沉稳青绿与朱砂配色, 柔和体积光',
+     {}),
+    ('an_korean', 'anime', '2D·韩漫',
+     '韩式漫画质感, 干净线稿加柔和上色, 高光精致, 人物大眼审美',
+     {}),
+    ('an_western', 'anime', '2D·欧美漫',
+     '欧美漫画质感, 强墨线, 高对比阴影, 饱和色块, 动态构图',
+     {}),
+    ('an_cel', 'anime', '2D·日系赛璐璐',
+     '日系赛璐璐动画质感, 干净平涂, 明确阴影块, 明快配色, 描边清晰',
+     {}),
+    ('an_guoman', 'anime', '2D·现代国漫',
+     '现代国漫质感, 都市光影, 精致厚涂, 冷暖对比, 电影感构图',
+     {}),
+    ('lv_live', 'live', '电商·带货口播',
+     '电商带货实拍质感, 明亮均匀布光, 干净背景, 竖屏构图, 真实商品质感',
+     {'prop_tpl': '商品主图特写, 浅色干净背景, 质感与包装细节清晰可见。'}),
+    ('lv_review', 'live', '电商·好物种草测评',
+     '好物测评实拍质感, 桌面柔光, 浅景深特写, 真实还原, 亲和氛围',
+     {'prop_tpl': '商品细节特写, 桌面柔光, 使用痕迹真实可见。'}),
+    ('lv_teach', 'live', '教学步骤类',
+     '教学演示实拍质感, 明亮工位光, 俯拍与特写交替, 干净背景, 信息清晰',
+     {'prop_tpl': '教学道具或工具特写, 干净背景, 结构与刻度清晰可见。'}),
+    ('lv_story', 'live', '流量·感人故事',
+     '情感短片实拍质感, 柔和自然光, 暖调, 浅景深, 真实生活场景',
+     {}),
+    ('lv_view', 'live', '个人成长观点',
+     '观点口播实拍质感, 简洁背景, 柔和侧光, 稳重构图, 亲和自然',
+     {}),
+    ('lv_store', 'live', '商业·本地生活探店',
+     '探店实拍质感, 暖调环境光, 手持走动视角, 真实门店氛围, 明亮干净',
+     {'scene_tpl': '真实门店环境全景, 招牌、座位与商品陈列可见, 暖调环境光。'}),
+    ('lv_tvc', 'live', '品牌情感TVC',
+     '品牌 TVC 质感, 电影级布光, 高质感画面, 浅景深特写, 高级调色',
+     {}),
+    ('lv_sci', 'live', '知识科普口播',
+     '知识科普实拍质感, 干净明亮, 简洁背景, 板书或图形辅助, 清晰稳定',
+     {}),
+)
 
 # ── 状态机 ──
 # 作品: active / (无终态, 直接删)
@@ -182,6 +402,9 @@ CREATE TABLE IF NOT EXISTS sb_prompt_profiles (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT NOT NULL DEFAULT '',
     builtin     INTEGER NOT NULL DEFAULT 0,    -- 1=内置方案(不可删)
+    group_name  TEXT NOT NULL DEFAULT '',      -- 第二十七批: 内置题材分组(两级下拉左栏)
+    builtin_key TEXT NOT NULL DEFAULT '',      -- 第二十七批: 内置题材幂等键(空=自建方案)
+    common_id   TEXT NOT NULL DEFAULT '',      -- 第二十七批: 绑定的通用词库 key
     created_at  INTEGER NOT NULL DEFAULT 0,
     updated_at  INTEGER NOT NULL DEFAULT 0
 );
@@ -344,6 +567,11 @@ class StoryboardStore:
         self._db_file = db_file
         self._log = log_fn or (lambda *a, **k: None)
         self._migrate()
+        # 第二十七批: 内置题材库随客户端装好就有(幂等, 每次启动对齐一次内容)
+        try:
+            self.ensure_builtin_profiles()
+        except Exception as e:   # noqa: BLE001 播种失败不影响其它功能
+            self._log('内置题材库播种失败: %s' % e)
 
     def _conn(self) -> sqlite3.Connection:
         c = sqlite3.connect(self._db_file, timeout=15)
@@ -405,6 +633,16 @@ class StoryboardStore:
                           " INTEGER NOT NULL DEFAULT 0")
             except Exception:  # noqa: BLE001 列已存在
                 pass
+            # 2026-12-23(第二十七批·内置题材库): 方案行补分组 / 内置键 / 通用词库绑定
+            for _col, _ddl in (
+                    ('group_name', " TEXT NOT NULL DEFAULT ''"),
+                    ('builtin_key', " TEXT NOT NULL DEFAULT ''"),
+                    ('common_id', " TEXT NOT NULL DEFAULT ''")):
+                try:
+                    c.execute('ALTER TABLE sb_prompt_profiles ADD COLUMN %s%s'
+                              % (_col, _ddl))
+                except Exception:  # noqa: BLE001 列已存在
+                    pass
             # 2026-11-29: 修复历史脏数据 —— AI 分镜留下的 2 秒碎镜
             # (豆包单镜物理出片 15 秒, 2 秒的镜模型只会把内容硬塞前 2 秒、后面呆板)。
             # 未生成视频的镜直接纠正到 15 秒; 已生成视频的镜不动(已有成片)。
@@ -583,6 +821,10 @@ class StoryboardStore:
         for p in profs:
             d = dict(p)
             d['slots'] = {k: by.get(int(p['id']), {}).get(k, '') for k in PROMPT_SLOT_KEYS}
+            d['group_name'] = str(d.get('group_name') or '')
+            d['builtin_key'] = str(d.get('builtin_key') or '')
+            d['common_id'] = str(d.get('common_id') or '')
+            d['common_name'] = ((PROMPT_COMMON_LIB.get(d['common_id']) or {}).get('name') or '')
             out.append(d)
         return out
 
@@ -660,6 +902,10 @@ class StoryboardStore:
                 prompts[k] = slots[k]
         prompts['profile_id'] = int(prof['id'])
         prompts['profile_name'] = prof.get('name') or ''
+        # 第二十七批: 绑定通用词库与分组(题材定风格, 通用词库定规矩)。
+        # 实际拼装在 project_prompt_effective 里做, 这里只存绑定关系。
+        prompts['common_id'] = str(prof.get('common_id') or '')
+        prompts['group_name'] = str(prof.get('group_name') or '')
         # 只写 prompts 这一个键: 整份 options 读改写会把编排器并发写进去的
         # orch(stage/attempts) 用旧值盖回去, 重启后可能接管一个已结束的作业。
         self.set_options(pid, prompts=prompts)
@@ -674,6 +920,137 @@ class StoryboardStore:
         cur = self.get_options(int(project_id or 0)) or {}
         p = cur.get('prompts') or {}
         return {k: str(p.get(k) or '') for k in PROMPT_SLOT_KEYS}
+
+    # ══════════ 内置题材库(第二十七批) ══════════
+    def _theme_slots(self, key, grp, name, style, over=None) -> dict:
+        """把「分组模板 + 题材风格 + 差异化覆盖」合成 8 个 slot 正文。"""
+        tpl = THEME_GROUP_TPL.get(grp) or {}
+        slots = {
+            'style': str(style or ''),
+            'role_tpl': tpl.get('role_tpl', ''),
+            'scene_tpl': tpl.get('scene_tpl', ''),
+            'prop_tpl': tpl.get('prop_tpl', ''),
+            'ff_prefix': tpl.get('ff_prefix', ''),
+            'ff_suffix': tpl.get('ff_suffix', ''),
+            'video_prefix': tpl.get('video_prefix', ''),
+            'video_suffix': tpl.get('video_suffix', ''),
+        }
+        for k, v in (over or {}).items():
+            if k in slots and str(v or '').strip():
+                slots[k] = str(v)
+        return slots
+
+    def ensure_builtin_profiles(self) -> int:
+        """内置题材播种(幂等): 按 builtin_key 认同一行, 每次启动把 slot 正文
+        对齐到内置内容(内置内容随版本升级; 用户改过的都存在「复制为我的方案」
+        里, 不会被动到)。"""
+        n = 0
+        with self._conn() as c:
+            for key, grp, name, style, over in BUILTIN_THEMES:
+                tpl = THEME_GROUP_TPL.get(grp) or {}
+                slots = self._theme_slots(key, grp, name, style, over)
+                row = c.execute('SELECT id FROM sb_prompt_profiles WHERE builtin_key=?',
+                                (key,)).fetchone()
+                now = _now()
+                if row:
+                    pid = int(row['id'])
+                    c.execute('UPDATE sb_prompt_profiles SET name=?, builtin=1,'
+                              ' group_name=?, common_id=?, updated_at=? WHERE id=?',
+                              (name[:MAX_TITLE_LEN], tpl.get('label', ''),
+                               tpl.get('common', ''), now, pid))
+                else:
+                    cur = c.execute(
+                        'INSERT INTO sb_prompt_profiles'
+                        '(name, builtin, group_name, builtin_key, common_id,'
+                        ' created_at, updated_at) VALUES(?,1,?,?,?,?,?)',
+                        (name[:MAX_TITLE_LEN], tpl.get('label', ''), key,
+                         tpl.get('common', ''), now, now))
+                    pid = int(cur.lastrowid)
+                c.execute('DELETE FROM sb_prompt_slots WHERE profile_id=?', (pid,))
+                for k in PROMPT_SLOT_KEYS:
+                    body = str(slots.get(k) or '')
+                    if body:
+                        c.execute('INSERT OR REPLACE INTO sb_prompt_slots'
+                                  '(profile_id, slot, body) VALUES(?,?,?)',
+                                  (pid, k, body))
+                n += 1
+        return n
+
+    def prompt_profile_groups(self) -> list:
+        """两级下拉的分组视图: 内置题材按分组铺开, 自建方案归「我的方案」。"""
+        profs = self.list_prompt_profiles()
+        groups = []
+        seen = {}
+        for p in profs:
+            gname = str(p.get('group_name') or '')
+            builtin = 1 if int(p.get('builtin') or 0) else 0
+            if not gname:
+                gname = '我的方案'
+                builtin = 0
+            if gname not in seen:
+                seen[gname] = {'name': gname, 'builtin': builtin, 'items': []}
+                groups.append(seen[gname])
+            seen[gname]['items'].append(p)
+        return groups
+
+    def copy_prompt_profile(self, profile_id, name=None) -> dict:
+        """复制一份成「我的方案」(内置题材不可改, 想改就复制一份再改)。"""
+        src = self.get_prompt_profile(profile_id)
+        if not src:
+            return {'ok': False, 'msg': '方案不存在'}
+        nm = str(name or '').strip() or (str(src.get('name') or '') + ' 副本')
+        try:
+            pid = self.create_prompt_profile(nm, src.get('slots') or {})
+        except ValueError as e:
+            return {'ok': False, 'msg': str(e)}
+        with self._conn() as c:
+            c.execute('UPDATE sb_prompt_profiles SET group_name=?, common_id=?'
+                      ' WHERE id=?',
+                      (str(src.get('group_name') or ''),
+                       str(src.get('common_id') or ''), pid))
+        return {'ok': True, 'msg': '已复制为「%s」' % nm, 'data': {'id': pid}}
+
+    def apply_prompt_profile_series(self, series_id, profile_id) -> dict:
+        """把一套题材/方案套到这个剧集的全部集(整剧风格统一的关键一步)。"""
+        prof = self.get_prompt_profile(profile_id)
+        if not prof:
+            return {'ok': False, 'msg': '方案不存在'}
+        eps = self.series_episode_projects(int(series_id or 0))
+        if not eps:
+            return {'ok': False, 'msg': '这个剧集还没有集'}
+        done, fail = [], []
+        for e in eps:
+            pid = int(e.get('id') or 0)
+            try:
+                r = self.apply_prompt_profile(pid, int(profile_id or 0))
+            except Exception as ex:   # noqa: BLE001 单集失败不阻断整剧
+                fail.append({'id': pid, 'title': e.get('title') or '', 'msg': str(ex)})
+                continue
+            if r.get('ok'):
+                done.append(pid)
+            else:
+                fail.append({'id': pid, 'title': e.get('title') or '',
+                             'msg': r.get('msg') or '套用失败'})
+        return {'ok': bool(done),
+                'msg': '已套用到 %d/%d 集' % (len(done), len(eps)),
+                'data': {'done': done, 'fail': fail, 'total': len(eps)}}
+
+    def project_prompt_effective(self, project_id) -> dict:
+        """作品实际生效的 slot 正文 = 方案原文 + 绑定的通用词库。
+
+        通用词库只在出图/首帧/视频组装时拼上去, 不写回 options —— 换个题材
+        再套一次, 通用词不会叠成两遍。
+        """
+        cur = self.get_options(int(project_id or 0)) or {}
+        p = cur.get('prompts') or {}
+        base = {k: str(p.get(k) or '') for k in PROMPT_SLOT_KEYS}
+        common = (PROMPT_COMMON_LIB.get(str(p.get('common_id') or '')) or {}).get('slots') or {}
+        out = {}
+        for k in PROMPT_SLOT_KEYS:
+            b = str(base.get(k) or '').strip()
+            c = str(common.get(k) or '').strip()
+            out[k] = (b + '\n' + c) if (b and c) else (b or c)
+        return out
 
     # ══════════ 四宫格分镜图(2026-12-11) ══════════
     # 竞品做法: 每段生成一张 2x2 宫格图(四格 = 四个关键镜头), 发视频时当参考图
@@ -2019,7 +2396,8 @@ class StoryboardStore:
             body += '\n本镜台词(画面中人物以此口播/对白, 声音同步, 画面不加字幕): ' + ' '.join(dlg.split())
         prompt = ('\n'.join(head) + '\n' if head else '') + body
         # 提示词方案的视频前后缀(2026-12-11): 整套换题材时只改方案, 不必逐镜改
-        pp = self.project_prompts(project_id)
+        # 第二十七批: 用「生效值」(方案原文 + 通用词库), 通用词只在这里拼
+        pp = self.project_prompt_effective(project_id)
         if pp.get('video_prefix'):
             prompt = pp['video_prefix'] + '\n' + prompt
         if pp.get('video_suffix'):
@@ -2073,7 +2451,8 @@ class StoryboardStore:
             head.append('剧情背景(供理解上下文): '
                         + ' '.join(script_text[:SCRIPT_CONTEXT_MAX].split()))
         # 提示词方案的前后缀(2026-12-11): 客户可整套换题材, 不必逐镜改
-        pp = self.project_prompts(project_id)
+        # 第二十七批: 用「生效值」(方案原文 + 通用词库), 通用词只在这里拼
+        pp = self.project_prompt_effective(project_id)
         if pp.get('ff_prefix'):
             head.insert(0, pp['ff_prefix'])
         body = '\n'.join([h for h in head if h]) + '\n' + prompt

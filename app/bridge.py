@@ -4950,8 +4950,13 @@ class Bridge:
         def run():
             return self._script_exec(
                 lambda: {'list': self._sb.list_prompt_profiles(),
+                         'groups': self._sb.prompt_profile_groups(),
                          'slots': [{'key': k, 'label': lb, 'desc': ds}
-                                   for k, lb, ds in storyboard_store_mod.PROMPT_SLOTS]})
+                                   for k, lb, ds in storyboard_store_mod.PROMPT_SLOTS],
+                         'common': [{'id': cid, 'name': (v or {}).get('name') or cid,
+                                     'slots': (v or {}).get('slots') or {}}
+                                    for cid, v in
+                                    (storyboard_store_mod.PROMPT_COMMON_LIB or {}).items()]})
         return self._call(run)
 
     def sb_prompt_profile_create(self, name: str, slots=None) -> dict:
@@ -4981,6 +4986,29 @@ class Bridge:
                                               int(profile_id or 0))
             if not r.get('ok'):
                 return {'ok': False, 'msg': r.get('msg') or '应用失败'}
+            return r
+        return self._call(run)
+
+    def sb_prompt_profile_copy(self, profile_id, name=None) -> dict:
+        """内置题材不可改 → 复制一份成「我的方案」再改(竞品同名机制)。"""
+        def run():
+            r = self._sb.copy_prompt_profile(int(profile_id or 0), name)
+            if not r.get('ok'):
+                return {'ok': False, 'msg': r.get('msg') or '复制失败'}
+            bridge_log('提示词方案 #%d 已复制为我的方案' % int(profile_id or 0))
+            return r
+        return self._call(run)
+
+    def sb_prompt_profile_apply_series(self, series_id, profile_id) -> dict:
+        """整部剧套同一套题材 —— 一部剧风格统一的关键一步。"""
+        def run():
+            r = self._sb.apply_prompt_profile_series(int(series_id or 0),
+                                                      int(profile_id or 0))
+            if not r.get('ok'):
+                return {'ok': False, 'msg': r.get('msg') or '套用失败'}
+            bridge_log('剧集 #%d 整剧套用方案 #%d: %s'
+                       % (int(series_id or 0), int(profile_id or 0),
+                          r.get('msg') or ''))
             return r
         return self._call(run)
 
@@ -5680,7 +5708,8 @@ class Bridge:
         kind = str(asset.get('kind') or 'role')
         tpl = ''
         try:
-            pp = self._sb.project_prompts(int(asset.get('project_id') or 0))
+            # 第二十七批: 用「生效值」(方案原文 + 通用词库)
+            pp = self._sb.project_prompt_effective(int(asset.get('project_id') or 0))
             tpl = str(pp.get(kind + '_tpl') or '').strip()
         except Exception:  # noqa: BLE001 取不到模板就按老的走
             tpl = ''

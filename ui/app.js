@@ -654,7 +654,7 @@ const app = createApp({
         // 2026-12-22(第十三批): 「补基准图」按张扣算力 → 卡片级在途锁; 一键成片是全站最贵的编排 → 启动锁
         assetImgBusy: {}, orchStarting: false,
         form: { title: '', script_text: '', style: '', ratio: '9:16', black_first: false,
-                 series_id: 0, script_id: 0 },
+                 series_id: 0, script_id: 0, theme_id: 0 },
         id: 0,                   // 当前作品 id(0 = 未打开工作台)
         proj: null,              // 当前作品行(sb_project_detail.project)
         assets: [],              // 资产列表(kind: role/scene/prop)
@@ -665,8 +665,11 @@ const app = createApp({
         aDlg: false, aSaving: false,
         aForm: { id: 0, kind: 'role', name: '', description: '', visual_prompt: '', image_path: '' },
         // 提示词方案(2026-12-11): 一套方案 = 多个 slot, 换题材整套换
+        // 第二十七批: 内置题材库(5 分组 34 题材) + 通用词库 + 两级下拉
         prDlg: false, prRows: [], prSlotDefs: [], prCurrent: null, prSaving: false,
         prForm: { id: 0, name: '', slots: {} },
+        prGroups: [], prGroup: '', prCommon: [],
+        seriesThemeDlg: false, seriesThemeBusy: false,
         // 资产形态变体(2026-12-11): 角色在连续剧里换装, 每段镜用不同形象
         vDlg: false, vAsset: null, vRows: [], vLoading: false, vSaving: false,
         vForm: { id: 0, name: '', shot_from: 0, shot_to: 0, visual_prompt: '',
@@ -9756,15 +9759,89 @@ const app = createApp({
       state.sb.loading = false;
       if (r.ok) state.sb.rows = (r.data && r.data.list) || [];
     }
-    // ── 提示词方案(2026-12-11) ──
+    // ── 提示词方案(2026-12-11) / 内置题材库(第二十七批) ──
+    // 竞品同款: 「题材」= 预填充好的方案 —— 5 个分组 34 个题材, UI 走两级下拉。
+    // 我们同款: 内置题材随客户端装好就有, 不用先建方案再手填 8 个格子。
+    async function sbLoadProfiles() {
+      const sb = state.sb;
+      const r = await callApi('sb_prompt_profiles');
+      if (!r.ok) { toast(r.msg || '方案加载失败', 'error'); return false; }
+      sb.prRows = (r.data && r.data.list) || [];
+      sb.prGroups = (r.data && r.data.groups) || [];
+      sb.prSlotDefs = (r.data && r.data.slots) || [];
+      sb.prCommon = (r.data && r.data.common) || [];
+      if (!sb.prGroup || !sb.prGroups.some(g => g.name === sb.prGroup)) {
+        sb.prGroup = sb.prGroups.length ? sb.prGroups[0].name : '';
+      }
+      return true;
+    }
     async function sbPromptOpen() {
       const sb = state.sb;
       sb.prDlg = true;
-      const r = await callApi('sb_prompt_profiles');
-      if (!r.ok) return toast(r.msg || '方案加载失败', 'error');
-      sb.prRows = (r.data && r.data.list) || [];
-      sb.prSlotDefs = (r.data && r.data.slots) || [];
+      if (!(await sbLoadProfiles())) return;
       if (!sb.prCurrent && sb.prRows.length) sbPromptPick(sb.prRows[0]);
+    }
+    // 两级下拉: 先选分组, 再选这一组里的方案
+    function sbPromptGroup(name) {
+      const sb = state.sb;
+      sb.prGroup = name || '';
+      const rows = sbPromptRows();
+      const cur = sb.prCurrent;
+      if (!cur || !rows.some(p => Number(p.id) === Number(cur.id))) {
+        if (rows.length) sbPromptPick(rows[0]);
+      }
+    }
+    function sbPromptRows() {
+      const sb = state.sb;
+      const g = (sb.prGroups || []).find(x => x.name === sb.prGroup);
+      return g ? (g.items || []) : (sb.prRows || []);
+    }
+    function sbPromptBuiltin() {
+      const p = state.sb.prCurrent;
+      return !!(p && Number(p.builtin || 0));
+    }
+    function sbPromptCommonName() {
+      const p = state.sb.prCurrent;
+      return (p && p.common_name) || '';
+    }
+    // 内置题材不能改 → 复制一份成「我的方案」再改
+    async function sbPromptCopy() {
+      const sb = state.sb;
+      const p = sb.prCurrent;
+      if (!p) return;
+      const r = await callApi('sb_prompt_profile_copy', p.id);
+      if (!r.ok) return toast(r.msg || '复制失败', 'error');
+      toast(r.msg || '已复制为我的方案', 'success');
+      sb.prGroup = '我的方案';
+      await sbLoadProfiles();
+      const np = sbPromptRows().find(x => Number(x.id) === Number((r.data && r.data.id) || 0));
+      if (np) sbPromptPick(np);
+    }
+    // 当前上下文里的剧集 id(剧集工作台页 → 当前剧; 否则当前作品所属剧)
+    function sbSeriesCtxId() {
+      const sb = state.sb;
+      const ov = sb.seriesOv || {};
+      if (ov.cur && Number(ov.cur.id) > 0) return Number(ov.cur.id);
+      if (sb.proj && Number(sb.proj.series_id) > 0) return Number(sb.proj.series_id);
+      return 0;
+    }
+    async function sbPromptApplySeries() {
+      const sb = state.sb;
+      const p = sb.prCurrent;
+      if (!p) return;
+      const sid = sbSeriesCtxId();
+      if (!sid) return toast('当前不在剧集里 · 先在剧集工作台打开一部剧', 'warn');
+      const yes = await askConfirm({ title: '套用到整部剧', okText: '套用',
+        message: '把「' + (p.name || '') + '」套到这部剧的每一集:\n'
+                 + '每一集的画面风格 / 角色·场景·道具基准图模板 / 首帧与视频提示词前后缀\n'
+                 + '全部按这套题材走, 整剧人物与画风自然统一。\n'
+                 + '不耗算力, 随时能换别的题材。' });
+      if (!yes) return;
+      const r = await callApi('sb_prompt_profile_apply_series', sid, p.id);
+      if (!r.ok) return toast(r.msg || '套用失败', 'error');
+      toast(r.msg || '已套用', 'success');
+      sb.prDlg = false;
+      await sbSeriesOvLoad();
     }
     function sbPromptPick(p) {
       const sb = state.sb;
@@ -9791,8 +9868,8 @@ const app = createApp({
       sb.prSaving = false;
       if (!r.ok) return toast(r.msg || '保存失败', 'error');
       toast('方案已保存', 'success');
-      const rr = await callApi('sb_prompt_profiles');
-      if (rr.ok) sb.prRows = (rr.data && rr.data.list) || [];
+      sb.prGroup = '我的方案';
+      await sbLoadProfiles();
     }
     async function sbPromptDel(p) {
       const yes = await askConfirm({ title: '删除方案', okText: '删除',
@@ -9801,8 +9878,7 @@ const app = createApp({
       const r = await callApi('sb_prompt_profile_delete', p.id);
       if (!r.ok) return toast(r.msg || '删除失败', 'error');
       if (state.sb.prCurrent && state.sb.prCurrent.id === p.id) state.sb.prCurrent = null;
-      const rr = await callApi('sb_prompt_profiles');
-      if (rr.ok) state.sb.prRows = (rr.data && rr.data.list) || [];
+      await sbLoadProfiles();
     }
     async function sbPromptApply(p) {
       const sb = state.sb;
@@ -10321,6 +10397,48 @@ const app = createApp({
       await sbSeriesOvLoad();
       await sbSeriesLoad();
     }
+    // ── 整剧题材(第二十七批) ──
+    // 一部剧 = 同一套题材。选一个题材 → 套到全部集 → 整剧风格统一。
+    async function sbSeriesThemeOpen() {
+      const sb = state.sb;
+      const ov = sb.seriesOv || {};
+      if (!ov.cur) return toast('先打开一部剧', 'warn');
+      if (!(await sbLoadProfiles())) return;
+      sb.seriesThemeDlg = true;
+    }
+    function sbThemeGroups() {
+      return (state.sb.prGroups || []).filter(g => g.builtin);
+    }
+    function sbThemeApplied(p) {
+      const ov = state.sb.seriesOv || {};
+      const eps = (ov.cur && ov.cur.episodes) || [];
+      if (!eps.length) return false;
+      const nm = (p && p.name) || '';
+      return eps.every(e => e.profile_name === nm);
+    }
+    async function sbSeriesThemeApply(p) {
+      const sb = state.sb;
+      const ov = sb.seriesOv || {};
+      if (!ov.cur || !p) return;
+      const n = Number(ov.cur.work_count || 0);
+      if (!n) return toast('这个剧集还没有集 · 先建集', 'warn');
+      const yes = await askConfirm({
+        title: '整剧套题材', okText: '套用',
+        message: '把「' + (p.name || '') + '」套到「' + (ov.cur.name || '这部剧') + '」的全部 '
+                 + n + ' 集。\n'
+                 + '每集的画面风格 / 角色·场景·道具基准图模板 / 首帧与视频提示词前后缀\n'
+                 + '全部按这套题材走, 整剧风格统一。\n'
+                 + '不耗算力, 随时能换别的题材。'
+      });
+      if (!yes) return;
+      sb.seriesThemeBusy = true;
+      const r = await callApi('sb_prompt_profile_apply_series', ov.cur.id, p.id);
+      sb.seriesThemeBusy = false;
+      if (!r.ok) return toast(r.msg || '套用失败', 'error');
+      toast(r.msg || '已套用', 'success');
+      sb.seriesThemeDlg = false;
+      await sbSeriesOvLoad();
+    }
     // 一键跑完整部剧(第二十六批): 按集依次跑完整链路, 跑完拼整剧
     //   竞品同款「一键全流程」, 粒度是一整部剧。
     async function sbSeriesOrchStart() {
@@ -10424,6 +10542,17 @@ const app = createApp({
       ...(state.sb.series || []).map(s => ({ value: Number(s.id) || 0, label: s.name || '未命名剧集' })),
     ]);
     // 第二十二批: 新建作品挂剧本 —— 剧本(正文+角色卡+定妆照) → 分镜作品 → 成片。
+    // 第二十七批: 新建作品选题材(内置题材库 → 画面风格/模板整套)
+    const sbThemeOpts = computed(() => {
+      const out = [{ value: 0, label: '不指定(自己写画面风格)' }];
+      for (const g of (state.sb.prGroups || [])) {
+        if (!g.builtin) continue;
+        for (const p of (g.items || [])) {
+          out.push({ value: Number(p.id) || 0, label: g.name + ' · ' + (p.name || '') });
+        }
+      }
+      return out;
+    });
     const sbScriptOpts = computed(() => [
       { value: 0, label: '不关联剧本' },
       ...(state.sb.scripts || []).map(s => ({
@@ -10469,6 +10598,14 @@ const app = createApp({
       }
     }
     watch(() => state.sb.form.script_id, (v) => { sbScriptPick(v); });
+    // 第二十七批: 选了题材 → 画面风格自动带上(用户还能自己改)
+    watch(() => state.sb.form.theme_id, (v) => {
+      const tid = Number(v || 0);
+      if (!tid) return;
+      const tp = (state.sb.prRows || []).find(x => Number(x.id) === tid);
+      const tstyle = tp ? String((tp.slots || {}).style || '') : '';
+      if (tstyle && !(state.sb.form.style || '').trim()) state.sb.form.style = tstyle;
+    });
     function sbSeriesOpen(s) {
       state.sb.seriesDlgId = s ? (s.id || 0) : 0;
       state.sb.seriesDlgName = s ? (s.name || '') : '';
@@ -10533,15 +10670,18 @@ const app = createApp({
     }
     function sbFormReset() {
       state.sb.form = { title: '', script_text: '', style: '',
-                        ratio: '9:16', black_first: false, series_id: 0, script_id: 0 };
+                        ratio: '9:16', black_first: false, series_id: 0, script_id: 0,
+                        theme_id: 0 };
     }
     // 新建/编辑作品弹窗(编辑时带 id, 保存走 update)
     function sbProjOpen(p) {
       sbFormReset();
       sbScriptsLoad();
+      // 第二十七批: 题材下拉要有内置题材可选
+      if (!(state.sb.prGroups || []).length) sbLoadProfiles();
       if (p) state.sb.form = { title: p.title || '', script_text: p.script_text || '',
                                style: p.style || '', ratio: p.ratio || '9:16',
-                               black_first: !!p.black_first,
+                               black_first: !!p.black_first, theme_id: 0,
                                series_id: Number(p.series_id || 0),
                                script_id: Number(p.script_id || 0) };
       state.sb._projEditId = p ? p.id : 0;
@@ -10570,13 +10710,28 @@ const app = createApp({
         if (state.sb.id === editing) { state.sb.form = { ...state.sb.form }; sbLoadDetail(editing); }
         else sbList();
       } else {
+        const nid = (r.data && r.data.id) || 0;
+        // 第二十七批: 新建时选了题材 → 创建后立刻整套套上
+        // (画面风格 / 角色·场景·道具基准图模板 / 首帧·视频提示词前后缀)
+        const tid = Number(f.theme_id || 0);
+        if (tid && nid) {
+          const tp = (state.sb.prRows || []).find(x => Number(x.id) === tid);
+          const tstyle = tp ? String((tp.slots || {}).style || '') : '';
+          const tr = await callApi('sb_prompt_profile_apply', tid, nid);
+          if (!tr.ok) toast(tr.msg || '题材套用失败', 'warn');
+          else if (tstyle && (f.style || '').trim() && (f.style || '').trim() !== tstyle) {
+            // 用户在弹窗里手改过风格 → 尊重用户的手改
+            await callApi('sb_update_project', nid, f.title.trim(), f.script_text || '',
+                          f.style, f.ratio, !!f.black_first, sid);
+          }
+        }
         // 第二十三批: 从「剧集工作台」新建的一集 → 直接进这一集的工作台
         // (竞品同款: 建集 → 进该集写剧本拆镜); 其他入口维持原样。
         if (state.page === 'sb_series') {
           goPage('sb');
           sbSeriesOvLoad();
         }
-        sbOpen((r.data && r.data.id) || 0);    // 新建完直接进工作台
+        sbOpen(nid);    // 新建完直接进工作台
       }
     }
     async function sbOpen(id) {
@@ -14825,6 +14980,9 @@ const app = createApp({
              sbAssetsOf, sbAssetOpen, sbAssetSave, sbAssetDel, sbAssetPickImg,
              sbPromptOpen, sbPromptPick, sbPromptNew, sbPromptSave, sbPromptDel,
              sbPromptApply, sbPromptExport, sbPromptImport,
+             sbLoadProfiles, sbPromptGroup, sbPromptRows, sbPromptBuiltin, sbPromptCommonName,
+             sbPromptCopy, sbPromptApplySeries, sbSeriesCtxId,
+             sbSeriesThemeOpen, sbThemeGroups, sbThemeApplied, sbSeriesThemeApply, sbThemeOpts,
              sbVariantOpen, sbVariantNew, sbVariantSave, sbVariantEdit, sbVariantDel,
              sbVariantGenImg, sbVariantPickImg, sbVariantLockIdentity, sbVariantRange,
               sbThumb, sbVThumb, sbShotRefsOf, sbNextNo, sbShotAssets, sbViewModeSet,

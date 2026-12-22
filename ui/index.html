@@ -3981,6 +3981,9 @@
                   <button class="btn sm ghost" v-else @click="sbSeriesOvRename">改名</button>
                   <button class="btn sm ghost" @click="sbSeriesOvBack">← 剧集库</button>
                   <button class="btn sm danger" v-if="sb.seriesOv.cur.id!==0" @click="sbSeriesOvDel">删除剧集</button>
+                  <button class="btn sm" @click="sbSeriesThemeOpen"
+                          title="给这部剧的每一集套同一套题材(画面风格/基准图模板/首帧·视频提示词前后缀), 整剧风格统一">
+                    <x-ico n="wand" :s="13"></x-ico>整剧题材</button>
                   <button class="btn primary sm" @click="sbSeriesOrchStart"
                           :disabled="!!(sb.seriesOv.orch && sb.seriesOv.orch.running)"
                           title="按集序把每集都跑完整链路(AI分镜 → 资产概念图 → 逐镜视频 → 导出剪映), 全部跑完再拼一条整剧 mp4">
@@ -4049,6 +4052,7 @@
                   <div class="ep-main">
                     <div class="ep-t">{{ e.title || '未命名' }}</div>
                     <div class="ep-meta">
+                      <span class="chip theme" v-if="e.profile_name" title="这一集用的题材">🎬 {{ e.profile_name }}</span>
                       <span>{{ e.shot_count }} 镜</span>
                       <span>已出片 {{ e.done_count }}</span>
                       <span>资产 {{ e.asset_count }}<span :class="{warn: e.asset_noimg}"> · 缺图 {{ e.asset_noimg }}</span></span>
@@ -4070,6 +4074,29 @@
               </div>
             </div>
           </template>
+
+          <!-- ── 弹窗: 整剧题材(第二十七批) ──
+               一部剧 = 同一套题材。选一个题材 → 套到全部集 → 整剧风格统一。 -->
+          <x-modal v-model="sb.seriesThemeDlg" title="整剧题材" width="780px">
+            <div class="vhint">给「<b>{{ (sb.seriesOv.cur && sb.seriesOv.cur.name) || '' }}</b>」的
+              <b>{{ (sb.seriesOv.cur && sb.seriesOv.cur.work_count) || 0 }}</b> 集选一套题材:
+              套用后每一集的画面风格、角色/场景/道具基准图模板、首帧与视频提示词前后缀
+              全部按这套题材走 —— 整剧人物与画风自然统一。纯本地, 不耗算力, 随时能换。</div>
+            <div class="sb-th-groups">
+              <div v-for="g in sbThemeGroups()" :key="g.name" class="sb-th-g">
+                <div class="sb-cfg-hd">{{ g.name }}</div>
+                <div class="sb-th-grid">
+                  <button v-for="p in g.items" :key="p.id" type="button" class="sb-th-card"
+                          :class="{on: sbThemeApplied(p)}" :disabled="sb.seriesThemeBusy"
+                          @click="sbSeriesThemeApply(p)">
+                    <span class="nm">{{ p.name }}</span>
+                    <span class="ds">{{ (p.slots && p.slots.style) || '' }}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </x-modal>
+
         </div>
 
         <!-- 页: 剧本分镜(2026-11-18, 竞品协议适配; 2026-12-22 第十批起在「短剧/漫剧制作」组下): 剧本文案 → AI 分镜 → 资产库@引用
@@ -4850,6 +4877,9 @@
               本作品已关联剧本(编号 {{ sb.form.script_id }})· 角色卡在「资产库 · 角色」里查看与补图</div>
             <label class="field mt12"><span class="lb">所属剧集 <i class="opt">可选 · 连续剧的各集挂同一个剧集下, 工作台顶部就能左右翻集</i></span>
               <x-select v-model="sb.form.series_id" :options="sbSeriesOpts" placeholder="未归组"></x-select></label>
+            <label class="field mt12" v-if="!sb._projEditId"><span class="lb">题材 <i class="opt">可选 · 内置 34 个题材(3DGC/真人/海外/2D动漫/商业流量), 选一个整套套上: 画面风格 + 角色·场景·道具基准图模板 + 首帧·视频提示词前后缀</i></span>
+              <x-select v-model="sb.form.theme_id" :options="sbThemeOpts" placeholder="不指定(自己写画面风格)"></x-select>
+              <span class="vhint" v-if="sb.form.theme_id">题材会一起写回画面风格, 你可以再改成自己的。</span></label>
             <template #footer>
               <button class="btn ghost" @click="sb.dlg=false">取消</button>
               <button class="btn primary" :disabled="sb.dlgSaving" @click="sbProjSave">
@@ -4948,33 +4978,46 @@
             </template>
           </x-modal>
 
-          <!-- ── 弹窗: 提示词方案(2026-12-11) ──
-               一套方案 = 多个 slot 的提示词。换题材/换风格整套换, 不用逐镜改。 -->
-          <x-modal v-model="sb.prDlg" title="提示词方案" width="820px">
+          <!-- ── 弹窗: 提示词方案(2026-12-11) / 内置题材库(第二十七批) ──
+               一套方案 = 多个 slot 的提示词。换题材/换风格整套换, 不用逐镜改。
+               左侧两级: 先选分组(内置题材 5 组 / 我的方案), 再选这一组里具体的一套。 -->
+          <x-modal v-model="sb.prDlg" title="提示词方案 · 题材库" width="900px">
             <div class="sb-pr">
               <div class="sb-pr-list">
-                <div class="sb-cfg-hd">方案</div>
-                <div v-for="p in sb.prRows" :key="p.id" class="sb-pr-item"
+                <div class="sb-cfg-hd">分组</div>
+                <div v-for="g in sb.prGroups" :key="g.name" class="sb-pr-group"
+                     :class="{on: sb.prGroup === g.name}" @click="sbPromptGroup(g.name)">
+                  <span class="nm">{{ g.name }}</span>
+                  <span class="ct">{{ g.items.length }}</span>
+                </div>
+                <div class="sb-cfg-hd mt8">本组</div>
+                <div v-for="p in sbPromptRows()" :key="p.id" class="sb-pr-item"
                      :class="{on: sb.prCurrent && sb.prCurrent.id===p.id}" @click="sbPromptPick(p)">
                   <span class="nm">{{ p.name }}</span>
-                  <span class="ops danger" @click.stop="sbPromptDel(p)" title="删除方案">×</span>
+                  <span class="tag" v-if="p.builtin">内置</span>
+                  <span class="ops danger" v-if="!p.builtin" @click.stop="sbPromptDel(p)" title="删除方案">×</span>
                 </div>
-                <div class="tbl-empty" v-if="!sb.prRows.length" style="padding:14px 0">还没有方案</div>
+                <div class="tbl-empty" v-if="!sbPromptRows().length" style="padding:14px 0">本组还没有方案</div>
                 <button class="btn sm mt8" @click="sbPromptNew"><x-ico n="plus" :s="13"></x-ico>新建方案</button>
                 <button class="btn sm mt8 ghost" @click="sbPromptImport"><x-ico n="download" :s="13"></x-ico>导入</button>
               </div>
               <div class="sb-pr-edit">
                 <div class="vrow">
                   <div class="vf wide"><span class="lb">方案名</span>
-                    <input class="inp" v-model="sb.prForm.name" maxlength="60" placeholder="如: 都市甜宠 / 2D韩漫"></div>
+                    <input class="inp" v-model="sb.prForm.name" maxlength="60"
+                           :disabled="sbPromptBuiltin()" placeholder="如: 都市甜宠 / 2D韩漫"></div>
+                  <div class="vf" v-if="sbPromptBuiltin()"><span class="lb">通用词库</span>
+                    <span class="chip">{{ sbPromptCommonName() || '无' }}</span></div>
                 </div>
                 <div class="sb-pr-slots">
                   <div v-for="d in sb.prSlotDefs" :key="d.key" class="sb-pr-slot">
                     <span class="lb">{{ d.label }} <i class="opt">{{ d.desc }}</i></span>
                     <textarea class="inp" rows="2" v-model="sb.prForm.slots[d.key]"
-                              :placeholder="'留空=用内置默认'"></textarea>
+                              :disabled="sbPromptBuiltin()" :placeholder="'留空=用内置默认'"></textarea>
                   </div>
                 </div>
+                <div class="vhint" v-if="sbPromptBuiltin()">
+                  内置题材不能改 · 想改成自己的, 点下面「复制为我的方案」, 复制出来的可以随便改、随便删。</div>
                 <div class="vhint">AI 分镜的提示词在服务端(防解包), 方案管的是本机用得上的这几项;
                   应用方案后画面风格会一起写回作品。</div>
               </div>
@@ -4982,8 +5025,11 @@
             <template #footer>
               <button class="btn ghost" @click="sb.prDlg=false">关闭</button>
               <button class="btn ghost" @click="sbPromptExport"><x-ico n="download" :s="13"></x-ico>导出</button>
-              <button class="btn" :disabled="sb.prSaving" @click="sbPromptSave">
+              <button class="btn" v-if="sbPromptBuiltin()" @click="sbPromptCopy">复制为我的方案</button>
+              <button class="btn" v-else :disabled="sb.prSaving" @click="sbPromptSave">
                 <span v-if="sb.prSaving" class="spin"></span>保存方案</button>
+              <button class="btn ghost" v-if="sbSeriesCtxId() > 0" @click="sbPromptApplySeries"
+                      title="把这套题材套到这个剧集的全部集">套用到整部剧</button>
               <button class="btn primary" :disabled="!sb.prCurrent"
                       @click="sb.prCurrent && sbPromptApply(sb.prCurrent)"
                       title="把这套方案的 slot 应用到当前作品">应用到本作品</button>
