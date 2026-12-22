@@ -4707,6 +4707,12 @@ class Bridge:
             return {'ok': True, 'msg': '剧集已创建', 'data': {'id': sid}}
         return self._call(run)
 
+    def sb_series_overview(self) -> dict:
+        """剧集总览(2026-12-22 第二十三批): 一部剧的全貌(各集进度/资产/缺图)。"""
+        def run():
+            return {'ok': True, 'data': {'list': self._sb.series_overview()}}
+        return self._call(run)
+
     def sb_series_rename(self, series_id, name: str) -> dict:
         def run():
             r = self._sb.rename_series(int(series_id or 0), str(name or ''))
@@ -5761,6 +5767,20 @@ class Bridge:
             f = fields if isinstance(fields, dict) else {}
             self._sb.update_shot(int(shot_id or 0), **f)
             return {'ok': True, 'msg': '已保存'}
+        return self._call(run)
+
+    def sb_shot_assets_set(self, shot_id, names) -> dict:
+        """设置某镜挂接的资产(2026-12-22 第二十三批·资产↔分镜结构化挂接)。
+
+        竞品同款「AI匹配分段」的手动版: 客户在分镜卡片上点资产名挂到本镜,
+        发起视频时该镜自动带上这些资产的基准图/形态图(纯本地, 不扣算力)。
+        """
+        def run():
+            try:
+                out = self._sb.set_shot_assets(int(shot_id or 0), names)
+            except ValueError as e:   # 不存在 → 用户可读 msg
+                return {'ok': False, 'msg': str(e)}
+            return {'ok': True, 'msg': '已挂接', 'data': {'assets': out}}
         return self._call(run)
 
     def sb_delete_shot(self, shot_id) -> dict:

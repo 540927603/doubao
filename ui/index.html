@@ -84,6 +84,49 @@
   .sb-cfg-cost .lb { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase;
                      color: var(--muted2); font-weight: 800; }
   .sb-cfg-cost .tx { display: block; margin-top: 4px; font-size: 12.5px; color: var(--text); font-weight: 600; }
+  /* 第二十三批: 剧集工作台(剧集库 / 集列表) */
+  .sb-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+                 gap: 12px; margin-top: 12px; }
+  .sb-ov-card { padding: 13px 15px; border-radius: 12px; cursor: pointer;
+                border: 1px solid var(--line); background: rgba(255,255,255,.03); }
+  .sb-ov-card:hover { border-color: rgba(0,229,192,.35); background: rgba(0,229,192,.06); }
+  .sb-ov-card .sc-hd { display: flex; align-items: center; gap: 8px; }
+  .sb-ov-card .sc-t { font-size: 14px; font-weight: 650; color: var(--text); }
+  .sb-ov-card .sc-meta { font-size: 11.5px; color: var(--muted2); margin-top: 6px; }
+  .sb-ov-card .sc-meta2 { display: flex; gap: 12px; font-size: 11px; color: var(--muted2); margin-top: 6px; }
+  .sb-ov-card .sc-bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.08);
+                        margin-top: 8px; overflow: hidden; }
+  .sb-ov-card .sc-bar-in { height: 100%; background: linear-gradient(90deg, var(--a1), #7dd3fc); }
+  .sb-ov-sum { display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+               margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+               background: var(--panel-in); border: 1px solid var(--line);
+               font-size: 12px; color: var(--muted2); }
+  .sb-ov-sum .os b { color: var(--text); font-size: 13px; margin: 0 2px; }
+  .sb-ov-sum .warn, .sb-ov-card .warn { color: var(--bad-t); }
+  .sb-ov-eps { margin-top: 12px; }
+  .sb-ov-ep { display: flex; align-items: center; gap: 14px; padding: 11px 13px;
+              border-radius: 11px; border: 1px solid var(--line); margin-bottom: 8px;
+              background: rgba(255,255,255,.02); }
+  .sb-ov-ep:hover { border-color: rgba(0,229,192,.28); }
+  .sb-ov-ep .ep-no { flex: none; width: 54px; font-size: 12px; font-weight: 700; color: var(--a1); }
+  .sb-ov-ep .ep-main { flex: 1; min-width: 0; }
+  .sb-ov-ep .ep-t { font-size: 13px; font-weight: 600; color: var(--text); }
+  .sb-ov-ep .ep-meta { display: flex; gap: 14px; flex-wrap: wrap;
+                       font-size: 11.5px; color: var(--muted2); margin-top: 3px; }
+  .sb-ov-ep .ep-meta .warn { color: var(--bad-t); }
+  .sb-ov-ep .ep-act { flex: none; display: flex; gap: 12px; }
+  /* 第二十三批: 分镜↔资产结构化挂接(勾选框 + 卡片芯片) */
+  .sb-asset-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .sb-asset-pick-i { display: inline-flex; align-items: center; gap: 6px;
+                     padding: 5px 10px; border-radius: 9px; cursor: pointer;
+                     border: 1px solid var(--line); background: rgba(255,255,255,.03);
+                     color: var(--text2); font-size: 12px; }
+  .sb-asset-pick-i .k { font-size: 10px; opacity: .72; }
+  .sb-asset-pick-i:hover { border-color: rgba(0,229,192,.32); background: rgba(0,229,192,.07); }
+  .sb-asset-pick-i.on { border-color: rgba(0,229,192,.75); background: rgba(0,229,192,.15); color: var(--text); }
+  .sb-asset-pick-i.noimg .n { opacity: .58; text-decoration: underline dotted; }
+  .sb-shot-assets { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; }
+  .sb-shot-assets .sa-lb { font-size: 11px; color: var(--muted2); }
   /* 第二十二批: 关掉「资产概念图」时的代价提示(角色形象无法保证全片一致) */
   .sb-cfg-warn { margin: -2px 0 8px; padding: 9px 12px; border-radius: 10px;
                  font-size: 11.5px; line-height: 1.65; color: #ffd9a0;
@@ -3831,6 +3874,97 @@
           </x-modal>
         </div>
 
+        <!-- 页: 剧集工作台(2026-12-22 第二十三批, 竞品「剧集库」同款)
+             一部剧 = 一个剧集, 剧集里放多集, 角色/场景/道具在剧集内自动沿用。
+             剧集库 → 剧集 → 集列表 → 该集工作台, 一条线走完(以前散在三个菜单里)。 -->
+        <div v-else-if="page==='sb_series'" class="page">
+          <!-- ① 剧集库 -->
+          <template v-if="!sb.seriesOv.cur">
+            <div class="panel panel-pad">
+              <div class="panel-hd"><span class="t">剧集库</span>
+                <span class="sub">一个剧集 = 一部剧 · 剧集里放多集 · 角色/场景/道具在剧集内自动沿用</span>
+                <span class="right">
+                  <span class="chip" v-if="sb.seriesOv.list.length">共 {{ sb.seriesOv.list.length }} 个</span>
+                </span>
+              </div>
+              <div class="vrow mt12">
+                <input class="inp" style="flex:1" v-model="sb.seriesOv.newName" maxlength="60"
+                       placeholder="新剧集名 · 如: 都市甜宠 · 第一季" @keyup.enter="sbSeriesOvCreate">
+                <button class="btn primary" @click="sbSeriesOvCreate"><x-ico n="plus" :s="13"></x-ico>新建剧集</button>
+              </div>
+              <div class="tbl-empty" v-if="sb.seriesOv.loading" style="margin-top:12px">加载中…</div>
+              <div class="tbl-empty" v-else-if="!sb.seriesOv.list.length" style="margin-top:12px">
+                还没有剧集 · 上面填个名字点「新建剧集」, 进去就能建集、写剧本、生成分镜和视频
+              </div>
+              <div class="sb-ov-grid" v-else>
+                <div class="sb-ov-card" v-for="s in sb.seriesOv.list" :key="s.id" @click="sbSeriesOvOpen(s)">
+                  <div class="sc-hd">
+                    <span class="sc-t">{{ s.name || '未命名剧集' }}</span>
+                    <span class="chip" v-if="s.id===0">未归组</span>
+                  </div>
+                  <div class="sc-meta">{{ s.work_count }} 集 · {{ s.shot_count }} 镜 · 已出片 {{ s.done_count }}</div>
+                  <div class="sc-bar"><div class="sc-bar-in" :style="{width: sbSeriesPct(s) + '%'}"></div></div>
+                  <div class="sc-meta2">
+                    <span>资产 {{ s.asset_count }} 个</span>
+                    <span :class="{warn: s.asset_noimg}">缺基准图 {{ s.asset_noimg }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <!-- ② 某一部剧的集列表 -->
+          <template v-else>
+            <div class="panel panel-pad">
+              <div class="panel-hd">
+                <span class="t" v-if="!sb.seriesOv.renaming">{{ sb.seriesOv.cur.name || '未命名剧集' }}</span>
+                <input class="inp" style="max-width:260px" v-else v-model="sb.seriesOv.renameName"
+                       maxlength="60" @keyup.enter="sbSeriesOvRenameSave">
+                <span class="sub">一部剧 = 一部剧集 · 每集 = 一份剧本 + 一组分镜 + 一条成片 · 资产在各集之间自动沿用</span>
+                <span class="right">
+                  <button class="btn sm" v-if="sb.seriesOv.renaming" @click="sbSeriesOvRenameSave">保存</button>
+                  <button class="btn sm ghost" v-else @click="sbSeriesOvRename">改名</button>
+                  <button class="btn sm ghost" @click="sbSeriesOvBack">← 剧集库</button>
+                  <button class="btn sm danger" v-if="sb.seriesOv.cur.id!==0" @click="sbSeriesOvDel">删除剧集</button>
+                  <button class="btn primary sm" @click="sbSeriesOvNewEp"><x-ico n="plus" :s="13"></x-ico>新建一集</button>
+                </span>
+              </div>
+              <div class="sb-ov-sum">
+                <span class="os">全剧 <b>{{ sb.seriesOv.cur.work_count }}</b> 集</span>
+                <span class="os">共 <b>{{ sb.seriesOv.cur.shot_count }}</b> 镜 · 已出片 <b>{{ sb.seriesOv.cur.done_count }}</b></span>
+                <span class="os">待出片 <b>{{ (sb.seriesOv.cur.shot_count || 0) - (sb.seriesOv.cur.done_count || 0) }}</b> 镜</span>
+                <span class="os">资产 <b>{{ sb.seriesOv.cur.asset_count }}</b> 个</span>
+                <span class="os" :class="{warn: sb.seriesOv.cur.asset_noimg}">缺基准图 <b>{{ sb.seriesOv.cur.asset_noimg }}</b> 张</span>
+                <span class="spacer"></span>
+                <span class="fee-chip fee-pow" v-if="sb.seriesOv.cur.asset_noimg">
+                  补齐缺图按张扣算力(每张 {{ shortFee('ai_image_t2i') }})</span>
+              </div>
+              <div class="tbl-empty" v-if="!sb.seriesOv.cur.episodes.length" style="margin-top:12px">
+                这个剧集还没有集 · 点右上角「新建一集」, 可以直接写剧本正文, 也可以挂一个已有剧本
+              </div>
+              <div class="sb-ov-eps" v-else>
+                <div class="sb-ov-ep" v-for="(e, i) in sb.seriesOv.cur.episodes" :key="e.id">
+                  <div class="ep-no">第{{ i + 1 }}集</div>
+                  <div class="ep-main">
+                    <div class="ep-t">{{ e.title || '未命名' }}</div>
+                    <div class="ep-meta">
+                      <span>{{ e.shot_count }} 镜</span>
+                      <span>已出片 {{ e.done_count }}</span>
+                      <span>资产 {{ e.asset_count }}<span :class="{warn: e.asset_noimg}"> · 缺图 {{ e.asset_noimg }}</span></span>
+                      <span v-if="e.script_id">挂剧本 #{{ e.script_id }}</span>
+                    </div>
+                  </div>
+                  <div class="ep-act">
+                    <button class="lnk ok" @click="sbEpOpen(e)">进工作台</button>
+                    <button class="lnk" @click="sbEpOrch(e)" :disabled="!e.shot_count"
+                            title="这一集跑完整流程: AI分镜 → 资产概念图 → 逐镜出片 → 导出剪映">一键成片</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+
         <!-- 页: 剧本分镜(2026-11-18, 竞品协议适配; 2026-12-22 第十批起在「短剧/漫剧制作」组下): 剧本文案 → AI 分镜 → 资产库@引用
              → 逐镜豆包视频(复用现役 video 队列) → 剪映草稿直写(纯本地)。
              作品/资产/分镜落本地 data.db, 编辑/发起/导出全免费, 仅 AI 分镜走服务端按次计费 -->
@@ -4267,6 +4401,21 @@
                       <div class="sb-shot-field" v-if="s.description"><span class="k">画面</span><span class="v">{{ s.description }}</span></div>
                       <div class="sb-shot-field" v-if="s.visual_prompt"><span class="k">提示词</span><span class="v mono">{{ s.visual_prompt }}</span></div>
                       <div class="sb-shot-field" v-if="s.dialogue"><span class="k">台词</span><span class="v">{{ s.dialogue }}</span></div>
+                      <div class="sb-shot-assets" v-if="sbShotAssets(s).role.length || sbShotAssets(s).scene.length || sbShotAssets(s).prop.length">
+                        <span class="sa-lb">本镜资产</span>
+                        <button type="button" class="ov-tag" v-for="a in sbShotAssets(s).role" :key="'ca' + a.id"
+                                :class="{noimg: !a.image_path}"
+                                :title="a.name + ' · 点一下挂到/取消本镜(免费)'"
+                                @click="sbShotAssetBind(s, a)">{{ a.name }}</button>
+                        <button type="button" class="ov-tag" v-for="a in sbShotAssets(s).scene" :key="'cb' + a.id"
+                                :class="{noimg: !a.image_path}"
+                                :title="a.name + ' · 点一下挂到/取消本镜(免费)'"
+                                @click="sbShotAssetBind(s, a)">{{ a.name }}</button>
+                        <button type="button" class="ov-tag" v-for="a in sbShotAssets(s).prop" :key="'cc' + a.id"
+                                :class="{noimg: !a.image_path}"
+                                :title="a.name + ' · 点一下挂到/取消本镜(免费)'"
+                                @click="sbShotAssetBind(s, a)">{{ a.name }}</button>
+                      </div>
                       <div class="sb-shot-refs" v-if="sbShotRefsOf(s).length || s.status!=='queued'">
                         <div class="sb-shot-ffrow" v-if="s.first_frame || Number(s.ff_task_id || 0)">
                           <div class="ff-thumb" :title="s.first_frame || '首帧图生成中'">
@@ -4391,6 +4540,17 @@
                             :title="sbPrevFrame + ' · 发起时自动截取上一镜视频尾帧, 保证镜间衔接'">{{ sbPrevFrame }}</button>
                   </div>
                 </div>
+                <label class="field mt12"><span class="lb">本镜挂接的资产 <i class="opt">勾上后发起视频时自动带上这些资产的基准图/形态图, 不用在提示词里手写 @名字 · 免费</i></span>
+                  <div class="sb-asset-pick">
+                    <button type="button" class="sb-asset-pick-i" v-for="a in sb.assets" :key="'pick' + a.id"
+                            :class="{on: (sb.sForm.assets || []).indexOf(a.name) >= 0, noimg: !a.image_path}"
+                            :title="a.name + (a.image_path ? ' · 有基准图, 发起时随参考图发给豆包' : ' · 缺基准图(挂上也不会发给豆包, 先去资产库补图)')"
+                            @click="sbShotAssetToggle(a)">
+                      <span class="k">{{ sbKindCn[a.kind] || '资产' }}</span>
+                      <span class="n">{{ a.name }}</span>
+                    </button>
+                    <div class="tbl-empty" v-if="!sb.assets.length">这个作品还没有资产 · 先在「资产库」补齐, 或点「AI 分镜」自动归纳</div>
+                  </div></label>
                 <label class="field mt12"><span class="lb">台词 / 口播 <i class="opt">可选 · 发起视频时拼进提示词要求豆包配音念出, 导出剪映时作字幕</i></span>
                   <textarea class="inp" rows="2" v-model="sb.sForm.dialogue" spellcheck="false"
                             placeholder="这一镜念出来的台词, 如: 「姐妹们, 这款面霜我真的回购三次了」"></textarea></label>

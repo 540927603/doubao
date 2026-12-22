@@ -146,6 +146,7 @@ CREATE TABLE IF NOT EXISTS sb_shots (
     visual_prompt TEXT NOT NULL DEFAULT '',
     dialogue    TEXT NOT NULL DEFAULT '',      -- 台词|角色|内容|情绪
     refs_json   TEXT NOT NULL DEFAULT '[]',    -- 手动加挂的参考图路径
+    assets_json TEXT NOT NULL DEFAULT '[]',    -- 第二十三批: 本镜挂接的资产名(角色/场景/道具)
     video_task_id INTEGER NOT NULL DEFAULT 0,
     video_path  TEXT NOT NULL DEFAULT '',
     status      TEXT NOT NULL DEFAULT 'draft', -- draft/queued/done/failed
@@ -319,6 +320,14 @@ class StoryboardStore:
             try:
                 c.execute("ALTER TABLE sb_assets ADD COLUMN img_task_id"
                           " INTEGER NOT NULL DEFAULT 0")
+            except Exception:  # noqa: BLE001 列已存在
+                pass
+            # 2026-12-22(第二十三批·资产↔分镜结构化挂接): 本镜挂接的资产名清单。
+            # 以前只靠提示词里的 @名字 —— AI 一漏写, 该镜就挂不上角色基准图,
+            # 同一角色跨镜换脸(整剧人物不统一的根因之一)。
+            try:
+                c.execute("ALTER TABLE sb_shots ADD COLUMN assets_json"
+                          " TEXT NOT NULL DEFAULT '[]'")
             except Exception:  # noqa: BLE001 列已存在
                 pass
             # 2026-12-22(第二十一批·整剧贯穿): 资产继承来源作品 id
@@ -701,6 +710,56 @@ class StoryboardStore:
                       (_now(), sid))
             c.execute('DELETE FROM sb_series WHERE id=?', (sid,))
         return {'ok': True, 'released': int(n)}
+
+    def series_overview(self) -> list:
+        """剧集总览(2026-12-22 第二十三批): 每个剧集一行的汇总 + 各集明细。
+
+        竞品同款「剧集库」: 一部剧 = 一个剧集, 剧集里放多集, 资产在剧集内复用。
+        我们以前剧集只是个筛选标签, 没有总览 —— 客户做一部剧时看不到全貌,
+        也不知道「第几集还差什么」。这里把 集/镜/成片/资产/缺图 一次算清。
+        """
+        with self._conn() as c:
+            series = [dict(r) for r in c.execute(
+                'SELECT * FROM sb_series ORDER BY updated_at DESC, id DESC').fetchall()]
+            projs = [dict(r) for r in c.execute(
+                'SELECT p.id, p.title, p.script_id, p.series_id, p.created_at,'
+                ' (SELECT COUNT(*) FROM sb_shots s WHERE s.project_id=p.id) AS shot_count,'
+                ' (SELECT COUNT(*) FROM sb_shots s WHERE s.project_id=p.id'
+                "   AND s.status='done') AS done_count,"
+                ' (SELECT COUNT(*) FROM sb_assets a WHERE a.project_id=p.id) AS asset_count,'
+                ' (SELECT COUNT(*) FROM sb_assets a WHERE a.project_id=p.id'
+                "   AND (a.image_path IS NULL OR a.image_path='')) AS asset_noimg"
+                ' FROM sb_projects p ORDER BY p.id ASC').fetchall()]
+        by_sid = {}
+        for p in projs:
+            by_sid.setdefault(int(p.get('series_id') or 0), []).append(p)
+
+        def _sum(eps):
+            return {
+                'work_count': len(eps),
+                'shot_count': sum(int(e.get('shot_count') or 0) for e in eps),
+                'done_count': sum(int(e.get('done_count') or 0) for e in eps),
+                'asset_count': sum(int(e.get('asset_count') or 0) for e in eps),
+                'asset_noimg': sum(int(e.get('asset_noimg') or 0) for e in eps),
+            }
+
+        out = []
+        for sr in series:
+            eps = by_sid.get(int(sr['id']), [])
+            row = {'id': int(sr['id']), 'name': str(sr.get('name') or ''),
+                   'created_at': int(sr.get('created_at') or 0),
+                   'updated_at': int(sr.get('updated_at') or 0)}
+            row.update(_sum(eps))
+            row['episodes'] = eps
+            out.append(row)
+        # 未归组的作品也摆出来(客户可能还没建剧集, 别让作品"消失")
+        loose = by_sid.get(0, [])
+        if loose:
+            row = {'id': 0, 'name': '未归组', 'created_at': 0, 'updated_at': 0}
+            row.update(_sum(loose))
+            row['episodes'] = loose
+            out.append(row)
+        return out
 
     def list_series(self) -> list:
         """剧集列表 + 每集下的作品数(剧集库网格用)。"""
@@ -1258,8 +1317,9 @@ class StoryboardStore:
             now = _now()
             cur = c.execute(
                 'INSERT INTO sb_shots(project_id, shot_no, size, duration, camera,'
-                ' description, visual_prompt, dialogue, refs_json, created_at, updated_at)'
-                ' VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                ' description, visual_prompt, dialogue, refs_json, assets_json,'
+                ' created_at, updated_at)'
+                ' VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                 (project_id,
                  (row.get('shotNo') or row.get('shot_no') or '')[:8],
                  row.get('size') if row.get('size') in SIZES else '中景',
@@ -1270,20 +1330,67 @@ class StoryboardStore:
                   or row.get('prompt') or '')[:MAX_SHOT_PROMPT],
                  (row.get('dialogue') or '')[:MAX_DIALOGUE],
                  json.dumps(row.get('refs') or [], ensure_ascii=False),
+                 json.dumps(self._clean_asset_names(row.get('assets')), ensure_ascii=False),
                  now, now))
             return cur.lastrowid
+
+    @staticmethod
+    def _clean_asset_names(names) -> list:
+        """资产名清单归一(去 @ 前缀/去重/截断)。"""
+        out = []
+        src = names
+        if isinstance(src, str):
+            try:
+                src = json.loads(src or '[]')
+            except Exception:   # noqa: BLE001 脏数据当空
+                src = []
+        if not isinstance(src, (list, tuple)):
+            src = []
+        for n in src:
+            nm = str(n or '').strip().lstrip('@').strip()[:MAX_ASSET_NAME]
+            if nm and nm not in out:
+                out.append(nm)
+        return out
+
+    def shot_asset_names(self, shot: dict) -> list:
+        """取某镜挂接的资产名清单(前端展示用)。"""
+        row = shot or {}
+        raw = row.get('assets_json')
+        if raw is None:
+            raw = row.get('assets')
+        return self._clean_asset_names(raw)
+
+    def set_shot_assets(self, shot_id, names) -> list:
+        """设置某镜挂接的资产名(第二十三批·资产↔分镜结构化挂接, 免费手动路径)。
+
+        竞品同款「AI匹配分段」的手动版: 客户在资产卡上勾「挂到分镜」→ 这里落库,
+        发起视频时该镜自动带上这些资产的基准图/形态图, 不用再在提示词里手写 @名字。
+        """
+        vid = int(shot_id or 0)
+        if not vid:
+            raise ValueError('分镜不存在')
+        out = self._clean_asset_names(names)
+        with self._conn() as c:
+            if not c.execute('SELECT 1 FROM sb_shots WHERE id=?', (vid,)).fetchone():
+                raise ValueError('分镜不存在')
+            c.execute('UPDATE sb_shots SET assets_json=?, updated_at=? WHERE id=?',
+                      (json.dumps(out, ensure_ascii=False), _now(), vid))
+        return out
 
     def update_shot(self, shot_id, **fields):
         # 白名单 = UI 可编辑字段; video_path/video_task_id 等任务态字段
         # 走 settle_video 专用 SQL, 不从这里过(防 UI 入口误改任务态)。
         allow = ('shot_no', 'size', 'duration', 'camera', 'description',
-                 'visual_prompt', 'dialogue')
+                 'visual_prompt', 'dialogue', 'assets')
         sets = {}
         for k, v in fields.items():
             if k not in allow or v is None:
                 continue
             if k == 'shot_no':
                 v = str(v)[:8]
+            elif k == 'assets':
+                v = json.dumps(self._clean_asset_names(v), ensure_ascii=False)
+                k = 'assets_json'      # 列名是 assets_json, 别把字段名当列名
             elif k == 'size':
                 if v not in SIZES:
                     continue
@@ -1629,6 +1736,37 @@ class StoryboardStore:
             expanded_desc = _normalize_placeholders(desc, assets)
             expanded_desc = _REF_SPLIT.sub(_repl, expanded_desc)
             prompt = prompt + '\n画面内容: ' + expanded_desc
+
+        # ── 第二十三批: 分镜↔资产结构化挂接 ──
+        #   AI 分镜会给出「这一镜用到哪些资产」; 以前只靠提示词里的 @名字,
+        #   AI 一漏写图就挂不上 → 同一角色跨镜换脸。这里把名单里的资产补挂进来
+        #   (基准图/形态图), 并在提示词里点名, 保证模型知道谁/什么在场。
+        for _nm in self.shot_asset_names(shot):
+            _a = assets.get(_nm)
+            if not _a:
+                _hit = _match_asset_prefix(_nm, assets)
+                _a = _hit[0] if _hit else None
+            if not _a:
+                continue
+            _var = _variant_of(_a)
+            _img = str(_var.get('image_path') or '') if _var else ''
+            if not _img or not os.path.isfile(_img):
+                _img = str(_a.get('image_path') or '')
+            if _img and os.path.isfile(_img) and _img not in ref_images:
+                ref_images.append(_img)
+                ref_roles.append(_a.get('kind') == 'role')
+            if ('@' + _a['name']) in prompt:
+                continue     # 提示词里已经 @ 过 → 展开时已带描述, 不重复点名
+            _desc = ''
+            if _var:
+                _desc = str(_var.get('visual_prompt') or '') or str(
+                    _a.get('visual_prompt') or _a.get('description') or '')
+                if _var.get('name'):
+                    _desc = (_desc + ' ' if _desc else '') + '（当前形态：%s）' % _var['name']
+            else:
+                _desc = str(_a.get('visual_prompt') or _a.get('description') or '')
+            prompt += ('\n本镜在场资产：%s(%s)' % (_a['name'], _desc) if _desc
+                       else '\n本镜在场资产：%s' % _a['name'])
 
         # 本镜首帧图(两段式第一阶段产物): 钉在参考图第一位, 豆包以首图为起始画面
         ff = str(shot.get('first_frame') or '').strip()

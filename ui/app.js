@@ -448,6 +448,10 @@ const app = createApp({
         // 现在合成一个组, 三个入口按做的先后排: 短剧/漫剧(写剧本) → 剧本分镜(拆镜出片) → 剧本资产库(复用素材)。
         // key 一律不动(manga / sb / manga_lib) —— 代理后台已改过的菜单名、显示隐藏设置继续有效。
         { key: 'grp_drama', ico: 'book', label: '短剧/漫剧制作', solo: true, children: [
+          // 2026-12-22(第二十三批): 剧集工作台放在组内第一位 —— 一部剧的总控台。
+          //   竞品同款: 菜单第一项就是「短剧/漫剧制作」, 点进去先看到剧集库,
+          //   再点剧集进去看集, 一条线走完; 我们之前散在三个菜单里, 客户不知道从哪进。
+          { key: 'sb_series', ico: 'layers', label: '剧集工作台' },
           // 2026-11-19(旗舰独立位): 小说创作 → 漫剧分镜 → 逐镜豆包视频(JingpinAI 3.3.0 同源移植)
           { key: 'manga', ico: 'book', label: '短剧/漫剧' },
           // 2026-11-18(剧本分镜工作台): 剧本文案 → AI 分镜 → 资产库@引用 → 逐镜豆包视频 → 剪映草稿直写
@@ -637,6 +641,9 @@ const app = createApp({
         // 剧集(2026-12-11): seriesId=0 表示"全部"; 作品可挂到剧集下,
         // 工作台顶部的集 tab 条在同剧集作品间左右翻
         series: [], seriesId: 0, siblings: [],
+        // 第二十三批: 剧集工作台(一部剧的总控台) —— 剧集库 → 剧集 → 集列表
+        seriesOv: { list: [], loading: false, cur: null, newName: '',
+                    renaming: false, renameName: '' },
         // 第二十二批: 新建作品可挂剧本(script_list 行) —— 正文自动带入 + 角色卡落成角色资产
         scripts: [],
         seriesDlg: false, seriesDlgId: 0, seriesDlgName: '', seriesDlgSaving: false,
@@ -5242,6 +5249,8 @@ const app = createApp({
           || p === 'ai_happywan' || p === 'ai_pixverse') loadPowerSummary();
       // 2026-12-06: 无限量视频专区 —— 档位由中转下发, 进页拉一次(每次进页刷新, 档位变了立刻生效)
       if (p === 'drama') drEnter();
+      // 第二十三批: 剧集工作台进页拉一次总览(剧集库 + 各集进度)
+      if (p === 'sb_series') sbSeriesOvLoad();
       // 剧本资产库: 跳到短剧/漫剧页的「剧本资产库」子页(独立菜单 → 同页不同 tab)
       if (p === 'manga_lib') { state.manga.tab = 'lib'; state.page = 'manga'; return; }
       // 2026-12-13: RB工作流 —— 平台页带入该平台, 拉账号/模型/开关
@@ -10165,7 +10174,103 @@ const app = createApp({
       f.hint = r.msg || '';
       toast(r.msg || (r.ok ? '裂变完成' : '裂变失败'), r.ok ? 'success' : 'error');
     }
-    // ── 剧集(2026-12-11) ──
+    // ── 剧集工作台(2026-12-22 第二十三批) ──
+    // 一部剧 = 一个剧集; 剧集里放多集; 角色/场景/道具在剧集内自动沿用。
+    // 竞品同款「剧集库」: 先看剧集, 再点进去看集, 每集一眼看清还差什么。
+    async function sbSeriesOvLoad() {
+      const ov = state.sb.seriesOv;
+      ov.loading = true;
+      const r = await callApi('sb_series_overview');
+      ov.loading = false;
+      if (r.ok && r.data && Array.isArray(r.data.list)) {
+        ov.list = r.data.list;
+        if (ov.cur) {            // 当前打开的剧集也刷一下(改名/新建集后数字要跟上)
+          const hit = ov.list.find(x => Number(x.id) === Number(ov.cur.id));
+          if (hit) ov.cur = hit;
+        }
+      } else {
+        ov.list = [];
+      }
+    }
+    function sbSeriesPct(s) {
+      const t = Number(s && s.shot_count) || 0;
+      const d = Number(s && s.done_count) || 0;
+      if (!t) return 0;
+      return Math.min(100, Math.round(d * 100 / t));
+    }
+    function sbSeriesOvOpen(s) {
+      state.sb.seriesOv.cur = s;
+      state.sb.seriesOv.renaming = false;
+    }
+    function sbSeriesOvBack() {
+      state.sb.seriesOv.cur = null;
+      state.sb.seriesOv.renaming = false;
+    }
+    async function sbSeriesOvCreate() {
+      const nm = (state.sb.seriesOv.newName || '').trim();
+      if (!nm) return toast('请先填剧集名(一部剧一个剧集)', 'warn');
+      const r = await callApi('sb_series_create', nm);
+      if (!r.ok) return toast(r.msg || '创建失败', 'error');
+      state.sb.seriesOv.newName = '';
+      toast('剧集已创建 · 进去建集吧', 'success');
+      await sbSeriesOvLoad();
+      await sbSeriesLoad();
+    }
+    function sbSeriesOvRename() {
+      const ov = state.sb.seriesOv;
+      if (!ov.cur) return;
+      ov.renaming = true;
+      ov.renameName = ov.cur.name || '';
+    }
+    async function sbSeriesOvRenameSave() {
+      const ov = state.sb.seriesOv;
+      const nm = (ov.renameName || '').trim();
+      if (!nm) return toast('请填写剧集名', 'warn');
+      const r = await callApi('sb_series_rename', ov.cur.id, nm);
+      if (!r.ok) return toast(r.msg || '保存失败', 'error');
+      ov.renaming = false;
+      toast('剧集名已改', 'success');
+      await sbSeriesOvLoad();
+      await sbSeriesLoad();
+    }
+    async function sbSeriesOvDel() {
+      const ov = state.sb.seriesOv;
+      if (!ov.cur) return;
+      const yes = await askConfirm({
+        title: '删除剧集', okText: '删除', danger: true,
+        message: '将把「' + (ov.cur.name || '未命名剧集') + '」下的 ' + (ov.cur.work_count || 0)
+                 + ' 个作品移回「未归组」, 作品本身和成片都不会删除。确认删除?'
+      });
+      if (!yes) return;
+      const r = await callApi('sb_series_delete', ov.cur.id);
+      if (!r.ok) return toast(r.msg || '删除失败', 'error');
+      toast(r.msg || '剧集已删除', 'success');
+      ov.cur = null;
+      await sbSeriesOvLoad();
+      await sbSeriesLoad();
+    }
+    // 新建一集: 复用新建作品弹窗(可写正文 / 可挂已有剧本), 预置所属剧集
+    function sbSeriesOvNewEp() {
+      const sb = state.sb;
+      if (!sb.seriesOv.cur) return;
+      sbFormReset();
+      sbScriptsLoad();
+      sb.form.series_id = Number(sb.seriesOv.cur.id || 0);
+      sb._projEditId = 0;
+      sb.dlg = true;
+    }
+    // 进某一集的工作台
+    async function sbEpOpen(e) {
+      goPage('sb');
+      await sbOpen(e.id);
+    }
+    // 某一集一键成片
+    async function sbEpOrch(e) {
+      goPage('sb');
+      await sbOpen(e.id);
+      sbOrchOpen();
+    }
+    // ── 剧集(2026-11-11) ──
     async function sbSeriesLoad() {
       const r = await callApi('sb_series_list');
       if (r.ok) state.sb.series = (r.data && r.data.list) || [];
@@ -10242,6 +10347,7 @@ const app = createApp({
       sb.seriesDlg = false;
       toast(sb.seriesDlgId ? '剧集名已改' : '剧集已创建', 'success');
       await sbSeriesLoad();
+      sbSeriesOvLoad();
     }
     async function sbSeriesDel(s) {
       if (!s || !s.id) return;
@@ -10257,6 +10363,7 @@ const app = createApp({
       if (state.sb.seriesId === s.id) state.sb.seriesId = 0;
       await sbSeriesLoad();
       await sbList();
+      sbSeriesOvLoad();
     }
     // 工作台集 tab 条: 拉同剧集下的其他作品
     async function sbSiblingsLoad(pid) {
@@ -10323,6 +10430,12 @@ const app = createApp({
         if (state.sb.id === editing) { state.sb.form = { ...state.sb.form }; sbLoadDetail(editing); }
         else sbList();
       } else {
+        // 第二十三批: 从「剧集工作台」新建的一集 → 直接进这一集的工作台
+        // (竞品同款: 建集 → 进该集写剧本拆镜); 其他入口维持原样。
+        if (state.page === 'sb_series') {
+          goPage('sb');
+          sbSeriesOvLoad();
+        }
         sbOpen((r.data && r.data.id) || 0);    // 新建完直接进工作台
       }
     }
@@ -11065,6 +11178,11 @@ const app = createApp({
     // 总览表用: 把一镜里 @引用到的资产按 角色/场景/道具 归类。
     // 口径与「匹配@素材」完全一致(最长资产名前缀切分), 免得表里显示的和
     // 实际挂上的参考图对不上。
+    // 第二十三批: 本镜「挂接的资产」名单(AI 分镜给的, 结构化, 不靠文本 @名字)。
+    function sbShotAssetNames(s) {
+      try { return JSON.parse((s && s.assets_json) || '[]') || []; }
+      catch (e) { return []; }
+    }
     const _sbOvCache = { key: '', map: {} };
     function sbShotAssets(s) {
       const sb = state.sb;
@@ -11072,7 +11190,8 @@ const app = createApp({
       // 只用 shots.length 会在改稿后显示陈旧结果。
       const key = sb.id + '|' + sb.assets.map(a => a.id + ':' + a.name + ':' + a.kind).join(',')
                  + '|' + sb.shots.map(x => x.id + ':' + (x.visual_prompt || '')
-                                       + ':' + (x.description || '')).join('|');
+                                       + ':' + (x.description || '')
+                                       + ':' + (x.assets_json || '')).join('|');
       if (_sbOvCache.key === key) return _sbOvCache.map[s.id] || { role: [], scene: [], prop: [] };
       const byName = {};
       for (const a of sb.assets) if (a.name && !(a.name in byName)) byName[a.name] = a;
@@ -11090,6 +11209,20 @@ const app = createApp({
             let best = '';
             for (const n of names) if (n && nm.startsWith(n) && n.length > best.length) best = n;
             if (best) { key2 = best; a = byName[best]; }
+          }
+          if (!a) continue;
+          const bucket = out[a.kind] || out[a.kind === 'role' ? 'role' : (a.kind === 'scene' ? 'scene' : 'prop')];
+          if (bucket && !bucket.some(x => x.id === a.id)) bucket.push(a);
+        }
+        // 第二十三批: 再并上「结构化挂接」的名单 ——
+        //   AI 分镜会明确给出这一镜用到哪些资产; 以前只认文本里的 @名字,
+        //   AI 一漏写, 这镜就挂不上角色图 → 同一角色跨镜换脸。
+        for (const nm of sbShotAssetNames(sh)) {
+          let a = byName[nm];
+          if (!a) {                       // 前缀匹配: "林烟然" → "林烟然(女主)"
+            let best = '';
+            for (const n of names) if (n && nm.startsWith(n) && n.length > best.length) best = n;
+            if (best) a = byName[best];
           }
           if (!a) continue;
           const bucket = out[a.kind] || out[a.kind === 'role' ? 'role' : (a.kind === 'scene' ? 'scene' : 'prop')];
@@ -11116,9 +11249,10 @@ const app = createApp({
             duration: Math.max(4, Math.min(15, Number(s.duration) || 15)),
             camera: s.camera || '固定',
             description: s.description || '', visual_prompt: s.visual_prompt || '',
-            dialogue: s.dialogue || '', refs: [...sbShotRefsOf(s)] }
+            dialogue: s.dialogue || '', refs: [...sbShotRefsOf(s)],
+            assets: [...sbShotAssetNames(s)] }
         : { id: 0, shot_no: sbNextNo(), size: '中景', duration: 15, camera: '固定',
-            description: '', visual_prompt: '', dialogue: '', refs: [] };
+            description: '', visual_prompt: '', dialogue: '', refs: [], assets: [] };
       sb.sRefField = 'visual_prompt';
       sb.sForm.refs.forEach(p => sbThumb(p));
       sb.sDlg = true;
@@ -11142,8 +11276,10 @@ const app = createApp({
         ? await callApi('sb_update_shot', f.id, {
             shot_no: row.shotNo, size: row.size, duration: row.duration,
             camera: row.camera, description: row.description,
-            visual_prompt: row.visualPrompt, dialogue: row.dialogue })
-        : await callApi('sb_add_shot', sb.id, { ...row, refs: [...f.refs] });
+            visual_prompt: row.visualPrompt, dialogue: row.dialogue,
+            assets: [...(f.assets || [])] })
+        : await callApi('sb_add_shot', sb.id, { ...row, refs: [...f.refs],
+                                                assets: [...(f.assets || [])] });
       if (r.ok && f.id) {
         const rr = await callApi('sb_shot_refs', f.id, [...f.refs]);
         if (!rr.ok) toast('参考图保存失败(' + (rr.msg || '未知错误') + '), 分镜本体已保存, 请重新编辑挂参考图', 'warn');
@@ -11153,6 +11289,25 @@ const app = createApp({
       sb.sDlg = false;
       toast(f.id ? '分镜已保存' : '分镜已添加', 'success');
       sbLoadDetail(sb.id);
+    }
+    // 第二十三批: 勾选/取消「本镜挂接的资产」(免费, 纯本地)
+    function sbShotAssetToggle(a) {
+      const f = state.sb.sForm;
+      if (!f) return;
+      f.assets = f.assets || [];
+      const i = f.assets.indexOf(a.name);
+      if (i >= 0) f.assets.splice(i, 1);
+      else f.assets.push(a.name);
+    }
+    // 卡片视图上直接把资产挂到本镜(不打开编辑弹窗)
+    async function sbShotAssetBind(s, a) {
+      const names = sbShotAssetNames(s).slice();
+      const i = names.indexOf(a.name);
+      if (i >= 0) names.splice(i, 1); else names.push(a.name);
+      const r = await callApi('sb_shot_assets_set', s.id, names);
+      if (!r.ok) return toast(r.msg || '挂接失败', 'error');
+      toast(i >= 0 ? '已取消挂接 ' + a.name : '已挂接 ' + a.name + ' · 发起视频时会带上它的基准图', 'success');
+      sbLoadDetail(state.sb.id);
     }
     function sbShotDel(s) {
       askConfirm({ title: '删除分镜', danger: true, okText: '删除',
@@ -14516,6 +14671,9 @@ const app = createApp({
               sbEnter, sbList, sbProjOpen, sbProjSave, sbOpen, sbLoadDetail,
               sbSeriesLoad, sbSeriesFilter, sbSeriesOpen, sbSeriesSave, sbSeriesDel,
               sbSeriesOpts, sbScriptOpts, sbScriptHint, sbScriptsLoad,
+              sbSeriesOvLoad, sbSeriesOvOpen, sbSeriesOvBack, sbSeriesOvCreate,
+              sbSeriesOvRename, sbSeriesOvRenameSave, sbSeriesOvDel,
+              sbSeriesOvNewEp, sbSeriesPct, sbEpOpen, sbEpOrch,
               sbSiblingsLoad, sbSiblingGo, sbSiblingMove,
              sbBackList, sbDel, sbProjSaveHead, sbScriptOpen,
              sbReverseOpen, sbGridCompose, drEnter, drOnEvent, drPickSrc, drPickOut, drScan, drAnalyze, drPoll, drRun, drCancel,
@@ -14528,6 +14686,7 @@ const app = createApp({
              sbVariantGenImg, sbVariantPickImg, sbVariantLockIdentity, sbVariantRange,
               sbThumb, sbVThumb, sbShotRefsOf, sbNextNo, sbShotAssets, sbViewModeSet,
              sbShotOpen, sbShotSave, sbShotDel, sbShotMove,
+             sbShotAssetToggle, sbShotAssetBind,
              sbPickRefField, sbInsertRef, sbShotPickRefs, sbShotRemoveRef,
              sbShotAddRefCard, sbShotRmRefCard,
              sbFirstFrame, sbFfRedo, sbFfClear, sbFfPick, sbFirstFrameAll,
