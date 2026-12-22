@@ -615,6 +615,9 @@ const app = createApp({
       // → 逐镜豆包视频(复用现役 video 队列) → 剪映草稿直写(纯本地, 剪映重启即见)。
       // 作品/资产/分镜落本地 data.db(sb_projects/sb_assets/sb_shots); 编辑/发起/导出全免费,
       // 仅 AI 分镜走服务端按次计费(失败自动退款)。
+      // ── 跨页接力(2026-12-22 第十一批): 跳到别的页面时, 把"你从哪来 / 已经做了什么 / 下一步做什么"
+      //   一起带过去, 落地页顶部显示一条横幅。纯前端 state, 不落库、不调接口、不动任何计费语义。
+      handoff: null,
       sb: {
         view: 'list',            // list 作品列表 | work 作品工作台
         rows: [], loading: false,        // 作品列表(sb_projects)
@@ -4904,6 +4907,8 @@ const app = createApp({
         dsdAskSwitch(p);
         return;
       }
+      // 2026-12-22(第十一批): 换页默认清掉上一条接力横幅(跳转点会在 goPage 之后重新写上)
+      state.handoff = null;
       // 2026-12-20: 被代理隐藏的菜单进不去(当前页刚好被隐藏 → 拉回可见页)
       if (navPageHidden(p)) {
         toast('该功能已被隐藏', 'warn');
@@ -5817,6 +5822,53 @@ const app = createApp({
     // ── 页面进入 / 状态复位 ──
     // 画布是否已就绪(可操作): 走过「新建画布」弹窗落库(id>0)或已有内容(打开旧画布)
     function cvReady() { const cv = state.cv; return !!(cv.id || cvHasContent()); }
+    // ═══ 分镜画布的流程条(2026-12-22 第十一批) ═══
+    // 分镜画布以前**完全没有流程表达** —— 客户进来只看到一排按钮, 不知道现在该干哪一步。
+    // 现在按全站统一的主线(定内容 → 拆分镜 → 配素材 → 逐镜出片 → 导出成片)把状态说清楚。
+    function cvNow() {
+      const cv = state.cv;
+      const nodes = cv.nodes || [];
+      const hasContent = nodes.some(n => String((n.prompt || n.title || '')).trim());
+      const hasImg = nodes.some(n => ((n.images || []).length) > 0);
+      const hasChar = ((cv.chars || []).length) > 0;
+      let no = 1;
+      if (!nodes.length) no = 1;
+      else if (!hasContent) no = 1;
+      else if (!hasImg && !hasChar) no = 3;
+      else no = 4;
+      const title = no === 1 ? '定内容'
+        : no === 3 ? '配素材'
+        : '逐镜出片';
+      const tip = no === 1
+        ? (nodes.length ? '每个镜头写一句画面描述 —— 描述越具体, 出片越准' : '先新建画布, 再加镜头 / 用模板库铺一套')
+        : no === 3
+        ? '给每镜挂参考图或角色卡, 同一个形象全片统一'
+        : '每镜单独发一条任务, 队列串行生成, 出片自动下载到本机';
+      const fee = no === 1 ? '免费(新建画布 / 写画面描述不收费)'
+        : no === 3 ? '参考图免费; AI 概念图按张扣算力'
+        : '默认花你自己豆包账号的额度; H3/云端模型按次或按秒扣算力';
+      // 角标用哪一档(全站统一取值): free / dou / pow / mix
+      const feeKind = no === 3 ? 'mix' : (no === 4 ? 'dou' : 'free');
+      const stateText = no === 1 ? (nodes.length ? '镜头还没写内容' : '还没建画布')
+        : no === 3 ? '还没配参考图 / 角色卡'
+        : (nodes.length + ' 镜可以发了');
+      const actText = no === 1 ? (cv.id ? '加一个镜头' : '新建画布')
+        : no === 3 ? '去给镜头加参考图'
+        : '逐镜批量发布';
+      const act = function () {
+        if (no === 1) { if (cv.id) cvAddNode(); else cvOpenNew(); return; }
+        if (no === 3) {
+          toast('在下面每个镜头卡片里加参考图 / 角色卡', 'info');
+          const el = document.querySelector('.cv-stage-panel');
+          if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+        cvBatchPublish();
+      };
+      return { no: no, total: FLOW_MAIN.length, title: title, tip: tip, fee: fee, feeKind: feeKind,
+               state: no >= 4 ? 'doing' : 'todo', stateText: stateText,
+               actText: actText, act: act };
+    }
     async function cvEnter() {
       cvBindGlobal();
       if (!state.cv.cfg) {
@@ -6328,6 +6380,10 @@ const app = createApp({
       return true;
     }
     async function cvApplyPick(engine, d) {
+      // 2026-12-22(第十一批): 跨页接力 —— 从画布跳到通用发片页, 原来客户不知道"这是第几镜"
+      const _cvNodes = (state.cv && state.cv.nodes) || [];
+      const _cvIdx = (d && d.id != null) ? _cvNodes.findIndex(n => n.id === d.id) : -1;
+      const shotLabel = (_cvIdx >= 0) ? ('第 ' + (_cvIdx + 1) + ' / ' + _cvNodes.length + ' 镜 ') : '';
       let items = [];
       if ((d.images || []).length) {
         const r = await callApi('canvas_download_images', d.images);
@@ -6342,7 +6398,7 @@ const app = createApp({
         for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
         goPage('ai_h3');
         if (items.length > 8) toast('参考图超出 8 张上限, 只带了前 8 张(提示词里的 @图片N 已重排)', 'warn');
-        toast('已带提示词和 ' + f.refImages.length + ' 张参考图跳转 Minimax-H3视频, 确认后提交', 'success');
+        toast('已带' + shotLabel + '提示词和 ' + f.refImages.length + ' 张参考图跳转 Minimax-H3视频, 确认后提交', 'success');
         return true;
       }
       if (engine === 'h3s') {
@@ -6354,7 +6410,7 @@ const app = createApp({
         for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
         goPage('ai_h3s');
         if (items.length > 9) toast('参考图超出 9 张上限, 只带了前 9 张(提示词里的 @图片N 已重排)', 'warn');
-        toast('已带提示词和 ' + f.refImages.length + ' 张参考图跳转 云端Seedance 2.0 fast, 确认后提交', 'success');
+        toast('已带' + shotLabel + '提示词和 ' + f.refImages.length + ' 张参考图跳转 云端Seedance 2.0 fast, 确认后提交', 'success');
         return true;
       }
       if (engine === 'h3s25' || engine === 'h3s26' || engine === 'happywan' || engine === 'pixverse') {
@@ -6367,7 +6423,7 @@ const app = createApp({
         for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
         goPage(c.type);
         if (items.length > c.maxImg) toast('参考图超出 ' + c.maxImg + ' 张上限, 只带了前 ' + c.maxImg + ' 张(提示词里的 @图片N 已重排)', 'warn');
-        toast('已带提示词和 ' + f.refImages.length + ' 张参考图跳转 ' + c.label + ', 确认后提交', 'success');
+        toast('已带' + shotLabel + '提示词和 ' + f.refImages.length + ' 张参考图跳转 ' + c.label + ', 确认后提交', 'success');
         return true;
       }
       const f = state.typeForms.video;
@@ -6377,7 +6433,7 @@ const app = createApp({
       goPage('video');
       // 豆包视频参考图上限 9 张: 服务端已按「角色图优先」裁过, 这里只负责告诉用户裁了多少
       if (d.images_dropped) toast('参考图超出 9 张上限, 只带了前 9 张(角色图优先)', 'warn');
-      toast('已带提示词和 ' + f.refImages.length + ' 张参考图跳转豆包视频, 确认后提交', 'success');
+      toast('已带' + shotLabel + '提示词和 ' + f.refImages.length + ' 张参考图跳转豆包视频, 确认后提交', 'success');
       return true;
     }
     // ── 逐镜批量发布(2026-11-25, 竞品「无限发布」等价体验) ──
@@ -6454,7 +6510,12 @@ const app = createApp({
                       : engine === 'h3s' ? (Number((state.typeForms.ai_h3s || {}).duration) || 15) : 15;
       const r = await callApi('canvas_batch_publish', shots, engine, resolution || '', ratio, account, duration);
       toast(r.msg || (r.ok ? '已逐镜入队' : '发布失败'), r.ok ? 'success' : 'error');
-      if (r.ok) { goPage('home'); }
+      if (r.ok) {
+        goPage('home');
+        // 2026-12-22(第十一批): 跨页接力 —— 告诉客户片子去哪了
+        setHandoff('canvas', '分镜画布', n + ' 镜已入队, 队列串行生成',
+                   '出片会自动下载到本机; 进度看首页「排队 / 生成中」', '打开下载目录', function () { revealDownloads(); });
+      }
     }
 
     // 「我的画布」列表: 不打开画布, 直接把一条已保存画布应用到豆包视频(同爆品复刻「使用」)
@@ -9959,13 +10020,47 @@ const app = createApp({
     // ── 工作台「现在第几步」条(2026-12-21 审查 P1-3) ──────────────────
     // 剧本分镜工作台顶部原来只有一堆按钮, 客户不知道自己"现在该做哪一步 / 上一步去哪"。
     // 这里按**真实数据**算出当前步, 顶部一条把「第 N/5 步 + 这一步要做什么 + 上一步」说清。
-    const SB_WF_STEPS = [
-      { key: 'text',  title: '写剧本正文',   tip: '正文是拆镜的唯一来源, 一句一镜就靠它' },
-      { key: 'split', title: '把正文拆分镜', tip: '按标点拆免费零扣费; AI 分镜更准但要扣算力' },
-      { key: 'mat',   title: '配画面与素材', tip: '给每镜补画面描述 / 参考图, 出片更稳' },
-      { key: 'video', title: '逐镜生成视频', tip: '每镜一条, 走豆包号或云端算力' },
-      { key: 'exp',   title: '导出成片',     tip: '拼成整条视频 / 导出剪映草稿' }
+    // ═══ 主流程 5 阶段(2026-12-22 第十一批) ═══
+    // 客户从 4 个入口进来(短剧/漫剧 / 剧本分镜 / 分镜画布 / 带货探店), 以前每页各摆各的一套步骤词,
+    //   互相看不懂, 也说不清彼此是什么关系。现在全站统一成同一条主线:
+    //   ① 定内容 → ② 拆分镜 → ③ 配素材 → ④ 逐镜出片 → ⑤ 导出成片
+    // 收费口径也统一 4 档: 免费 / 用豆包额度 / 扣算力 / 免费或扣算力。
+    //   免费 = 完全不扣; 用豆包额度 = 花你自己豆包账号的额度(不扣服务器算力); 扣算力 = 扣服务器余额。
+    const FLOW_MAIN = [
+      { key: 'content', no: 1, title: '定内容',   desc: '写脚本 / 大纲 / 正文 / 卖点 —— 内容定下来才能往下走' },
+      { key: 'split',   no: 2, title: '拆分镜',   desc: '把内容切成一句一镜, 后面每镜单独出一条视频' },
+      { key: 'asset',   no: 3, title: '配素材',   desc: '角色 / 场景 / 道具 / 参考图 —— 形象统一, 出片更稳' },
+      { key: 'video',   no: 4, title: '逐镜出片', desc: '每一镜单独生成一条视频, 队列自动往下跑' },
+      { key: 'export',  no: 5, title: '导出成片', desc: '拼成一条完整视频 / 导出剪映草稿, 本地完成' }
     ];
+    const FLOW_FEE = {
+      free: '免费',
+      dou: '用豆包额度',
+      pow: '扣算力',
+      mix: '免费或扣算力'
+    };
+    // 剧本分镜工作台的 5 步 —— 与上面主线一一对应, 顺序也一致
+    const SB_WF_STEPS = [
+      { key: 'text',  title: '定内容',   tip: '写剧本正文 —— 一句一镜就靠它, 全免费' },
+      { key: 'split', title: '拆分镜',   tip: '按标点拆免费零扣费; AI 分镜更准但要扣算力' },
+      { key: 'mat',   title: '配素材',   tip: '给每镜补画面描述 / 角色 / 参考图, 出片更稳' },
+      { key: 'video', title: '逐镜出片', tip: '每镜一条, 默认花你自己豆包账号的额度; 换 H3/Seedance 才扣算力' },
+      { key: 'exp',   title: '导出成片', tip: '拼成整条视频 / 导出剪映草稿, 本地完成全免费' }
+    ];
+    // 收费角标统一取值(全站 4 个创作页共用): 免费 / 用豆包额度 / 扣算力 / 免费或扣算力
+    function flowFee(kind) { return FLOW_FEE[kind] || ''; }
+    // 阶段号 → 阶段名(模板里显示"第 N 阶段 · XXX")
+    function flowPhaseName(no) {
+      const p = (FLOW_MAIN || []).find(x => x.no === Number(no));
+      return p ? p.title : '';
+    }
+    // 跨页接力(2026-12-22 第十一批): 跳页时把"从哪来 / 已经做了什么 / 下一步做什么"带过去。
+    // 只写前端 state —— 不调接口、不落库、不动任何计费或退款语义。
+    function setHandoff(from, fromLabel, what, next, actText, act) {
+      state.handoff = { from: from || '', fromLabel: fromLabel || '', what: what || '',
+                        next: next || '', actText: actText || '', act: act || null };
+    }
+    function handoffClose() { state.handoff = null; }
     function sbSplitCount() {
       return sbSplitSentences((state.sb.proj && state.sb.proj.script_text) || '').length;
     }
@@ -9980,12 +10075,47 @@ const app = createApp({
       else if (shots.length) no = 5;
       else no = 1;
       const st = SB_WF_STEPS[no - 1];
-      return { no: no, total: SB_WF_STEPS.length, title: st.title, tip: st.tip };
+      // 2026-12-22(第十一批): 结论条补三样 —— 现在什么状态 / 本步收不收钱 / 下一步点哪个。
+      //   状态和收费都按真实数据算, 不写死; 点一下直接到那一步该干的事。
+      const doneCnt = shots.filter(s => s.status === 'done' && s.video_path).length;
+      const stateText = no === 1 ? (text.trim() ? '正文已写好, 可以拆镜' : '还没写正文')
+        : no === 2 ? '还没拆镜'
+        : no === 3 ? (shots.length + ' 镜里还有画面没写全')
+        : no === 4 ? ('已出 ' + doneCnt + ' / ' + shots.length + ' 镜')
+        : '全部出完, 可以导出';
+      const fee = no === 1 ? '免费'
+        : no === 2 ? '免费拆镜零扣费(想更准可用 AI 分镜, 扣算力)'
+        : no === 3 ? '免费(自动出概念图按张扣算力)'
+        : no === 4 ? '默认花你自己豆包账号的额度; 换 H3/Seedance 才扣算力'
+        : '免费';
+      // 角标用哪一档(全站统一取值): free / dou / pow / mix
+      const feeKind = no === 2 ? 'mix' : (no === 4 ? 'dou' : 'free');
+      const actText = no === 1 ? '写剧本正文'
+        : no === 2 ? '免费拆镜'
+        : no === 3 ? '去看分镜卡片'
+        : no === 4 ? '批量发起视频'
+        : '导出剪映草稿';
+      const act = function () {
+        if (no === 1) { sbScriptOpen(); return; }
+        if (no === 2) { sbSplitOpen(); return; }
+        if (no === 3) {
+          sb.view = 'work';
+          const el = document.querySelector('.sb-shots');
+          if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          toast('在下面每镜卡片里补画面描述 / 参考图', 'info');
+          return;
+        }
+        if (no === 4) { sbShotsVideoAll(); return; }
+        sbJyOpen();
+      };
+      return { no: no, total: SB_WF_STEPS.length, title: st.title, tip: st.tip,
+               state: no >= 5 ? 'done' : (no === 4 ? 'doing' : 'todo'),
+               stateText: stateText, fee: fee, feeKind: feeKind, actText: actText, act: act };
     }
     function sbGoPrev() {
       const sb = state.sb;
       const cur = sbStepNow();
-      if (cur.no <= 1) return toast('已经是第 1 步(写剧本正文)了', 'info');
+      if (cur.no <= 1) return toast('已经是第 1 步(定内容)了', 'info');
       const prev = SB_WF_STEPS[cur.no - 2].key;
       if (prev === 'text') { sbScriptOpen(); return; }
       if (prev === 'split') { sbSplitOpen(); return; }
@@ -9994,8 +10124,8 @@ const app = createApp({
       const el = document.querySelector('.sb-shots');
       if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       toast(prev === 'mat'
-        ? '上一步: 配画面与素材 —— 在下面每镜卡片里补画面描述 / 参考图'
-        : '上一步: 逐镜生成视频 —— 在每镜卡片上点「生成视频」', 'info');
+        ? '上一步: 配素材 —— 在下面每镜卡片里补画面描述 / 参考图'
+        : '上一步: 逐镜出片 —— 在每镜卡片上点「生成视频」', 'info');
     }
     // 2026-12-21(审查 P0-1): 超过 30 句时**不再直接失败**, 给"只拆前 30 句"的降级:
     //   剩下的句子原样留在正文里(正文一个字都不删), 客户可以新建作品接着拆。
@@ -11461,7 +11591,13 @@ const app = createApp({
       mnWorks();
       const pid = (r.data && r.data.project_id) || 0;
       if (pid) {
-        goPage('sb'); sbOpen(pid);
+        goPage('sb');
+        // 2026-12-22(第十一批): 跨页接力 —— 告诉客户正文已经带过去了, 下一步干什么
+        setHandoff('manga', '短剧 / 漫剧制作',
+                   '正文已经转成分镜作品《' + ((f.title || '').trim() || '未命名') + '》',
+                   '下一步: 把正文拆分镜(免费拆镜零扣费)', '免费拆镜',
+                   function () { if (state.sb.proj) sbSplitOpen(); else toast('作品还在加载, 稍等一下再拆镜', 'info'); });
+        sbOpen(pid);
         // 作品名兜底用**下拉里选的那本小说**的书名(不是当前打开的那本, 否则选别的书会显示错)
         const _nv = (mg.novels || []).find(n => Number(n.id) === nid)
                   || (mg._mkNovel && Number(mg._mkNovel.id) === nid ? mg._mkNovel : null);
@@ -11480,6 +11616,8 @@ const app = createApp({
       if (!pid) return;
       goPage('sb');
       await sbOpen(pid);          // sbOpen 里已 await sbLoadDetail(正文/分镜都到齐)
+      // 2026-12-22(第十一批): 跨页接力 —— 落地页顶部说清"你从哪来、已经做了什么"
+      setHandoff('manga', '短剧 / 漫剧制作', '正文已经带进这个作品', '已打开「免费拆镜」窗口 —— 拆完就能逐镜出片', '', null);
       sbSplitOpen();
     }
     async function mnNextAi() {
@@ -11488,6 +11626,7 @@ const app = createApp({
       if (!pid) return;
       goPage('sb');
       await sbOpen(pid);
+      setHandoff('manga', '短剧 / 漫剧制作', '正文已经带进这个作品', '已打开「AI 分镜」窗口 —— 更准, 扣 1 次算力', '', null);
       sbAiOpen('generate');
     }
     function mnNextClose() { state.manga.nextDlg.show = false; }
@@ -11517,10 +11656,10 @@ const app = createApp({
       const S = [];
       // 跨页步骤的操作位置说明(本轮菜单结构不动, 必须写清去哪个菜单找, 否则客户以为功能不见了)
       // 2026-12-22(第十批): 「剧本分镜」已挪进「短剧/漫剧制作」组, 路径文案同步改, 别让客户照着旧路径找不到
-      const WHERE_SB = '在左侧菜单「短剧/漫剧制作 → 剧本分镜」里操作';
+      const WHERE_SB = '在左侧菜单「短剧/漫剧制作 → 剧本分镜」里操作(配素材也在那里)';
 
       S.push({
-        key: 'novel', no: 1, title: '写小说设定',
+        key: 'novel', no: 1, title: '写小说设定', phase: 1,
         desc: '填书名、主角、性格、世界观、冲突、文风 —— 存在本机，不花钱',
         fee: 'free', feeText: '免费',
         state: novels.length ? 'done' : 'todo',
@@ -11535,7 +11674,7 @@ const app = createApp({
       const bpDoing = !!(proj && proj.status === 'blueprinting');
       const bpDone = !!(proj && proj.blueprint);
       S.push({
-        key: 'bp', no: 2, title: '生成全书大纲',
+        key: 'bp', no: 2, title: '生成全书大纲', phase: 1,
         desc: 'AI 按你的设定先排出章节结构 —— 这一步只排结构，不写正文',
         fee: 'dou', feeText: '用豆包额度',
         state: bpDoing ? 'doing' : (bpDone ? 'done' : 'todo'),
@@ -11552,7 +11691,7 @@ const app = createApp({
       const cc = (stats && Number(stats.chapter_count)) || 0;
       const cd = (stats && Number(stats.chapter_done)) || 0;
       S.push({
-        key: 'text', no: 3, title: '逐章写正文',
+        key: 'text', no: 3, title: '逐章写正文', phase: 1,
         desc: '按大纲一章一章写正文，中途可停、随时能改',
         fee: 'dou', feeText: '用豆包额度',
         state: cc ? (cd >= cc ? 'done' : 'doing') : 'todo',
@@ -11565,7 +11704,7 @@ const app = createApp({
       });
 
       S.push({
-        key: 'mk', no: 4, title: '转成漫剧',
+        key: 'mk', no: 4, title: '转成漫剧', phase: 1,
         desc: '用正文建一个分镜作品并套一套画面风格 —— 这一步不花钱',
         fee: 'free', feeText: '免费',
         state: works.length ? 'done' : 'todo',
@@ -11575,9 +11714,9 @@ const app = createApp({
       });
 
       S.push({
-        key: 'split', no: 5, title: '把正文拆分镜',
+        key: 'split', no: 5, title: '把正文拆分镜', phase: 2,
         desc: '把正文切成一句一镜, 每镜 15 秒。「免费拆镜」按标点切句, 本机完成零扣费;「AI 分镜」更准但扣服务器算力',
-        fee: 'mix', feeText: '免费 或 扣算力',
+        fee: 'free', feeText: '免费拆镜免费', feeMore: 'AI 分镜扣算力',
         where: WHERE_SB,
         state: shotKnown ? 'done' : 'todo',
         stateText: shotKnown ? ('已拆 ' + shotKnown + ' 镜') : (pid ? '还没拆' : '先做第 4 步'),
@@ -11587,7 +11726,7 @@ const app = createApp({
       });
 
       S.push({
-        key: 'video', no: 6, title: '逐镜生成视频',
+        key: 'video', no: 6, title: '逐镜生成视频', phase: 4,
         desc: '每一镜单独出一条视频: 默认走豆包号额度(不扣算力); 换 H3 / Seedance 引擎才按次扣算力',
         fee: 'dou', feeText: '用豆包额度',
         where: WHERE_SB,
@@ -11599,7 +11738,7 @@ const app = createApp({
       });
 
       S.push({
-        key: 'export', no: 7, title: '导出成片',
+        key: 'export', no: 7, title: '导出成片', phase: 5,
         desc: '把分镜拼成一条完整视频，导出剪映草稿',
         fee: 'free', feeText: '免费',
         where: WHERE_SB,
@@ -11637,6 +11776,7 @@ const app = createApp({
       const c = {
         no: cur.no, total: S.length, title: cur.title, tip: cur.desc,
         state: cur.state, stateText: cur.stateText, where: cur.where || '',
+        phase: cur.phase || 0, phaseName: cur.phase ? flowPhaseName(cur.phase) : '',
         actText: cur.actText || '', act: cur.act,
         act2Text: cur.act2Text || '', act2: cur.act2
       };
@@ -11663,12 +11803,15 @@ const app = createApp({
     function mnGoSb(pid) {
       if (!pid) return;
       goPage('sb');
+      setHandoff('manga', '短剧 / 漫剧制作', '来自短剧/漫剧页的作品', '下一步: 逐镜出片(默认花你自己豆包账号的额度)', '去批量发起视频',
+                 function () { if (state.sb.shots && state.sb.shots.length) sbShotsVideoAll(); else toast('先拆镜才有镜头可以发起', 'info'); });
       sbOpen(pid);
     }
     async function mnGoSplit(pid) {
       if (!pid) return;
       goPage('sb');
       await sbOpen(pid);        // sbOpen 里已 await sbLoadDetail(正文/分镜都到齐)
+      setHandoff('manga', '短剧 / 漫剧制作', '来自短剧/漫剧页的作品', '已打开「免费拆镜」窗口 —— 拆完就能逐镜出片', '', null);
       sbSplitOpen();
     }
     // ── 漫剧作品(source=manga 分镜作品) ──
@@ -11678,7 +11821,12 @@ const app = createApp({
       state.manga.worksLoading = false;
       if (r.ok) state.manga.works = (r.data && r.data.list) || [];
     }
-    function mnWorksOpen(p) { goPage('sb'); sbOpen(p.id); }
+    function mnWorksOpen(p) {
+      goPage('sb');
+      setHandoff('manga', '短剧 / 漫剧制作', '来自「漫剧作品」列表', '下一步: 逐镜出片(默认花你自己豆包账号的额度)', '去批量发起视频',
+                 function () { if (state.sb.shots && state.sb.shots.length) sbShotsVideoAll(); else toast('先拆镜才有镜头可以发起', 'info'); });
+      sbOpen(p.id);
+    }
     function mnWorksDel(p) {
       askConfirm({ title: '删除漫剧作品', danger: true, okText: '删除',
         message: '删除「' + (p.title || '未命名作品') + '」?\n全部分镜、资产记录将一并删除(已生成的视频文件保留)。' })
@@ -12183,12 +12331,17 @@ const app = createApp({
         const r = await callApi('dsd_to_sb', d.kind, d.title || dsdTitlePh(), sbShots, d.points);
         if (!r.ok) return toast(r.msg || '落库失败', 'error');
         toast((r.data && r.data.msg) || '已保存到剧本分镜', 'success');
-        goPage('sb');
-        await sbOpen((r.data && r.data.id) || 0);   // 深链直达新作品工作台
         // P1-5: 落库即引导一键成片, 不让用户停在列表页找入口
         const n = (r.data && r.data.shots) || d.shots.length;
+        // 2026-12-22(第十一批): **先问清楚再换页** —— 原来先跳到陌生工作台、再被确认框打断,
+        //   客户以为功能坏了。现在在向导页问完, 再带着上下文跳过去。
         const yes = await askConfirm({ title: '已保存到剧本分镜', okText: '直接一键成片',
           message: '作品已创建(共 ' + n + ' 镜)。要现在直接启动一键成片吗?\n全自动: 资产概念图 → 逐镜生成视频(尾帧引用自动生效) → 导出剪映草稿+本地拼接。' });
+        goPage('sb');
+        await sbOpen((r.data && r.data.id) || 0);   // 深链直达新作品工作台
+        // 2026-12-22(第十一批): 跨页接力 —— 告诉客户这一步已经完成, 下一步是什么
+        setHandoff('dsd', dsdKindCn(), n + ' 镜已落成作品《' + (d.title || dsdTitlePh()) + '》',
+                   '下一步: 一键成片, 或逐镜生成视频', '一键成片', function () { sbOrchOpen(); });
         if (yes) sbOrchOpen();
         // 应用成功后清空输入(下次进入是干净的向导), 与全局「提交后置空」体验一致
         d.step = 1; d.images = []; d.points = ''; d.hint = ''; d.shots = [];
@@ -12260,6 +12413,9 @@ const app = createApp({
         toast(r.msg || (r.ok ? '已逐镜入队' : '发布失败'), r.ok ? 'success' : 'error');
         if (r.ok) {
           goPage('home');
+          // 2026-12-22(第十一批): 跨页接力 —— 告诉客户片子去哪了(队列在跑, 出片自动下载到本机)
+          setHandoff('dsd', dsdKindCn(), n + ' 镜已入队, 队列串行生成',
+                     '出片会自动下载到本机; 进度看首页「排队 / 生成中」', '打开下载目录', function () { revealDownloads(); });
           // 发布成功同样清空输入, 下次进入是干净的向导
           d.step = 1; d.images = []; d.points = ''; d.hint = ''; d.shots = [];
           d.industry = ''; d.mode = ''; d.direction = ''; d.title = '';
@@ -13624,6 +13780,8 @@ const app = createApp({
              typePromptMax, xcdhPresetTip, failNext, retryLabel, retryHint, ljEstCost,
              genLockOpen, genLockSet, genLockClose, genLockBack,
              sbStepNow, sbGoPrev, sbSplitCount,
+             // 2026-12-22(第十一批): 全站统一的流程条 / 跨页接力
+             cvNow, setHandoff, handoffClose, flowPhaseName, flowFee, FLOW_MAIN,
              rbCanvasSubmit, rbCanvasTick, rbOptRun, loadRbTasks,
              loadPowerSummary, loadPowerLogs, powerLogReset, powerBizText, powerAiText, powerPrice,
              // 2026-12-20: 云端视频模型族(时长档位下拉/统一取值)

@@ -127,6 +127,58 @@
                      transition: border-color .15s, color .15s; }
   .dsd-chips .chip:hover { border-color: rgba(0,229,192,.5); color: var(--text); }
   .dsd-shots .inp { font-size: 12px; }
+
+  /* ═══ 2026-12-22 第十一批: 流程级 UI —— 跨页接力横幅 / 首页目标入口 / 统一流程条 ═══ */
+  /* 跨页接力横幅: 告诉客户"你从哪来 / 已经做了什么 / 下一步做什么" */
+  .handoff { display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+    margin: 0 0 12px; padding: 10px 13px; border-radius: 12px;
+    border: 1px solid rgba(124, 92, 240, .34); background: rgba(124, 92, 240, .07); }
+  .handoff .ho-tag { font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+    color: #fff; background: #7c5cf0; white-space: nowrap; }
+  .handoff .ho-from { font-size: 12px; font-weight: 800; color: var(--text); white-space: nowrap; }
+  .handoff .ho-what { font-size: 12px; color: var(--text); }
+  .handoff .ho-next { font-size: 11.5px; font-weight: 700; color: #7fdcff; }
+  .handoff .spacer { flex: 1 1 auto; }
+  html[data-theme="light"] .handoff { border-color: rgba(124, 92, 240, .3); background: #f5f0ff; }
+  html[data-theme="light"] .handoff .ho-next { color: #0369a1; }
+  /* 首页目标入口: 先说"我要做什么", 再说"有哪些工具" */
+  .hh-cap { font-size: 11px; font-weight: 700; color: var(--muted); margin-top: 16px; }
+  .home-goals { margin: 0 0 16px; padding: 14px 16px; border-radius: 18px;
+    border: 1px solid rgba(0, 229, 192, .30); background: rgba(0, 229, 192, .055); }
+  .home-goals .hg-hd { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 11px; }
+  .home-goals .hg-tag { font-size: 14px; font-weight: 850; color: var(--text); }
+  .home-goals .hg-sub { font-size: 11.5px; color: var(--muted); }
+  .home-goals .hg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 9px; }
+  .home-goals .hg-card { display: flex; flex-direction: column; gap: 3px; text-align: left;
+    padding: 11px 13px; border-radius: 13px; cursor: pointer; font-family: inherit;
+    border: 1px solid var(--line-soft); background: rgba(255, 255, 255, .03); color: var(--text); }
+  .home-goals .hg-card:hover { border-color: rgba(0, 229, 192, .55); background: rgba(0, 229, 192, .08); }
+  .home-goals .hg-t { font-size: 12.5px; font-weight: 820; color: var(--text); }
+  .home-goals .hg-d { font-size: 11px; color: var(--muted); line-height: 1.6; }
+  .home-goals .hg-f { font-size: 10px; font-weight: 700; color: #fcd34d; }
+  html[data-theme="light"] .home-goals { border-color: rgba(124, 92, 240, .28); background: #f5f0ff; }
+  html[data-theme="light"] .home-goals .hg-f { color: #b45309; }
+  /* 主流程阶段徽标(漫剧 7 步 → 全站统一 5 阶段) */
+  .mn-phase { font-size: 10px; font-weight: 800; padding: 1px 7px; border-radius: 999px;
+    color: #7fdcff; background: rgba(56, 189, 248, .12); border: 1px solid rgba(56, 189, 248, .3);
+    white-space: nowrap; }
+  /* 统一收费角标(全站 4 个创作页共用同一套取值: free/dou/pow/mix) */
+  .fee-chip { font-size: 10px; font-weight: 800; padding: 1px 7px; border-radius: 999px;
+    border: 1px solid transparent; white-space: nowrap; }
+  .fee-chip.fee-free { color: #6ee7b7; background: rgba(16, 185, 129, .12); }
+  .fee-chip.fee-dou  { color: #7fdcff; background: rgba(56, 189, 248, .12); }
+  .fee-chip.fee-pow  { color: #fcd34d; background: rgba(245, 158, 11, .12); }
+  .fee-chip.fee-mix  { color: #fcd34d; background: rgba(245, 158, 11, .08); }
+  html[data-theme="light"] .fee-chip.fee-free { color: #0e8a54; }
+  html[data-theme="light"] .fee-chip.fee-dou  { color: #0369a1; }
+  html[data-theme="light"] .fee-chip.fee-pow, html[data-theme="light"] .fee-chip.fee-mix { color: #b45309; }
+  /* 结论条上的"本步收多少钱" */
+  .sb-now .sb-now-fee { font-size: 11px; font-weight: 700; color: #fcd34d; white-space: nowrap; }
+  html[data-theme="light"] .sb-now .sb-now-fee { color: #b45309; }
+  /* 步骤条当前态高亮(以前 .sb-step.on 没有任何样式 → 客户看不出走到哪一步) */
+  .sb-step.on { border-color: rgba(0, 229, 192, .58); background: rgba(0, 229, 192, .10); }
+  .sb-step.on .no { background: linear-gradient(140deg, #2ee6a8, #22b8ff); }
+  html[data-theme="light"] .sb-step.on { border-color: rgba(124, 92, 240, .5); background: #f5f0ff; }
   /* 表单标签里的浅注(如「选填」) */
   .field .opt { font-style: normal; text-transform: none; letter-spacing: 0; color: var(--muted2); font-weight: 500; }
   /* 角色定妆照候选版本条(2026-11-26): 锁定形象不动, 新图进候选池手动挑图
@@ -860,10 +912,20 @@
 
         <!-- 页: 工作台 -->
         <div v-if="page==='home'" class="page">
+          <div class="handoff" v-if="handoff">
+            <span class="ho-tag">接着上次</span>
+            <span class="ho-from">{{ handoff.fromLabel }}</span>
+            <span class="ho-what">{{ handoff.what }}</span>
+            <span class="ho-next" v-if="handoff.next">下一步: {{ handoff.next }}</span>
+            <span class="spacer"></span>
+            <button class="btn primary sm" v-if="handoff.actText && handoff.act" @click="handoff.act()">{{ handoff.actText }}</button>
+            <button class="btn sm ghost" @click="handoffClose()">知道了</button>
+          </div>
           <div class="home-hero">
             <div class="hh-l">
               <div class="hh-hi">{{ greeting }}, {{ me?.user?.username || '创作者' }}</div>
               <div class="hh-sub">今天也要出好片 ✦ {{ memberPerm ? '永久有效' : ('会员到期 ' + (me?.user?.membership?.expires_at || '—') + (memberActive ? (' · 还剩 ' + (me?.user?.membership?.days_left || 0) + ' 天') : '')) }}</div>
+              <div class="hh-cap">单个工具 —— 想直接用某个功能就点它</div>
               <div class="hh-actions">
                 <button class="btn primary" @click="goPage('video')"><x-ico n="film" :s="15"></x-ico>发起视频</button>
                 <button class="btn ghost" @click="goPage('image')"><x-ico n="image" :s="15"></x-ico>发起图片</button>
@@ -888,6 +950,41 @@
                 <div class="hh-days grad-text">{{ memberActive ? (memberPerm ? '永久' : (me?.user?.membership?.days_left||0)) : 0 }}<i v-if="!memberPerm">天</i></div>
                 <button class="btn sm block" @click="openRedeem">{{ memberActive ? '续费卡密' : '激活卡密' }}</button>
               </div>
+            </div>
+          </div>
+
+          <!-- 2026-12-22(第十一批): 目标入口 ——
+               以前首屏全是"工具"(发起视频 / AI 绘图 / AI 音乐…), 客户想做一条短视频时根本不知道从哪进。
+               这里按"目标"给入口, 进去以后每个页面顶部都会告诉他"现在该做第几步"。 -->
+          <div class="home-goals">
+            <div class="hg-hd"><span class="hg-tag">我要做一条短视频</span>
+              <span class="hg-sub">按目标选一个入口 —— 进去以后每页顶部都有"现在该做第几步"</span></div>
+            <div class="hg-grid">
+              <button class="hg-card" @click="goPage('manga')">
+                <span class="hg-t">写小说 / 漫剧成片</span>
+                <span class="hg-d">设定 → 大纲 → 正文 → 拆分镜 → 逐镜出片 → 导出</span>
+                <span class="hg-f">编辑免费 · AI 生成花豆包额度</span>
+              </button>
+              <button class="hg-card" @click="goPage('sb')">
+                <span class="hg-t">我已有剧本, 直接拆分镜出片</span>
+                <span class="hg-d">免费拆镜 → 配素材 → 逐镜出片 → 剪映草稿</span>
+                <span class="hg-f">只有 AI 分镜扣算力</span>
+              </button>
+              <button class="hg-card" @click="goPage('dsd')">
+                <span class="hg-t">带货商品视频</span>
+                <span class="hg-d">传商品图 → 提炼卖点 → 生成分镜 → 出片</span>
+                <span class="hg-f">AI 识别 + AI 分镜各扣 1 次算力</span>
+              </button>
+              <button class="hg-card" @click="goPage('tds')">
+                <span class="hg-t">探店店铺视频</span>
+                <span class="hg-d">传店铺/菜品图 → 卖点 → 分镜 → 出片</span>
+                <span class="hg-f">AI 识别 + AI 分镜各扣 1 次算力</span>
+              </button>
+              <button class="hg-card" @click="goPage('canvas')">
+                <span class="hg-t">用画布编排分镜</span>
+                <span class="hg-d">拖拽排镜头 → 配参考图 → 逐镜批量发布</span>
+                <span class="hg-f">编排免费 · AI 分镜扣算力</span>
+              </button>
             </div>
           </div>
 
@@ -3239,6 +3336,31 @@
         <!-- 页: 无限画布(2026-11-05): 分镜板拖拽编排 → 拼提示词 → 复用豆包视频链路建单;
              豆包固定 15 秒 —— 镜头时长之和硬上限 15s(前端拦截 + 服务端裁剪) -->
         <div v-else-if="page==='canvas'" class="page">
+          <div class="handoff" v-if="handoff">
+            <span class="ho-tag">接着上次</span>
+            <span class="ho-from">{{ handoff.fromLabel }}</span>
+            <span class="ho-what">{{ handoff.what }}</span>
+            <span class="ho-next" v-if="handoff.next">下一步: {{ handoff.next }}</span>
+            <span class="spacer"></span>
+            <button class="btn primary sm" v-if="handoff.actText && handoff.act" @click="handoff.act()">{{ handoff.actText }}</button>
+            <button class="btn sm ghost" @click="handoffClose()">知道了</button>
+          </div>
+          <!-- 2026-12-22(第十一批): 分镜画布以前完全没有流程表达 —— 补「现在该做什么」+ 主流程 5 阶段 -->
+          <div class="sb-now">
+            <span class="sb-now-no">第 {{ cvNow().no }} / {{ cvNow().total }} 步</span>
+            <span class="sb-now-tt">{{ cvNow().title }}</span>
+            <span class="sb-now-tip">{{ cvNow().tip }}</span>
+            <span class="fee-chip" :class="'fee-' + cvNow().feeKind">{{ flowFee(cvNow().feeKind) }}</span>
+            <span class="sb-now-fee">本步: {{ cvNow().fee }}</span>
+            <span class="spacer"></span>
+            <button class="btn primary sm" v-if="cvNow().actText" @click="cvNow().act()">{{ cvNow().actText }}</button>
+          </div>
+          <div class="sb-flow" style="margin:0 0 12px">
+            <div class="sb-step" v-for="(st, i) in FLOW_MAIN" :key="st.key" :class="{on: i+1 === cvNow().no}">
+              <span class="no">{{ st.no }}</span>
+              <div><div class="tt">{{ st.title }}</div><div class="dd">{{ st.desc }}</div></div>
+            </div>
+          </div>
           <!-- 工具栏: 画布名 / 全局提示词 / 主操作 -->
           <div class="panel panel-pad mb12">
             <div class="panel-hd"><span class="t">分镜画布</span>
@@ -3619,6 +3741,15 @@
              → 逐镜豆包视频(复用现役 video 队列) → 剪映草稿直写(纯本地)。
              作品/资产/分镜落本地 data.db, 编辑/发起/导出全免费, 仅 AI 分镜走服务端按次计费 -->
         <div v-else-if="page==='sb'" class="page">
+          <div class="handoff" v-if="handoff">
+            <span class="ho-tag">接着上次</span>
+            <span class="ho-from">{{ handoff.fromLabel }}</span>
+            <span class="ho-what">{{ handoff.what }}</span>
+            <span class="ho-next" v-if="handoff.next">下一步: {{ handoff.next }}</span>
+            <span class="spacer"></span>
+            <button class="btn primary sm" v-if="handoff.actText && handoff.act" @click="handoff.act()">{{ handoff.actText }}</button>
+            <button class="btn sm ghost" @click="handoffClose()">知道了</button>
+          </div>
           <!-- ═══ 作品列表视图 ═══ -->
           <template v-if="sb.view==='list'">
             <div class="panel panel-pad mb12">
@@ -3632,19 +3763,19 @@
               </div>
               <div class="sb-flow">
                 <div class="sb-step"><span class="no">1</span>
-                  <div><div class="tt">剧本文案<span class="fee free">免费</span></div><div class="dd">粘贴脚本 / 剧情梗概</div></div></div>
+                  <div><div class="tt">定内容<span class="fee free">免费</span></div><div class="dd">粘贴脚本 / 剧情梗概, 一句一镜就靠它</div></div></div>
                 <span class="sb-arrow">→</span>
                 <div class="sb-step"><span class="no">2</span>
-                  <div><div class="tt">拆分镜<span class="fee free">按标点免费</span></div><div class="dd">按句读切成一镜一句；想更准可用 AI 分镜（扣算力）</div></div></div>
+                  <div><div class="tt">拆分镜<span class="fee free">免费</span></div><div class="dd">按句读切成一镜一句；想更准可用 AI 分镜（扣算力）</div></div></div>
                 <span class="sb-arrow">→</span>
                 <div class="sb-step"><span class="no">3</span>
-                  <div><div class="tt">资产库 @引用<span class="fee free">免费</span></div><div class="dd">角色 / 场景 / 道具统一形象</div></div></div>
+                  <div><div class="tt">配素材<span class="fee free">免费</span></div><div class="dd">角色 / 场景 / 道具统一形象, 在资产库 @引用</div></div></div>
                 <span class="sb-arrow">→</span>
                 <div class="sb-step"><span class="no">4</span>
-                  <div><div class="tt">逐镜视频<span class="fee dou">豆包额度</span></div><div class="dd">本机豆包串行生成, 不经服务器</div></div></div>
+                  <div><div class="tt">逐镜出片<span class="fee dou">用豆包额度</span></div><div class="dd">本机豆包串行生成, 不经服务器</div></div></div>
                 <span class="sb-arrow">→</span>
                 <div class="sb-step"><span class="no">5</span>
-                  <div><div class="tt">剪映草稿<span class="fee free">免费</span></div><div class="dd">直写本地草稿, 打开剪映即见</div></div></div>
+                  <div><div class="tt">导出成片<span class="fee free">免费</span></div><div class="dd">直写本地剪映草稿, 打开剪映即见</div></div></div>
               </div>
             </div>
 
@@ -3715,8 +3846,18 @@
                 <span class="sb-now-no">第 {{ sbStepNow().no }} / {{ sbStepNow().total }} 步</span>
                 <span class="sb-now-tt">{{ sbStepNow().title }}</span>
                 <span class="sb-now-tip">{{ sbStepNow().tip }}</span>
+                <span class="fee-chip" :class="'fee-' + sbStepNow().feeKind">{{ flowFee(sbStepNow().feeKind) }}</span>
+                <span class="sb-now-fee">本步: {{ sbStepNow().fee }}</span>
                 <span class="spacer"></span>
+                <button class="btn primary sm" v-if="sbStepNow().actText" @click="sbStepNow().act()">{{ sbStepNow().actText }}</button>
                 <button class="btn sm" @click="sbGoPrev" :disabled="sbStepNow().no <= 1">上一步</button>
+              </div>
+              <!-- 2026-12-22(第十一批): 主流程 5 阶段(全站统一) —— 当前这一步高亮 -->
+              <div class="sb-flow" style="margin:0 0 12px">
+                <div class="sb-step" v-for="(st, i) in FLOW_MAIN" :key="st.key" :class="{on: i+1 === sbStepNow().no}">
+                  <span class="no">{{ st.no }}</span>
+                  <div><div class="tt">{{ st.title }}</div><div class="dd">{{ st.desc }}</div></div>
+                </div>
               </div>
               <!-- 作品头: 名称 / 风格 / 比例 / 片头 / 发起条 -->
               <div class="panel panel-pad mb12">
@@ -4641,6 +4782,15 @@
              大纲/正文走 chat 队列复用现役豆包引擎(纯本地不经服务器算力);
              TTS 模块按需求不移植。 -->
         <div v-else-if="page==='manga'" class="page">
+          <div class="handoff" v-if="handoff">
+            <span class="ho-tag">接着上次</span>
+            <span class="ho-from">{{ handoff.fromLabel }}</span>
+            <span class="ho-what">{{ handoff.what }}</span>
+            <span class="ho-next" v-if="handoff.next">下一步: {{ handoff.next }}</span>
+            <span class="spacer"></span>
+            <button class="btn primary sm" v-if="handoff.actText && handoff.act" @click="handoff.act()">{{ handoff.actText }}</button>
+            <button class="btn sm ghost" @click="handoffClose()">知道了</button>
+          </div>
           <div class="panel panel-pad mb12">
             <div class="panel-hd"><span class="t">短剧 / 漫剧制作</span>
               <span class="sub">一条线做完: 写小说 → 拆分镜 → 逐镜出视频 → 导出成片</span>
@@ -4671,6 +4821,7 @@
                 <span class="mn-cur-tag">现在该做</span>
                 <span class="mn-cur-no">第 {{ mnFlowSteps().cur.no }} / {{ mnFlowSteps().cur.total }} 步</span>
                 <span class="mn-cur-tt">{{ mnFlowSteps().cur.title }}</span>
+                <span class="mn-phase" v-if="mnFlowSteps().cur.phase">第 {{ mnFlowSteps().cur.phase }} 阶段 · {{ mnFlowSteps().cur.phaseName }}</span>
                 <span class="mn-state" :class="'st-' + mnFlowSteps().cur.state">{{ mnFlowSteps().cur.stateText }}</span>
               </div>
               <div class="mn-cur-ds">{{ mnFlowSteps().cur.tip }}</div>
@@ -4697,7 +4848,9 @@
                     <div class="mn-tt">{{ s.title }}</div>
                     <div class="mn-ds">{{ s.desc }}</div>
                     <div class="mn-tags">
+                      <span class="mn-phase" v-if="s.phase">第 {{ s.phase }} 阶段 · {{ flowPhaseName(s.phase) }}</span>
                       <span class="mn-fee" :class="'fee-' + s.fee">{{ s.feeText }}</span>
+                      <span class="mn-fee fee-pow" v-if="s.feeMore">{{ s.feeMore }}</span>
                       <span class="mn-where" v-if="s.where">{{ s.where }}</span>
                     </div>
                   </div>
@@ -5107,6 +5260,15 @@
              复用现有豆包视频链路建单(计费/下载全不变), 封面/演示视频为外部远程直链 -->
         <!-- ═══ 短剧向导(2026-11-25, 竞品带货/探店短剧 3 步向导同源移植): dsd/tds 共用一套状态 ═══ -->
         <div v-else-if="page==='dsd' || page==='tds'" class="page">
+          <div class="handoff" v-if="handoff">
+            <span class="ho-tag">接着上次</span>
+            <span class="ho-from">{{ handoff.fromLabel }}</span>
+            <span class="ho-what">{{ handoff.what }}</span>
+            <span class="ho-next" v-if="handoff.next">下一步: {{ handoff.next }}</span>
+            <span class="spacer"></span>
+            <button class="btn primary sm" v-if="handoff.actText && handoff.act" @click="handoff.act()">{{ handoff.actText }}</button>
+            <button class="btn sm ghost" @click="handoffClose()">知道了</button>
+          </div>
           <!-- 2026-12-22(第十批 短剧向导页重整): 顶部改成「结论条 + 三步条」。
                原来副标题写 4 段、步骤条写 3 步, 互相矛盾; 第 1 步又摆 4 个功能重叠的入口。
                现在: 一句话说清现在该做什么 + 这步扣多少, 三步都能点回去, 每步标计费。 -->
@@ -5114,7 +5276,7 @@
             <div class="panel-hd"><span class="t">{{ dsdKindCn() }}</span>
               <span class="sub">{{ dsd.kind==='tds' ? '拍店铺环境 / 菜品图 → 提炼卖点 → 生成探店分镜 → 成片' : '拍商品图 → 提炼卖点 → 生成带货分镜 → 成片' }}</span>
               <span class="right">
-                <span class="chip"><span class="d"></span>AI 两环各扣 1 次算力({{ dsdFee() }})</span>
+                <span class="chip"><span class="d"></span>手动走 2 环(识别卖点 + 生成分镜), 各扣 1 次算力({{ dsdFee() }})</span>
                 <span class="chip ok"><span class="d"></span>上传 / 手填 / 手编全免费</span>
               </span>
             </div>
@@ -5130,20 +5292,21 @@
             <div class="sb-flow">
               <div class="sb-step" :class="{on: dsd.step===1}" style="cursor:pointer" @click="dsdGoStep(1)">
                 <span class="no">1</span>
-                <div><div class="tt">上传识卖点<span class="fee free">免费</span></div><div class="dd">商品/店铺图(≤5张) · AI 提炼卖点</div></div>
+                <div><div class="tt">定内容<span class="fee free">免费</span></div><div class="dd">传商品/店铺图(≤5张) · AI 提炼卖点</div></div>
               </div>
               <span class="sb-arrow">→</span>
               <div class="sb-step" :class="{on: dsd.step===2}" style="cursor:pointer" @click="dsdGoStep(2)">
                 <span class="no">2</span>
-                <div><div class="tt">AI 生成分镜<span class="fee pow">扣算力</span></div><div class="dd">叙事模式 + 成片时长 → 逐镜脚本</div></div>
+                <div><div class="tt">拆分镜<span class="fee pow">扣算力</span></div><div class="dd">叙事模式 + 成片时长 → 逐镜脚本</div></div>
               </div>
               <span class="sb-arrow">→</span>
               <div class="sb-step" :class="{on: dsd.step===3}" style="cursor:pointer" @click="dsdGoStep(3)">
                 <span class="no">3</span>
-                <div><div class="tt">应用成片<span class="fee free">手编免费</span></div><div class="dd">落「剧本分镜」或 逐镜发布</div></div>
+                <div><div class="tt">出片<span class="fee free">手编免费</span></div><div class="dd">落「剧本分镜」(免费) 或 逐镜发布(按引擎计费)</div></div>
               </div>
             </div>
-            <div class="vhint" style="margin-top:8px">点任意一步都能回那一步, <b>已经生成的分镜不会丢</b> —— 回第 2 步不用重新生成, 也就不会重复扣算力。</div>
+            <div class="vhint" style="margin-top:8px">全站统一主线: <b>定内容 → 拆分镜 → 配素材 → 逐镜出片 → 导出成片</b>。本向导走完前三步, 后两步在「短剧/漫剧制作 → 剧本分镜」里接着做。</div>
+            <div class="vhint" style="margin-top:6px">点任意一步都能回那一步, <b>已经生成的分镜不会丢</b> —— 回第 2 步不用重新生成, 也就不会重复扣算力。</div>
           </div>
 
           <!-- ═══ 第 1 步: 图片上传 + AI 识别卖点 ═══ -->
