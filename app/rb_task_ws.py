@@ -422,6 +422,17 @@ def run_task_ws(client, workflow_id, graph, prompt, instance_type='plus',
     terminal = {}
 
     if not task_id:
+        # 建单前清掉这个号上的旧任务(RH 每号只留 ~10 条, 第 11 条建单直接被拒
+        #   CREATE_MAX_TASKS_LIMIT): 卡死超 1 小时的 → cancel+delete, 已终态只留最近 3 条。
+        # 网页内部接口那条路建单前就有这一步(ai_rb.py), WS 通道原来漏了 ——
+        #   事件流异常拿不到 task_id 时那条任务删不掉, 越堆越多迟早建不了单。
+        try:
+            swept = client.purge_account_tasks(3600, 3)
+            if swept.get('stale') or swept.get('removed'):
+                log('实时事件通道: 建单前清理: 删掉卡死任务 %d 条, 历史任务 %d 条'
+                    % (swept.get('stale'), swept.get('removed')))
+        except Exception as e:
+            log('实时事件通道: 建单前清理失败(忽略): %r' % e)
         # 先把工作流内容存进 RH(厂商同款 create -> setContent -> getContent -> create;
         # 不存这一步 RH 会回 WORKFLOW_NOT_SAVED_OR_NOT_RUNNING)
         try:

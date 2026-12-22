@@ -69,6 +69,35 @@ def _drop_rh_task(client, task_id, task=None, reason=''):
     return ok
 
 
+# 已计入当日次数的 RH task_id(同一条任务只算一次)
+#   2026-12-22: 计数点从「拿到成片」挪到「**建单成功**」——
+#   哨兵失败会退分、客户端 0 消耗, 但 RH 风控看的是**建单频次**;
+#   原来失败的建单不计数 → 每日上限比 RH 实际频次松 → 更容易撞封号。
+_COUNTED_RH_TASKS = set()
+
+
+def _count_rh_task_once(api, account, platform: str = 'rh_cn', rh_task_id: str = '') -> bool:
+    """建单成功 → 当日次数 +1(失败也计数; 同一条任务只算一次)。
+
+    这是「一个号每天只跑 N 次」的计数点: 2026-12-18 RH 因为建单太频繁把号封了
+    (登录返回 333「账号违反用户协议，已被限制登录」), 所以必须有硬上限。
+    """
+    tid = str(rh_task_id or '').strip()
+    if not tid:
+        return False
+    if tid in _COUNTED_RH_TASKS:
+        return False          # 同一条任务换通道接着跑(WS→API) → 不重复计
+    _COUNTED_RH_TASKS.add(tid)
+    if len(_COUNTED_RH_TASKS) > 2000:
+        _COUNTED_RH_TASKS.clear()
+    try:
+        mark_daily_use(api, account, platform)
+        return True
+    except Exception as e:  # noqa: BLE001 记账失败不影响出片
+        log_fn('每日用量记账失败(忽略): %r' % e)
+        return False
+
+
 def _mark_inflight(account_name, rh_task_id, task=None, save_params=None, label=''):
     """登记在途任务(建单成功 → 拿到视频之间, 这个号一直被占着)。
 
@@ -413,6 +442,8 @@ def _run_with_account(task, api, on_progress, save_params, platform, token,
         # 登记在途任务(还没拿到视频就算进行中, 超过 1 小时判失败)
         _mark_inflight(str((account or {}).get('account_name') or ''), task_id,
                        task, save_params, label)
+        # ★ 建单成功 → 当日次数 +1(RH 建单太频繁会封号; 失败也计数)
+        _count_rh_task_once(api, account, platform, task_id)
 
     # ── 4. 轮询到终态 ──
     t0 = time.time()
@@ -839,6 +870,8 @@ def _run_web_workflow_body(task, api, on_progress, platform, token, params, acco
         # 登记在途任务(还没拿到视频就算进行中, 超过 1 小时判失败)
         _mark_inflight(str((account or {}).get('account_name') or ''), task_id,
                        task, save_params, label)
+        # ★ 建单成功 → 当日次数 +1(失败也计数)
+        _count_rh_task_once(api, account, platform, task_id)
 
     # ⑤ 轮询(网页通道用 /task/list) + 回传取片
     before = None
@@ -1148,13 +1181,12 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
             # 登记在途任务(建单成功 → 拿到视频之间算进行中, 超过 1 小时判失败)
             _mark_inflight(str((account or {}).get('account_name') or ''),
                            str(ws_result.get('task_id') or ''), task, save_params, label)
+            # ★ 建单成功 → 当日次数 +1(失败也计数; RH 风控看建单频次)
+            _count_rh_task_once(api, account, platform,
+                                str(ws_result.get('task_id') or ''))
         if ws_result and ws_result.get('files'):
             got = ws_result['files'][0]
-            # 建单成功 → 今日用量 +1(RH 因为建单太频繁会封号, 必须有硬上限)
-            try:
-                mark_daily_use(api, account, platform)
-            except Exception as e:  # noqa: BLE001 记账失败不影响出片
-                log_fn('每日用量记账失败(忽略): %s' % e)
+            # (当日次数在**建单成功**那一刻就记了 —— 见 _count_rh_task_once)
             # 拿到视频 → 把 RH 上那条任务**删掉**(不只是取消):
             #   RH 每个号只留 ~10 条任务历史, 留着迟早撞 CREATE_MAX_TASKS_LIMIT 建不了单
             _drop_rh_task(client, str(ws_result.get('task_id') or ''), task, '已拿到成片')
@@ -1195,13 +1227,12 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
         if web and web.get('task_id'):
             _mark_inflight(str((account or {}).get('account_name') or ''),
                            str(web.get('task_id') or ''), task, save_params, label)
+            # ★ 建单成功 → 当日次数 +1(失败也计数)
+            _count_rh_task_once(api, account, platform, str(web.get('task_id') or ''))
         if web:
             if web.get('files'):
                 got = web['files'][0]
-                try:
-                    mark_daily_use(api, account, platform)
-                except Exception as e:  # noqa: BLE001
-                    log_fn('每日用量记账失败(忽略): %s' % e)
+                # (当日次数在**建单成功**那一刻就记了 —— 见 _count_rh_task_once)
                 # 拿到视频 → 把 RH 上那条任务**删掉**(不只是取消):
                 #   RH 每个号只留 ~10 条任务历史, 留着迟早撞 CREATE_MAX_TASKS_LIMIT 建不了单
                 _drop_rh_task(client, str(web.get('task_id') or ''), task, '已拿到成片')
@@ -2176,6 +2207,8 @@ def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id, sa
         task_id = str(committed.get('task_id') or '')
         if not task_id:
             raise RuntimeError('提交没拿到 taskId')
+        # ★ 建单成功 → 当日次数 +1(与其它通道同口径: 失败也计数)
+        _count_rh_task_once(api, account, 'rh_cn', task_id)
         points_used = float(committed.get('rh_amount') or points_used or 0)
         if save_params:
             try:
