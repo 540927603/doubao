@@ -42,30 +42,52 @@ def set_log(fn):
     log_fn = fn or _fallback_log
 
 
-def _drop_rh_task(client, task_id, task=None, reason=''):
+def _task_account_name(task) -> str:
+    """从任务参数里取这次用的账号名(清理日志要能对上号)。"""
+    try:
+        p = (task or {}).get('params')
+        if isinstance(p, str):
+            p = json.loads(p or '{}')
+        return str((p or {}).get('rb_account_used') or '')
+    except Exception:  # noqa: BLE001 参数坏了按空
+        return ''
+
+
+def _drop_rh_task(client, task_id, task=None, reason='', account_name=''):
     """把 RH 上那条任务从任务列表里清掉(RH 每个号只留 ~10 条任务历史)。
 
     顺序: 先 cancel(停掉还在跑的实例, 别占着"在跑任务"名额) 再 delete(从列表里删)。
     2026-12-18 实测: /task/list 只回 10 条, 第 11 条建单直接被拒(CREATE_MAX_TASKS_LIMIT)。
     客户要求: 拿到视频就把任务删了, 任何失败场景也要删 —— 不删这个号很快就堆到上限。
+
+    2026-12-22(客户要求): 取消/删除的**结果**都要进日志 —— 以前只看得到「删成功」,
+    取消成没成功、删除返回 False 都没痕迹, 客户发日志回来也看不出号清没清干净。
+    现在统一 [RH清理] 前缀, 一行看清两边结果:
+      [RH清理] 任务 #34 账号 18925090910 RH 任务 abc123 | 取消成功 | 删除成功(已拿到成片)
     """
     tid = str(task_id or '').strip()
     if not tid or client is None:
         return False
+    acc = str(account_name or _task_account_name(task) or '')
+    who = (' 账号 ' + acc) if acc else ''
+    # ① 取消: 还在跑的实例先停掉(取消失败不影响删除)
     try:
-        client.cancel_task(tid)          # 还在跑就先停掉
-    except Exception:  # noqa: BLE001 取消失败不影响删除
-        pass
+        cancelled = bool(client.cancel_task(tid))
+        cancel_txt = '取消成功' if cancelled else '取消未成功(可能已终态)'
+    except Exception as e:  # noqa: BLE001
+        cancelled = False
+        cancel_txt = '取消异常(%s)' % str(e)[:80]
+    # ② 删除: 从任务列表里删掉
     try:
         ok = bool(client.delete_task(tid))
+        delete_txt = '删除成功' if ok else '删除未成功'
     except Exception as e:  # noqa: BLE001
-        log_fn('任务 #%s 删除 RH 任务 %s 失败(%r)(忽略)'
-               % ((task or {}).get('id'), tid, e))
+        log_fn('[RH清理] 任务 #%s%s RH 任务 %s | %s | 删除异常(%s)(忽略)'
+               % ((task or {}).get('id'), who, tid, cancel_txt, str(e)[:120]))
         return False
-    if ok:
-        log_fn('任务 #%s 已删除 RH 任务 %s%s'
-               % ((task or {}).get('id'), tid,
-                  ('(%s)' % reason) if reason else ''))
+    log_fn('[RH清理] 任务 #%s%s RH 任务 %s | %s | %s%s'
+           % ((task or {}).get('id'), who, tid, cancel_txt, delete_txt,
+              ('(%s)' % reason) if reason else ''))
     return ok
 
 
@@ -138,7 +160,7 @@ def _sweep_inflight(accounts=None):
             try:
                 client = RhClient(str(row.get('platform') or 'rh_cn'),
                                   str(row.get('token') or ''))
-                _drop_rh_task(client, tid, None, '在途超过 1 小时没拿到视频')
+                _drop_rh_task(client, tid, None, '在途超过 1 小时没拿到视频', name)
             except Exception as e:  # noqa: BLE001
                 log_fn('账号 %s 在途任务 %s 清理失败(%r)(忽略)' % (name, tid, e))
         guard.clear_inflight(name)
