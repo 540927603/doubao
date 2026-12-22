@@ -4000,8 +4000,12 @@ class Bridge:
                 n = 1
             bridge_log('复刻已转分镜工作台: 作品 #%d「%s」%d 镜'
                        % (pid, rec.get('name') or '', n))
+            # 2026-12-22(第二十二批): 转过来的作品「有分镜没资产」——
+            # 后台自动归纳一次角色/场景/道具(按次扣算力, 前端已写明扣多少),
+            # 别让客户到一键成片才发现资产是空的。
+            self._sb_auto_assets_bg(pid, 'remake')
             return {'ok': True, 'msg': '已创建分镜作品(共 %d 镜)' % n,
-                    'data': {'id': pid, 'shots': n}}
+                    'data': {'id': pid, 'shots': n, 'auto_assets': True}}
         return self._call(run)
 
     # ═══════════════════════════════════════════════════════════════
@@ -5426,15 +5430,123 @@ class Bridge:
     def sb_create_project(self, title: str, script_text: str = '', style: str = '',
                           ratio: str = '9:16', black_first=False, script_id=0,
                           series_id=0) -> dict:
-        """创建作品(纯本地不设闸); script_id 可关联剧本模式的某个剧本。"""
+        """创建作品(纯本地不设闸); script_id 可关联剧本模式的某个剧本。
+
+        2026-12-22(第二十二批): 选了剧本 → 剧本正文自动带入 + 角色卡(定妆照)
+        落成作品角色资产 —— 打通「一个剧本」的完整通路:
+        剧本(正文+人物设定+定妆照) → 分镜作品(角色/场景/道具) → 成片。
+        """
         def run():
             pid = self._sb.create_project(str(title or ''), str(script_text or ''),
                                           str(style or ''), str(ratio or '9:16'),
                                           bool(black_first), int(script_id or 0),
                                           series_id=int(series_id or 0))
             bridge_log('分镜作品 #%d 已创建: %s' % (pid, str(title or '')[:30]))
-            return {'ok': True, 'msg': '作品已创建', 'data': {'id': pid}}
+            imported = self._sb_import_script_chars(pid, int(script_id or 0))
+            if imported.get('roles'):
+                bridge_log('分镜作品 #%d 已带入剧本角色 %d 个(定妆照 %d 张)'
+                           % (pid, imported['roles'], imported['images']))
+            return {'ok': True, 'msg': '作品已创建',
+                    'data': {'id': pid, 'script_assets': imported}}
         return self._call(run)
+
+    def _sb_import_script_chars(self, project_id: int, script_id: int) -> dict:
+        """把某个剧本的角色卡(形象 + 定妆照)落成本作品的角色资产。
+
+        2026-12-22(第二十二批): 剧本模式能产出「角色设定 + 定妆照」,
+        但剧本页和分镜页是两条不通的河 —— 客户在剧本页攒了一整套人物形象,
+        到分镜页还得让 AI 重新认一遍(角色重新起名、形象重新描述,
+        「全片人物不统一」就是这么来的)。这里把剧本角色卡直接落成作品角色资产:
+          - 定妆照**复制**进作品目录(不能引用 —— 删剧本会带走文件, 引用过去就悬空);
+          - 形象描述直接当角色资产描述(分镜里 @角色名 就能引用);
+          - 剧本里没出图的(文字出场)角色也落, 后续可一键补基准图。
+        返回 {roles, images, skipped}。
+        """
+        out = {'roles': 0, 'images': 0, 'skipped': 0}
+        sid = int(script_id or 0)
+        pid = int(project_id or 0)
+        if not sid or not pid:
+            return out
+        try:
+            detail = self._script.detail(sid)
+        except Exception as e:  # noqa: BLE001 取不到剧本不阻断建作品
+            bridge_log('带入剧本角色失败(忽略): %s' % e)
+            return out
+        if not isinstance(detail, dict):
+            return out
+        cs = detail.get('char_sheet') or {}
+        chars = cs.get('characters') or []
+        if not chars:
+            return out
+        pdir = self._sb.project_dir(paths.downloads_dir(), pid)
+        style = str(cs.get('style') or '').strip()
+        for ch in chars:
+            if not isinstance(ch, dict):
+                continue
+            name = str(ch.get('name') or '').strip().lstrip('@').strip()
+            if not name:
+                continue
+            if self._sb.find_asset_by_name(pid, name):
+                out['skipped'] += 1
+                continue
+            appearance = str(ch.get('appearance') or '').strip()
+            prompt = appearance
+            if style and style not in prompt:
+                prompt = (prompt + '。整体画风: ' + style).strip()
+            img = ''
+            src = str(ch.get('path') or '').strip()
+            if src and os.path.isfile(src):
+                try:
+                    os.makedirs(pdir, exist_ok=True)
+                    safe = ''.join(ch2 for ch2 in name if ch2.isalnum() or ch2 in '_-')
+                    dst = os.path.join(pdir, 'char_%s_%d%s' % (
+                        safe or 'x', int(time.time()),
+                        os.path.splitext(src)[1] or '.png'))
+                    shutil.copyfile(src, dst)
+                    img = dst
+                    out['images'] += 1
+                except OSError as e:
+                    bridge_log('定妆照复制失败(先用文字形象): %s' % e)
+            try:
+                self._sb.add_asset(pid, 'role', name, appearance, prompt, img)
+                out['roles'] += 1
+            except ValueError:
+                out['skipped'] += 1
+        return out
+
+    def _sb_auto_assets_bg(self, project_id: int, tag: str = ''):
+        """后台自动归纳资产(2026-12-22 第二十二批)。
+
+        爆品复刻 / 带货短剧转过来的作品「有分镜没资产」—— 角色/场景/道具全空,
+        客户点一键成片才发现少了东西。这里在转分镜成功后后台自动归纳一次
+        (按次扣算力, 前端已写明本次扣多少), 不阻塞 UI,
+        结束推 sb_event 让界面自己刷。
+        """
+
+        def work():
+            try:
+                r = self.sb_ai_generate(project_id, 'assets_only', '')
+                st = ((r.get('data') or {}).get('applied') or {}).get('asset_stats') or {}
+                bridge_log('自动归纳资产完成(%s 作品 #%d): 新增 %s 沿用 %s 刷新 %s'
+                           % (tag, project_id, st.get('added'), st.get('inherited'),
+                              st.get('updated')))
+                self._push('sb_event', {'event': 'auto_assets',
+                                        'project_id': project_id,
+                                        'ok': bool(r.get('ok')),
+                                        'msg': r.get('msg') or '',
+                                        'stats': st})
+            except Exception as e:  # noqa: BLE001 后台归纳失败不外溢
+                bridge_log('自动归纳资产异常(忽略): %s' % e)
+                self._push('sb_event', {'event': 'auto_assets',
+                                        'project_id': project_id,
+                                        'ok': False, 'msg': str(e)[:120]})
+
+        try:
+            th = threading.Thread(target=work, name='sb-auto-assets')
+            th.daemon = True
+            th.start()
+        except Exception as e:  # noqa: BLE001
+            bridge_log('自动归纳资产启动失败(忽略): %s' % e)
 
     def sb_update_project(self, project_id, title=None, script_text=None,
                           style=None, ratio=None, black_first=None,
@@ -6299,8 +6411,11 @@ class Bridge:
                 self._sb.delete_project(pid)
                 return {'ok': False, 'msg': '没有可入库的分镜数据'}
             bridge_log('短剧向导已落分镜工作台: 作品 #%d「%s」%d 镜' % (pid, title, n))
+            # 2026-12-22(第二十二批): 同 remake —— 落进来的分镜没有资产,
+            # 后台自动归纳一次(按次扣算力, 前端已写明扣多少)。
+            self._sb_auto_assets_bg(pid, 'dsd')
             return {'ok': True, 'msg': '已创建分镜作品(共 %d 镜)' % n,
-                    'data': {'id': pid, 'shots': n}}
+                    'data': {'id': pid, 'shots': n, 'auto_assets': True}}
         return self._call(run)
 
     # ═══════════════════════════════════════════════════════════════

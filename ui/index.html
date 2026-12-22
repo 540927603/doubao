@@ -84,6 +84,10 @@
   .sb-cfg-cost .lb { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase;
                      color: var(--muted2); font-weight: 800; }
   .sb-cfg-cost .tx { display: block; margin-top: 4px; font-size: 12.5px; color: var(--text); font-weight: 600; }
+  /* 第二十二批: 关掉「资产概念图」时的代价提示(角色形象无法保证全片一致) */
+  .sb-cfg-warn { margin: -2px 0 8px; padding: 9px 12px; border-radius: 10px;
+                 font-size: 11.5px; line-height: 1.65; color: #ffd9a0;
+                 background: rgba(255,170,60,.10); border: 1px solid rgba(255,170,60,.30); }
   @media (max-width: 760px) { .sb-cfg { grid-template-columns: 1fr; } }
   /* 短剧向导(2026-11-25): 叙事模式卡片 + 分镜手编表格 */
   .dsd-modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-top: 8px; }
@@ -3914,10 +3918,10 @@
               <!-- 集 tab 条(2026-12-11): 连续剧在同剧集作品间左右翻, 不用回列表页 -->
               <div class="sb-ep-tabs" v-if="sb.siblings.length > 1">
                 <button class="sb-ep-nav" @click="sbSiblingMove('prev')" title="上一集">‹</button>
-                <button v-for="s in sb.siblings" :key="s.id" class="sb-ep-tab"
+                <button v-for="(s, si) in sb.siblings" :key="s.id" class="sb-ep-tab"
                         :class="{on: s.id===sb.id}" @click="sbSiblingGo(s.id)"
-                        :title="s.title + ' · ' + (s.done_count||0) + '/' + (s.shot_count||0) + ' 镜'">
-                  {{ s.title || ('第' + s.id + '集') }}
+                        :title="(s.title || ('第' + (si + 1) + '集')) + ' · ' + (s.done_count||0) + '/' + (s.shot_count||0) + ' 镜'">
+                  {{ s.title || ('第' + (si + 1) + '集') }}
                   <span class="pg" :class="{done: s.done_count >= s.shot_count && s.shot_count > 0}"></span>
                 </button>
                 <button class="sb-ep-nav" @click="sbSiblingMove('next')" title="下一集">›</button>
@@ -4543,6 +4547,11 @@
                        @update:model-value="sb.form.black_first = ($event === '1')"
                        :options="[{value:'1',label:'黑屏起手'},{value:'0',label:'直接开画'}]"></x-seg></div>
             </div>
+            <label class="field mt12" v-if="!sb._projEditId"><span class="lb">所属剧本 <i class="opt">可选 · 选了自动带入剧本正文 + 角色卡(定妆照直接落成角色基准图), 一个剧本一路走到成片</i></span>
+              <x-select v-model="sb.form.script_id" :options="sbScriptOpts" placeholder="不关联剧本"></x-select>
+              <span class="vhint" v-if="sb.form.script_id">{{ sbScriptHint(sb.form.script_id) }}</span></label>
+            <div class="vhint mt12" v-else-if="sb.form.script_id">
+              本作品已关联剧本(编号 {{ sb.form.script_id }})· 角色卡在「资产库 · 角色」里查看与补图</div>
             <label class="field mt12"><span class="lb">所属剧集 <i class="opt">可选 · 连续剧的各集挂同一个剧集下, 工作台顶部就能左右翻集</i></span>
               <x-select v-model="sb.form.series_id" :options="sbSeriesOpts" placeholder="未归组"></x-select></label>
             <template #footer>
@@ -4784,6 +4793,10 @@
                   <span class="t">资产概念图</span>
                   <span class="d">AI 分镜识别出的角色/场景/道具自动整理进资产库, 再给没基准图的补概念图(按张扣算力)</span>
                 </label>
+                <div class="sb-cfg-warn" v-if="!sb.orchCfg.assets">
+                  ⚠ 不出资产概念图 → 角色形象无法保证全片一致: 每一镜只能靠文字重新画,
+                  同一个角色跨镜会换脸、换装, 角色基准图和形态(锁脸)也没有。要人物统一请勾上。
+                </div>
                 <label class="sb-cfg-step locked">
                   <input type="checkbox" v-model="sb.orchCfg.shots" disabled>
                   <span class="t">逐镜视频</span>

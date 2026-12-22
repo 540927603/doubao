@@ -1046,17 +1046,132 @@ class StoryboardStore:
                         idref = dst2
                     except OSError:
                         pass
-                self.add_variant(aid, {
-                    'name': str(v.get('name') or ''),
-                    'shot_from': int(v.get('shot_from') or 0),
-                    'shot_to': int(v.get('shot_to') or 0),
-                    'visual_prompt': str(v.get('visual_prompt') or ''),
-                    'image_path': str(v.get('image_path') or ''),
-                    'identity_ref': idref,
-                })
+                vimg = str(v.get('image_path') or '')
+                if vimg and os.path.isfile(vimg):
+                    try:
+                        dst3 = os.path.join(pdir, 'asset_inh_vi%d_%d%s' % (
+                            int(v.get('id') or 0), int(time.time()),
+                            os.path.splitext(vimg)[1] or '.png'))
+                        shutil.copyfile(vimg, dst3)
+                        vimg = dst3
+                    except OSError:
+                        pass
+                self.add_variant(aid, str(v.get('name') or ''),
+                                 int(v.get('shot_from') or 0),
+                                 int(v.get('shot_to') or 0),
+                                 str(v.get('visual_prompt') or ''),
+                                 vimg, idref)
         except Exception as e:  # noqa: BLE001 形态继承失败不拦资产继承
             self._log('继承资产形态失败(忽略): %s' % e)
         return aid
+
+    def sync_inherited_asset(self, project_id, asset_row: dict) -> int:
+        """继承来的资产: 把源侧(第一集 = 主设定)最新的描述与形态同步过来。
+
+        2026-12-22(第二十二批): 跨集继承是「一次性复制」——
+        第一集建完资产后又新增了形态(换装/少年期/受伤), 第二集继承的那份就停在旧形态;
+        而 AI 归纳只产角色/场景/道具三类、不含形态, 不主动同步就永远补不上,
+        全剧同一个角色到第二集就换了个样。
+        这里在每次归纳落库时对齐一次:
+          - 源侧有、本地没有的形态 → 复制过来(锁脸图/形态图都复制成副本,
+            不能引用别的作品的文件: 源作品删了, 引用就悬空);
+          - 两边同名的形态 → 提示词/锁脸图跟着源侧更新(源侧改了, 各集一起跟上)。
+        返回同步过来的形态数(描述/提示词的同步不计数)。
+        """
+        row = asset_row or {}
+        src_pid = int(row.get('inherit_src') or 0)
+        local_id = int(row.get('id') or 0)
+        name = str(row.get('name') or '')
+        if not src_pid or not local_id or not name:
+            return 0
+        src = self.find_asset_by_name(src_pid, name)
+        if not src:
+            return 0
+        src_id = int(src.get('id') or 0)
+        if not src_id or src_id == local_id:
+            return 0
+        # 主设定的描述/提示词跟着源侧走 ——
+        #   「改第一集那份, 各集重新 AI 分镜就跟着更新」这句话以前没兑现:
+        #   继承后就冻住了, 客户改了第一集的形象, 第二集永远还是老的。
+        #   现在兑现: 本集 AI 的产出仍然改不了它, 但主设定改了会同步下来。
+        changed = {}
+        sdesc = str(src.get('description') or '')
+        if sdesc and sdesc != str(row.get('description') or ''):
+            changed['description'] = sdesc
+        svp = str(src.get('visual_prompt') or '')
+        if svp and svp != str(row.get('visual_prompt') or ''):
+            changed['visual_prompt'] = svp
+        if changed:
+            try:
+                self.update_asset(local_id, **changed)
+            except Exception:   # noqa: BLE001
+                pass
+        pid = int(project_id or 0)
+        pdir = self.project_dir(downloads_dir(), pid)
+        local_vars = {}
+        for v in self.list_variants(local_id):
+            local_vars[str(v.get('name') or '')] = v
+        n = 0
+        for v in self.list_variants(src_id):
+            vname = str(v.get('name') or '')
+            if not vname:
+                continue
+            idref = str(v.get('identity_ref') or '')
+            vimg = str(v.get('image_path') or '')
+            hit = local_vars.get(vname)
+            if hit:
+                # 同名形态: 提示词/锁脸图跟随源侧
+                changed = {}
+                svp = str(v.get('visual_prompt') or '')
+                if svp and svp != str(hit.get('visual_prompt') or ''):
+                    changed['visual_prompt'] = svp
+                if idref and os.path.isfile(idref) and                         idref != str(hit.get('identity_ref') or ''):
+                    try:
+                        os.makedirs(pdir, exist_ok=True)
+                        dst = os.path.join(pdir, 'asset_sync_ref%d_%d%s' % (
+                            int(v.get('id') or 0), int(time.time()),
+                            os.path.splitext(idref)[1] or '.png'))
+                        shutil.copyfile(idref, dst)
+                        changed['identity_ref'] = dst
+                    except OSError:
+                        pass
+                if changed:
+                    try:
+                        self.update_variant(int(hit['id']), **changed)
+                    except Exception:   # noqa: BLE001
+                        pass
+                continue
+            # 源侧有、本地没有 → 复制形态过来(图和锁脸图都复制成副本)
+            if idref and os.path.isfile(idref):
+                try:
+                    os.makedirs(pdir, exist_ok=True)
+                    dst = os.path.join(pdir, 'asset_sync_ref%d_%d%s' % (
+                        int(v.get('id') or 0), int(time.time()),
+                        os.path.splitext(idref)[1] or '.png'))
+                    shutil.copyfile(idref, dst)
+                    idref = dst
+                except OSError:
+                    pass
+            if vimg and os.path.isfile(vimg):
+                try:
+                    os.makedirs(pdir, exist_ok=True)
+                    dst = os.path.join(pdir, 'asset_sync_img%d_%d%s' % (
+                        int(v.get('id') or 0), int(time.time()),
+                        os.path.splitext(vimg)[1] or '.png'))
+                    shutil.copyfile(vimg, dst)
+                    vimg = dst
+                except OSError:
+                    pass
+            try:
+                self.add_variant(local_id, vname,
+                                 int(v.get('shot_from') or 0),
+                                 int(v.get('shot_to') or 0),
+                                 str(v.get('visual_prompt') or ''),
+                                 vimg, idref)
+                n += 1
+            except Exception:   # noqa: BLE001
+                continue
+        return n
 
     def upsert_assets(self, project_id, assets: list) -> dict:
         """AI 产出资产批量落库(2026-12-22 第二十批改口径)。
@@ -1103,6 +1218,13 @@ class StoryboardStore:
                 if int(hit.get('inherit_src') or 0):
                     # 继承来的 = 全剧统一的主设定, 不许被本集改写
                     # (要改就改主设定那份, 改完各集重新 AI 分镜就会跟着更新)
+                    # 第二十二批: 但「形态」要跟着主设定同步 ——
+                    #   第一集后来加了「少年期/换装」形态, 第二集继承的那份停在旧形态,
+                    #   而 AI 归纳只产角色/场景/道具三类、不含形态, 不主动同步就永远补不上。
+                    try:
+                        self.sync_inherited_asset(project_id, hit)
+                    except Exception:  # noqa: BLE001 形态同步失败不拦资产落库
+                        pass
                     continue
                 changed = {}
                 if desc and desc != str(hit.get('description') or ''):

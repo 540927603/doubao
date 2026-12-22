@@ -3,7 +3,7 @@
    - 移除 emoji 图标(Windows 下观感 low), 换内置 SVG 线性图标(x-ico, lucide 风)
    - 业务逻辑(桥调用/事件流/拼装)与既有版本一致
    ============================================================ */
-const { createApp, reactive, toRefs, computed, onMounted } = Vue;
+const { createApp, reactive, toRefs, computed, onMounted, watch } = Vue;
 
 let _toastSeq = 0;
 
@@ -637,13 +637,15 @@ const app = createApp({
         // 剧集(2026-12-11): seriesId=0 表示"全部"; 作品可挂到剧集下,
         // 工作台顶部的集 tab 条在同剧集作品间左右翻
         series: [], seriesId: 0, siblings: [],
+        // 第二十二批: 新建作品可挂剧本(script_list 行) —— 正文自动带入 + 角色卡落成角色资产
+        scripts: [],
         seriesDlg: false, seriesDlgId: 0, seriesDlgName: '', seriesDlgSaving: false,
         // 新建/编辑作品表单(弹窗用, 工作台头部直接绑 form 热改)
         dlg: false, dlgSaving: false,
         // 2026-12-22(第十三批): 「补基准图」按张扣算力 → 卡片级在途锁; 一键成片是全站最贵的编排 → 启动锁
         assetImgBusy: {}, orchStarting: false,
         form: { title: '', script_text: '', style: '', ratio: '9:16', black_first: false,
-                 series_id: 0 },
+                 series_id: 0, script_id: 0 },
         id: 0,                   // 当前作品 id(0 = 未打开工作台)
         proj: null,              // 当前作品行(sb_project_detail.project)
         assets: [],              // 资产列表(kind: role/scene/prop)
@@ -5675,6 +5677,10 @@ const app = createApp({
       const r = await callApi('remake_to_storyboard', rec.id);
       if (!r.ok) return toast(r.msg || '转换失败', 'error');
       toast((r.data && r.data.msg) || '已保存到剧本分镜', 'success');
+      // 第二十二批: 转分镜后后台自动归纳角色/场景/道具(按次扣算力) —— 界面写清扣多少
+      if (r.data && r.data.auto_assets) {
+        toast('已自动开始归纳角色/场景/道具 · 本次' + shortFee('sb_ai'), 'info');
+      }
       goPage('sb');
       // 2026-12-22(第十三批): 跨页接力 —— 跟 dsd→sb 同口径, 落地页说清"从哪来 / 已做什么 / 下一步"
       setHandoff('remake', '爆品复刻', '作品已转成分镜(重绘图已挂到对应镜头)',
@@ -10172,6 +10178,52 @@ const app = createApp({
       { value: 0, label: '未归组' },
       ...(state.sb.series || []).map(s => ({ value: Number(s.id) || 0, label: s.name || '未命名剧集' })),
     ]);
+    // 第二十二批: 新建作品挂剧本 —— 剧本(正文+角色卡+定妆照) → 分镜作品 → 成片。
+    const sbScriptOpts = computed(() => [
+      { value: 0, label: '不关联剧本' },
+      ...(state.sb.scripts || []).map(s => ({
+        value: Number(s.id) || 0,
+        label: (s.title || '未命名剧本') + ' · ' + ((s.counts && s.counts.total) || 0) + ' 集'
+      })),
+    ]);
+    function sbScriptRow(id) {
+      return (state.sb.scripts || []).find(x => Number(x.id) === Number(id)) || null;
+    }
+    function sbScriptHint(id) {
+      const s = sbScriptRow(id);
+      if (!s) return '';
+      const n = (s.counts && s.counts.total) || 0;
+      const cs = (s.options && s.options.char_sheet) || {};
+      const chars = cs.characters || [];
+      const imgs = chars.filter(c => String(c.path || '').trim()
+                                || c.img_status === 'done').length;
+      return '《' + (s.title || '未命名剧本') + '》' + n + ' 集 · 角色卡 ' + chars.length + ' 个'
+             + (imgs ? '(定妆照 ' + imgs + ' 张)' : '(还没出定妆照)')
+             + ' —— 创建后正文与角色自动带入, 定妆照直接当角色基准图';
+    }
+    async function sbScriptsLoad() {
+      const r = await callApi('script_list');
+      if (r.ok && r.data && Array.isArray(r.data.data)) state.sb.scripts = r.data.data;
+      else state.sb.scripts = [];
+    }
+    // 选了剧本 → 正文/画面风格空着就自动带入(客户自己填过的不动)
+    async function sbScriptPick(id) {
+      const sid = Number(id || 0);
+      if (!sid) return;
+      const f = state.sb.form;
+      if (String(f.script_text || '').trim()) return;   // 客户自己填了正文 → 不覆盖
+      const r = await callApi('script_detail', sid);
+      if (!r.ok || !r.data) return;
+      const sc = r.data.script || {};
+      const text = String(sc.script_text || '').trim();
+      if (text) f.script_text = text;
+      if (!String(f.style || '').trim()) {
+        const cs = r.data.char_sheet || {};
+        const st = String(cs.style || '').trim();
+        if (st) f.style = st;
+      }
+    }
+    watch(() => state.sb.form.script_id, (v) => { sbScriptPick(v); });
     function sbSeriesOpen(s) {
       state.sb.seriesDlgId = s ? (s.id || 0) : 0;
       state.sb.seriesDlgName = s ? (s.name || '') : '';
@@ -10212,7 +10264,11 @@ const app = createApp({
       const sid = Number((p && p.series_id) || 0);
       if (!sid) { state.sb.siblings = []; return; }
       const r = await callApi('sb_projects', '', 0, sid);
-      state.sb.siblings = (r.ok && r.data && r.data.list) || [];
+      const list = (r.ok && r.data && r.data.list) || [];
+      // 第二十二批: 集号按创建顺序排(第1集→第N集)——
+      //   服务端 sb_projects 默认按 id 倒序, tab 条会变成「最新一集在最左边」, 客户看着是反的。
+      list.sort((x, y) => (Number(x.id) || 0) - (Number(y.id) || 0));
+      state.sb.siblings = list;
     }
     function sbSiblingGo(pid) {
       if (!pid || pid === state.sb.id) return;
@@ -10230,15 +10286,17 @@ const app = createApp({
     }
     function sbFormReset() {
       state.sb.form = { title: '', script_text: '', style: '',
-                        ratio: '9:16', black_first: false, series_id: 0 };
+                        ratio: '9:16', black_first: false, series_id: 0, script_id: 0 };
     }
     // 新建/编辑作品弹窗(编辑时带 id, 保存走 update)
     function sbProjOpen(p) {
       sbFormReset();
+      sbScriptsLoad();
       if (p) state.sb.form = { title: p.title || '', script_text: p.script_text || '',
                                style: p.style || '', ratio: p.ratio || '9:16',
                                black_first: !!p.black_first,
-                               series_id: Number(p.series_id || 0) };
+                               series_id: Number(p.series_id || 0),
+                               script_id: Number(p.script_id || 0) };
       state.sb._projEditId = p ? p.id : 0;
       state.sb.dlg = true;
     }
@@ -10255,7 +10313,8 @@ const app = createApp({
         ? await callApi('sb_update_project', editing, f.title.trim(), f.script_text || '',
                         f.style || '', f.ratio, !!f.black_first, sid)
         : await callApi('sb_create_project', f.title.trim(), f.script_text || '',
-                        f.style || '', f.ratio, !!f.black_first, 0, sid);
+                        f.style || '', f.ratio, !!f.black_first,
+                        Number(f.script_id || 0), sid);
       state.sb.dlgSaving = false;
       if (!r.ok) return toast(r.msg || '保存失败', 'error');
       state.sb.dlg = false;
@@ -10291,7 +10350,8 @@ const app = createApp({
           sb._formSync = sb.id;
           sb.form = { title: sb.proj.title || '', script_text: sb.proj.script_text || '',
                       style: sb.proj.style || '', ratio: sb.proj.ratio || '9:16',
-                      black_first: !!sb.proj.black_first };
+                      black_first: !!sb.proj.black_first,
+                      script_id: Number(sb.proj.script_id || 0) };
         }
         // 资产图 / 分镜参考图 / 首帧图 / 视频首帧缩略懒加载
         sb.assets.forEach(a => { if (a.image_path) sbThumb(a.image_path); });
@@ -11755,6 +11815,16 @@ const app = createApp({
         if (state.page !== 'sb') {
           toast('剧本分镜: AI 生成完成(+' + (ap.shots || 0) + ' 镜)', 'success');
         }
+      } else if (p.event === 'auto_assets') {
+        // 第二十二批: 爆品复刻/带货短剧转分镜后后台自动归纳资产(按次扣算力)的回执
+        if (p.ok) {
+          const st = p.stats || {};
+          toast('自动归纳资产完成 · 新增 ' + (st.added || 0) + ' · 沿用其它集 '
+                + (st.inherited || 0) + ' · 刷新 ' + (st.updated || 0), 'success');
+        } else if (state.page !== 'sb') {
+          toast('自动归纳资产未完成: ' + (p.msg || '到资产库手动点「归纳资产」'), 'warn');
+        }
+        sbTickSoon();
       } else if (p.event === 'shot_queued') {
         if (state.page !== 'sb') toast('分镜视频已入队(任务 #' + (p.task_id || '') + ')', 'info');
       } else if (p.event === 'first_frame_queued') {
@@ -12896,6 +12966,10 @@ const app = createApp({
         const r = await callApi('dsd_to_sb', d.kind, d.title || dsdTitlePh(), sbShots, d.points);
         if (!r.ok) return toast(r.msg || '落库失败', 'error');
         toast((r.data && r.data.msg) || '已保存到剧本分镜', 'success');
+        // 第二十二批: 同 remake —— 落进来的分镜没有资产, 后台自动归纳(按次扣算力)
+        if (r.data && r.data.auto_assets) {
+          toast('已自动开始归纳角色/场景/道具 · 本次' + shortFee('sb_ai'), 'info');
+        }
         // P1-5: 落库即引导一键成片, 不让用户停在列表页找入口
         const n = (r.data && r.data.shots) || d.shots.length;
         // 2026-12-22(第十一批): **先问清楚再换页** —— 原来先跳到陌生工作台、再被确认框打断,
@@ -14441,7 +14515,7 @@ const app = createApp({
              sbGenOneAssetImage, sbAssetTplPick, sbCheckGo,
               sbEnter, sbList, sbProjOpen, sbProjSave, sbOpen, sbLoadDetail,
               sbSeriesLoad, sbSeriesFilter, sbSeriesOpen, sbSeriesSave, sbSeriesDel,
-              sbSeriesOpts,
+              sbSeriesOpts, sbScriptOpts, sbScriptHint, sbScriptsLoad,
               sbSiblingsLoad, sbSiblingGo, sbSiblingMove,
              sbBackList, sbDel, sbProjSaveHead, sbScriptOpen,
              sbReverseOpen, sbGridCompose, drEnter, drOnEvent, drPickSrc, drPickOut, drScan, drAnalyze, drPoll, drRun, drCancel,
