@@ -969,7 +969,7 @@
               </button>
               <button class="hg-card" @click="goPage('canvas')">
                 <span class="hg-t">用画布编排分镜</span>
-                <span class="hg-d">拖拽排镜头 → 配参考图 → 逐镜批量发布</span>
+                <span class="hg-d">拖拽排镜头 → 配参考图 → 逐镜批量出片</span>
                 <span class="hg-f">编排免费 · AI 分镜扣算力</span>
               </button>
             </div>
@@ -981,9 +981,9 @@
               <div class="hh-sub">今天也要出好片 ✦ {{ memberPerm ? '永久有效' : ('会员到期 ' + (me?.user?.membership?.expires_at || '—') + (memberActive ? (' · 还剩 ' + (me?.user?.membership?.days_left || 0) + ' 天') : '')) }}</div>
               <div class="hh-cap">单个工具 —— 想直接用某个功能就点它</div>
               <div class="hh-actions">
-                <button class="btn primary" @click="goPage('video')"><x-ico n="film" :s="15"></x-ico>发起视频</button>
-                <button class="btn ghost" @click="goPage('image')"><x-ico n="image" :s="15"></x-ico>发起图片</button>
-                <button class="btn ghost" @click="goPage('ai_image')"><x-ico n="brush" :s="15"></x-ico>AI 绘图</button>
+                <button class="btn primary" @click="goPage('video')"><x-ico n="film" :s="15"></x-ico>去生成视频<span class="btn-fee fee-dou">豆包额度</span></button>
+                <button class="btn ghost" @click="goPage('image')"><x-ico n="image" :s="15"></x-ico>去生成图片<span class="btn-fee fee-dou">豆包额度</span></button>
+                <button class="btn ghost" @click="goPage('ai_image')"><x-ico n="brush" :s="15"></x-ico>AI 绘图(云端)<span class="btn-fee fee-dou">云端额度</span></button>
                 <!-- 2026-11-20(AI数字人下架): 侧边导航已先行隐藏(app.js nav), 工作台快捷入口同步下架 ——
                      页面代码/任务链路原样保留, 重新上架放开本行 + app.js nav 里的 ai_dh 即可 -->
                 <!-- <button class="btn ghost" @click="goPage('ai_dh')"><x-ico n="avatar" :s="15"></x-ico>AI 数字人</button> -->
@@ -1161,12 +1161,12 @@
               <button class="refpick-btn" type="button" @click="xcdhTplOpen()">
                 <span class="refpick-at">T</span>提示词模板
               </button>
-              <button class="lnk" style="margin-left:8px" @click="xcdhPromptFix()">一键优化提示词</button>
+              <button class="lnk" style="margin-left:8px" @click="xcdhPromptFix()">本地拆六段式</button>
               <button class="refpick-btn" type="button" style="margin-left:8px" :disabled="xcdhOptBusy" @click="xcdhOptRun()">
-                <span class="refpick-at">AI</span>AI提示词优化(豆包)
+                <span class="refpick-at">AI</span>豆包改写成片级
               </button>
               <button class="refpick-btn" type="button" style="margin-left:8px" :disabled="xcdhPolishBusy" @click="xcdhPolishRun()">
-                <span class="refpick-at">AI</span>AI提示词润色(豆包)
+                <span class="refpick-at">AI</span>豆包细化画面
               </button>
               <button class="lnk" style="margin-left:8px" @click="xcdhLintRun()">提示词体检</button>
               <div class="vrow mt8" style="align-items:center">
@@ -1176,8 +1176,8 @@
                 <span class="vhint">官方 8 个风格 skill(极简产品广告/品牌宣传/3D 动画/手绘×实拍/纸拼贴/纸艺定格/音乐 MV/游戏开场)——
                   选了之后豆包按那个风格的官方写法来写; 客户原稿写了风格就以原稿为准。</span>
               </div>
-              <span class="vhint" style="margin-left:8px">一键优化: 把你写的一段描述**拆成 H3 六段式**(本地秒出, 不动你的意思);
-                豆包优化: 按官方写法重写成六段式; 豆包润色: 意思不动, 只把画面详细化。三种结果都是六段式, 素材编号用 @图片1 / @视频1 / @音频1;
+              <span class="vhint" style="margin-left:8px">              本地拆六段式: 把你写的一段描述**拆成 H3 六段式**(本地秒出, 不动你的意思);
+                豆包改写成片级: 按官方写法重写成六段式; 豆包细化画面: 意思不动, 只把画面详细化。三种结果都是六段式, 素材编号用 @图片1 / @视频1 / @音频1;
                 提示词体检: 按官方规则逐条检查(六段/标签/关系词/镜头时间/否定词/台词格式), 能改的一键改。</span>
             </div>
 
@@ -2645,10 +2645,10 @@
             </template>
           </x-modal>
 
-          <!-- AI提示词优化: 没有豆包号时的引导 -->
+          <!-- 豆包改写成片级: 没有豆包号时的引导 -->
           <x-modal v-model="xcdhOptDlg.show" title="需要先添加一个豆包账号" width="400">
             <div class="vhint" style="line-height:1.8">
-              「AI提示词优化」用的是<b>豆包对话</b>能力(豆包不限额度, 账号都在忙就排队等空闲号)。<br>
+              「豆包改写成片级」用的是<b>豆包对话</b>能力(豆包不限额度, 账号都在忙就排队等空闲号)。<br>
               现在还没有豆包账号, 添加一个就能用这一功能了。
             </div>
             <template #footer>
@@ -3402,7 +3402,7 @@
               </label>
               <!-- 2026-12-22(第十二批): 画布以前没有比例设置, 逐镜发布直接沿用通用视频页
                    表单的当前比例(默认 16:9 横屏) → 同一客户在剧本分镜出竖屏、在画布出横屏。
-                   现在画布自己一个比例, 预览发起 / 逐镜批量发布都用它 → 全片统一。 -->
+                   现在画布自己一个比例, 预览发起 / 逐镜批量出片都用它 → 全片统一。 -->
               <label class="field cv-f-ratio"><span class="lb">全片比例 <i class="opt">每一镜都按它</i></span>
                 <x-select v-model="cv.ratio" :options="cvRatioOpts"></x-select></label>
               <label class="field cv-f-global"><span class="lb">全局提示词 <i class="opt">风格 / 主题 / 氛围, 对全片生效</i></span>
@@ -3424,7 +3424,7 @@
                 <button class="btn primary" :disabled="!cv.nodes.length" @click="cvPreview"><x-ico n="eye" :s="15"></x-ico>预览并发起</button>
                 <button class="btn ok" :disabled="!cv.nodes.length || cv.batchBusy || cv.pubBusy" @click="cvBatchPublish"
                         title="每镜一条独立任务, 选豆包或 Minimax-H3, 队列串行生成, 出片自动下载到本机">
-                  <span v-if="cv.batchBusy" class="spin"></span><x-ico n="zap" :s="15"></x-ico>逐镜批量发布
+                  <span v-if="cv.batchBusy" class="spin"></span><x-ico n="zap" :s="15"></x-ico>逐镜批量出片
                 </button>
               </div>
             </div>
@@ -3705,7 +3705,7 @@
           </x-modal>
 
           <!-- 弹窗: 预览最终提示词 + 发起视频 -->
-          <x-modal v-model="cv.prevDlg" title="预览 · 发起视频" width="680px">
+          <x-modal v-model="cv.prevDlg" title="预览 · 出这一镜" width="680px">
             <div class="cv-prev">
               <div class="cv-prev-stat" v-if="cv.prevLoading || cv.prevData">
                 <span class="chip violet"><span class="d"></span>{{ (cv.prevData && cv.prevData.shots) || 0 }} 镜</span>
@@ -3731,7 +3731,7 @@
               <span class="spacer"></span>
               <button class="btn" @click="cv.prevDlg=false">取消</button>
               <button class="btn ok" :disabled="cv.launching || cv.prevLoading" @click="cvLaunch">
-                <span v-if="cv.launching" class="spin"></span>发起视频
+                <span v-if="cv.launching" class="spin"></span>去生成视频
               </button>
             </template>
           </x-modal>
@@ -3780,7 +3780,7 @@
                   <div><div class="tt">定内容<span class="fee free">免费</span></div><div class="dd">粘贴脚本 / 剧情梗概, 一句一镜就靠它</div></div></div>
                 <span class="sb-arrow">→</span>
                 <div class="sb-step"><span class="no">2</span>
-                  <div><div class="tt">拆分镜<span class="fee free">免费</span></div><div class="dd">按句读切成一镜一句；想更准可用 AI 分镜（扣算力）</div></div></div>
+                  <div><div class="tt">拆镜<span class="fee free">免费</span></div><div class="dd">按句读切成一镜一句；想更准可用 AI 分镜（扣算力）</div></div></div>
                 <span class="sb-arrow">→</span>
                 <div class="sb-step"><span class="no">3</span>
                   <div><div class="tt">配素材<span class="fee free">免费</span></div><div class="dd">角色 / 场景 / 道具统一形象, 在资产库 @引用</div></div></div>
@@ -3929,7 +3929,7 @@
                     <button class="btn" :disabled="sb.orch.running" @click="sbAiOpen('generate')"><x-ico n="sparkles" :s="14"></x-ico>AI 分镜<span class="btn-fee fee-pow">扣算力</span></button>
                     <button class="btn primary" :disabled="!sb.shots.length || sb.orch.running" @click="sbShotsVideoAll"
                             title="把所有待生成分镜逐镜入队: 选豆包(可多号轮换或单号排队)或 Minimax-H3(按次计费)">
-                      <x-ico n="film" :s="14"></x-ico>批量发起视频<span class="btn-fee fee-dou">豆包/算力</span></button>
+                      <x-ico n="film" :s="14"></x-ico>逐镜批量出片<span class="btn-fee fee-dou">豆包/算力</span></button>
                     <button class="btn ok" :disabled="!sb.shots.length || sb.orch.running" @click="sbJyOpen">
                       <x-ico n="download" :s="14"></x-ico>导出剪映草稿<span class="btn-fee fee-free">免费</span></button>
                   </div>
@@ -4118,7 +4118,7 @@
                     </span>
                     <span class="c8">
                       <button class="lnk" @click="sbShotOpen(s)">编辑</button>
-                      <button class="lnk" v-if="s.status!=='queued'" @click="sbShotVideo(s)">{{ s.video_path ? '重生成' : '发起' }}</button>
+                      <button class="lnk" v-if="s.status!=='queued'" @click="sbShotVideo(s)">{{ sbShotVidLabel(s) }}</button>
                       <button class="lnk" @click="sbShotMove(s, 'up')" :disabled="i===0" title="前移一镜">↑</button>
                       <button class="lnk" @click="sbShotMove(s, 'down')" :disabled="i===sb.shots.length-1" title="后移一镜">↓</button>
                       <button class="lnk danger" @click="sbShotDel(s)">删</button>
@@ -4156,7 +4156,7 @@
                         <div class="sb-shot-ph"><x-ico n="film" :s="16"></x-ico>未生成</div>
                       </template>
                       <button class="lnk ok" v-if="s.status!=='queued'" @click="sbShotVideo(s)">
-                        {{ s.video_path ? '重新生成' : '发起视频' }}</button>
+                        {{ sbShotVidLabel(s) }}</button>
                       <button class="lnk" v-if="s.status!=='queued' && !s.first_frame && !Number(s.ff_task_id || 0)"
                               @click="sbFirstFrame(s)"
                               title="先出首帧图(图片队列, 不占豆包账号), 发起视频时以其为起始画面">出首帧</button>
@@ -4533,7 +4533,7 @@
               <button class="btn primary" v-if="sb.splitOver" :disabled="sb.splitBusy" @click="sbSplitGo({mode:'first'})">
                 <span v-if="sb.splitBusy" class="spin"></span>{{ sb.splitBusy ? '拆镜中…' : ('只拆前 ' + sb.splitOver.keep + ' 句') }}</button>
               <button class="btn primary" v-else :disabled="sb.splitBusy" @click="sbSplitGo">
-                <span v-if="sb.splitBusy" class="spin"></span>{{ sb.splitBusy ? '拆镜中…' : '开始拆镜' }}</button>
+                <span v-if="sb.splitBusy" class="spin"></span>{{ sb.splitBusy ? '拆镜中…' : '免费拆镜' }}</button>
             </template>
           </x-modal>
 
@@ -5321,7 +5321,7 @@
               <span class="sb-arrow">→</span>
               <div class="sb-step" :class="{on: dsd.step===2}" style="cursor:pointer" @click="dsdGoStep(2)">
                 <span class="no">2</span>
-                <div><div class="tt">拆分镜<span class="fee pow">扣算力</span></div><div class="dd">叙事模式 + 成片时长 → 逐镜脚本</div></div>
+                <div><div class="tt">AI 分镜<span class="fee pow">扣算力</span></div><div class="dd">叙事模式 + 成片时长 → 逐镜脚本</div></div>
               </div>
               <span class="sb-arrow">→</span>
               <div class="sb-step" :class="{on: dsd.step===3}" style="cursor:pointer" @click="dsdGoStep(3)">
@@ -5474,12 +5474,12 @@
                   <x-ico n="redo" :s="14"></x-ico>换个创意
                 </button>
                 <button class="btn primary" :disabled="dsd.genBusy || !dsd.points.trim() || !dsd.mode" @click="dsdGenerate">
-                  <span v-if="dsd.genBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.genBusy ? '生成中…(约 20-40 秒)' : 'AI 生成分镜脚本' }}
+                  <span v-if="dsd.genBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.genBusy ? '生成中…(约 20-40 秒)' : 'AI 分镜' }}
                 </button>
               </div>
               <!-- 2026-12-22(第十批): 计费说明常驻(原来只在 toast 里闪一下, 客户点之前看不到) -->
               <div class="fee-hint" style="margin-top:8px">
-                <b>「AI 生成分镜脚本」扣 1 次算力({{ dsdFee() }})</b>, 失败自动退一次;
+                <b>「AI 分镜」扣 1 次算力({{ dsdFee() }})</b>, 失败自动退一次;
                 若 AI 这次没写出分镜, 会自动换个创意再试一次, <b>这种情况可能扣 2 次</b>;
                 「换个创意」同样会再扣 1 次。生成后每一镜都能手编, <b>手编不收费</b>。
               </div>
@@ -7450,9 +7450,9 @@
                   <x-ico n="film" :s="13"></x-ico>套用六段式模板
                 </button>
                 <!-- 2026-12-19: 从视频专区-H3 搬来的提示词工具(素材编号统一 H3 标准写法) -->
-                <button class="btn sm" @click="rbPromptFix" v-if="rbFormHasPrompt()">一键优化提示词</button>
-                <button class="btn sm" :disabled="rb.optBusy" @click="rbPromptOptRun" v-if="rbFormHasPrompt()">AI提示词优化(豆包)</button>
-                <button class="btn sm" :disabled="rb.polishBusy" @click="rbPromptPolishRun" v-if="rbFormHasPrompt()">AI提示词润色(豆包)</button>
+                <button class="btn sm" @click="rbPromptFix" v-if="rbFormHasPrompt()">本地拆六段式</button>
+                <button class="btn sm" :disabled="rb.optBusy" @click="rbPromptOptRun" v-if="rbFormHasPrompt()">豆包改写成片级</button>
+                <button class="btn sm" :disabled="rb.polishBusy" @click="rbPromptPolishRun" v-if="rbFormHasPrompt()">豆包细化画面</button>
                 <button class="btn sm" @click="rbPromptLintRun" v-if="rbFormHasPrompt()">提示词体检</button>
                 <span class="vhint">{{ rbFormMaterialHint() }}</span>
               </div>
@@ -8168,7 +8168,7 @@
     <div class="tip lk-dim">全程自动执行 · 完成后自动存入「复刻记录」列表</div>
   </div>
 
-  <!-- AI提示词优化/润色 全屏 loading(2026-12-09): 豆包要排队等空闲号, 期间遮罩防重复点击 -->
+  <!-- 豆包改写成片级/润色 全屏 loading(2026-12-09): 豆包要排队等空闲号, 期间遮罩防重复点击 -->
   <div class="lock full t15-gen-lock" v-if="xcdhOptOverlay">
     <div class="nova-ring"></div>
     <div class="big mt12">{{ xcdhOptOverlay.title }}</div>
@@ -8199,7 +8199,7 @@
     </template>
     <template #footer>
       <button class="btn" @click="rkx.useDlg=false">关 闭</button>
-      <button class="btn primary" @click="rkxUseGo"><x-ico n="film" :s="15"></x-ico>带数据发起视频(选引擎)</button>
+      <button class="btn primary" @click="rkxUseGo"><x-ico n="film" :s="15"></x-ico>带数据去生成视频(选引擎)</button>
     </template>
   </x-modal>
 
