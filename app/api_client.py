@@ -628,7 +628,10 @@ class ApiClient:
     def canvas_shot_image(self, payload: dict):
         """AI 概念图(2026-11-06 P1-1): 单镜 → tt-image-2.5 文生图, 服务端落 canvas 持久目录。
         仅画布预览 —— 不进提示词、不占 9 张参考图预算(按张扣 T15_POWER_T2I)
-        payload: {title,prompt,size,camera,style} → {url:'/upload/canvas/x.jpg', power_after}"""
+        payload: {title,prompt,size,camera,style} → {url:'/upload/canvas/x.jpg', power_after}
+        2026-12-22(第二十批): payload 带 mode='asset' 时, 服务端按客户端拼好的完整提示词出图,
+        画面比例取 payload['ratio'](1:1/16:9/9:16) —— 资产基准图走这条
+        (角色/道具 1:1, 场景 16:9); 不带 mode 的默认分支(镜头概念图)行为不变。"""
         return self.request('canvas/shot_image', payload, timeout=120)
 
     def canvas_templates(self):

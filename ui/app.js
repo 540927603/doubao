@@ -1756,6 +1756,23 @@ const app = createApp({
         && !Number(a.img_task_id || 0)
         && String(a.visual_prompt || a.description || '').trim()).length;
     }
+    // 资产库状态总览(第二十批): 三类各几个 / 有图 / 缺图 / 还能补几张。
+    // 「待补齐」口径与 sbAssetImgTodo 一致(没图 + 不在途 + 有提示词),
+    // 两处数字必须一致, 否则角标金额和总览对不上。
+    function sbAssetStat() {
+      const sb = state.sb;
+      const r = { role: 0, scene: 0, prop: 0, with_img: 0, without_img: 0, todo: 0, inflight: 0 };
+      for (const a of (sb.assets || [])) {
+        if (a.kind === 'role' || a.kind === 'scene' || a.kind === 'prop') r[a.kind]++;
+        const hasImg = !!String(a.image_path || '').trim();
+        if (hasImg) r.with_img++;
+        else r.without_img++;
+        if (hasImg) continue;                      // 已有基准图的不算「待补齐」
+        if (Number(a.img_task_id || 0)) r.inflight++;
+        else if (String(a.visual_prompt || a.description || '').trim()) r.todo++;
+      }
+      return r;
+    }
     // 一键成片里的资产概念图: 和服务端 sb_orch 的真实筛选一致(没图 + 有提示词), 且最多 12 张
     function sbOrchImgTodo() {
       const sb = state.sb;
@@ -14276,7 +14293,7 @@ const app = createApp({
              cvNow, setHandoff, handoffClose, flowPhaseName, flowFee, FLOW_MAIN, pageMain, mainGo,
              // 2026-12-22(第十七批): 算力消耗标识(按钮上写明"本次一共扣多少算力")
              powerUnit, powerCost, powerFee, powerPriceKnown, typePageFee, shortFee,
-             sbAiFee, sbImgFee, sbOrchFee, sbShotsTodoCount, sbAssetImgTodo, sbOrchImgTodo, sbFfTodo,
+             sbAiFee, sbImgFee, sbOrchFee, sbShotsTodoCount, sbAssetImgTodo, sbAssetStat, sbOrchImgTodo, sbFfTodo,
              cvAiFee, cvImgFee, cvImgFeeShort, dsdFeeBadge, dsdOneShotFee, remakeFeeBadge, engSelCost,
              // 2026-12-22(第十二批): 比例统一(画布级全片比例 / 作品级比例锁定)
              cvRatioOpts: CV_RATIO_OPTS, sbRatioLocked, sbRatioCn, sbRatioLockTip,

@@ -829,6 +829,18 @@ class StoryboardStore:
         with self._conn() as c:
             return [dict(r) for r in c.execute(q, args).fetchall()]
 
+    def find_asset_by_name(self, project_id, name) -> dict:
+        """按名字找资产(不分类型): 同一作品里同名资产只应有一条,
+        类型对不上时要能找回并纠正(第二十批 upsert_assets 归位用)。"""
+        nm = (name or '').strip().lstrip('@').strip()[:MAX_ASSET_NAME]
+        if not nm:
+            return {}
+        with self._conn() as c:
+            row = c.execute(
+                'SELECT * FROM sb_assets WHERE project_id=? AND name=? ORDER BY id LIMIT 1',
+                (int(project_id or 0), nm)).fetchone()
+        return dict(row) if row else {}
+
     def add_asset(self, project_id, kind, name, description='', visual_prompt='',
                   image_path='') -> int:
         if kind not in ('role', 'scene', 'prop'):
@@ -839,11 +851,16 @@ class StoryboardStore:
         if not name:
             raise ValueError('资产名称不能为空')
         with self._conn() as c:
-            dup = c.execute('SELECT id FROM sb_assets WHERE project_id=? AND kind=? AND name=?',
-                            (project_id, kind, name)).fetchone()
+            # 2026-12-22(第二十批): 重名判定改成「不分类型」——
+            # 同名角色 + 同名道具并存会让资产库两个页签各挂一条同名, 客户看着就是「乱」。
+            dup = c.execute('SELECT id, kind FROM sb_assets WHERE project_id=? AND name=?',
+                            (project_id, name)).fetchone()
             if dup:
+                dk = str(dup['kind'] or 'role')
+                if dk not in ('role', 'scene', 'prop'):
+                    dk = 'role'
                 raise ValueError('已有同名%s: %s' % ({'role': '角色', 'scene': '场景',
-                                                      'prop': '道具'}[kind], name))
+                                                      'prop': '道具'}[dk], name))
             n = c.execute('SELECT COUNT(*) FROM sb_assets WHERE project_id=?',
                           (project_id,)).fetchone()[0]
             if n >= MAX_ASSETS:
@@ -857,10 +874,18 @@ class StoryboardStore:
 
     def update_asset(self, asset_id, **fields):
         allow = {'name': MAX_ASSET_NAME, 'description': MAX_ASSET_DESC,
-                 'visual_prompt': MAX_ASSET_PROMPT, 'image_path': None}
+                 'visual_prompt': MAX_ASSET_PROMPT, 'image_path': None,
+                 'kind': None}
         sets = {}
         for k, v in fields.items():
             if k not in allow or v is None:
+                continue
+            if k == 'kind':
+                # 类型只允许 角色/场景/道具(第二十批: 同名异类归位靠这个字段)
+                kv = str(v).strip()
+                if kv not in ('role', 'scene', 'prop'):
+                    continue
+                sets[k] = kv
                 continue
             lim = allow[k]
             sets[k] = str(v)[:lim] if lim else str(v)
@@ -922,18 +947,51 @@ class StoryboardStore:
         self._log('资产 @%s 基准图就绪: %s' % (asset.get('name'), os.path.basename(dst)))
         return True
 
-    def upsert_assets(self, project_id, assets: list) -> int:
-        """AI 产出资产批量落库(重名跳过, 新资产插入)。返回新增数。"""
-        added = 0
+    def upsert_assets(self, project_id, assets: list) -> dict:
+        """AI 产出资产批量落库(2026-12-22 第二十批改口径)。
+
+        老口径: 只插入, 重名跳过, 上游新描述/新提示词直接丢弃 → 改了剧本重跑 AI 分镜,
+        资产库里的描述还是老的; 同名不同类型还会多出一条重复资产(角色页/道具页各一条同名)。
+
+        新口径:
+          - 同名(不分类型)只留一条: 类型对得上 → 刷新描述/提示词(已有基准图不动);
+            类型对不上 → 纠正类型(老作品重跑一次 AI 分镜即自动归位), 不再新建第二条;
+          - 返回统计 {added, updated, moved, skipped}。
+        """
+        stats = {'added': 0, 'updated': 0, 'moved': 0, 'skipped': 0}
         for a in (assets or []):
+            if not isinstance(a, dict):
+                continue
+            kind = str(a.get('kind') or 'role').strip()
+            if kind not in ('role', 'scene', 'prop'):
+                kind = 'role'
+            name = (a.get('name') or '').strip().lstrip('@').strip()[:MAX_ASSET_NAME]
+            if not name:
+                stats['skipped'] += 1
+                continue
+            desc = (a.get('description') or '')[:MAX_ASSET_DESC]
+            vprompt = (a.get('visualPrompt') or a.get('visual_prompt') or '')[:MAX_ASSET_PROMPT]
+            hit = self.find_asset_by_name(project_id, name)
+            if hit:
+                if str(hit.get('kind') or 'role') != kind:
+                    # 同名异类 → 只纠正类型(已有基准图不动, 不重出图)
+                    self.update_asset(int(hit['id']), kind=kind)
+                    stats['moved'] += 1
+                changed = {}
+                if desc and desc != str(hit.get('description') or ''):
+                    changed['description'] = desc
+                if vprompt and vprompt != str(hit.get('visual_prompt') or ''):
+                    changed['visual_prompt'] = vprompt
+                if changed:
+                    self.update_asset(int(hit['id']), **changed)
+                    stats['updated'] += 1
+                continue
             try:
-                self.add_asset(project_id, a.get('kind') or 'role',
-                               a.get('name') or '', a.get('description') or '',
-                               a.get('visualPrompt') or a.get('visual_prompt') or '')
-                added += 1
+                self.add_asset(project_id, kind, name, desc, vprompt)
+                stats['added'] += 1
             except ValueError:
-                continue   # 重名/超限跳过
-        return added
+                stats['skipped'] += 1   # 超上限/其它约束
+        return stats
 
     # ══════════ 分镜 CRUD ══════════
     def list_shots(self, project_id) -> list:
@@ -1101,8 +1159,22 @@ class StoryboardStore:
                 self.add_shot(project_id, r)
         # mode='modify': 分镜行不动, 只走资产合并 + targetedPatches 定向打点
 
-        added_assets = self.upsert_assets(project_id, update.get('roles', []) +
-                                          update.get('scenes', []) + update.get('props', []))
+        # 2026-12-22(第二十批): 三类资产不再把三个数组合成一个列表直接入库 ——
+        # 老口径一旦上游丢了 kind 字段, upsert_assets 的 'role' 兜底会把三类资产全存成角色,
+        # 场景页/道具页永远是空的。这里逐个数组取, 并给每个元素补上确定的 kind。
+        # 取值优先级: 元素自带 kind 优先(上游对类型的判断最权威, 也是同名异类归位的依据),
+        # 元素没带 kind 才回退到「来源数组」定类型 —— 上游漏字段时的兜底。
+        asset_rows = []
+        for _key, _kind in (('roles', 'role'), ('scenes', 'scene'), ('props', 'prop')):
+            for _a in (update.get(_key) or []):
+                if not isinstance(_a, dict):
+                    continue
+                _row = dict(_a)
+                _ek = str(_row.get('kind') or '').strip()
+                _row['kind'] = _ek if _ek in ('role', 'scene', 'prop') else _kind
+                asset_rows.append(_row)
+        _astats = self.upsert_assets(project_id, asset_rows)
+        added_assets = int(_astats.get('added') or 0)
 
         patched = 0
         shots = self.list_shots(project_id)
@@ -1130,7 +1202,8 @@ class StoryboardStore:
             self.update_shot(hit['id'], **fields)
             patched += 1
         return {'shots': len(rows) if mode != 'modify' else 0,
-                'assets': added_assets, 'patched': patched}
+                'assets': added_assets, 'patched': patched,
+                'asset_stats': _astats}
 
     @staticmethod
     def _resolve_target(shots: list, target: dict):

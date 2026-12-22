@@ -24,6 +24,9 @@ from .storyboard_store import PREV_FRAME_TOKEN
 
 # 资产概念图张数上限(一键模式防烧穿算力; 没图的资产依旧文字描述参与)
 ASSET_IMG_BUDGET = 12
+# 2026-12-22(第二十批): 资产基准图画面比例 —— 角色/道具 1:1, 场景 16:9。
+# 与 bridge._enqueue_asset_img(手动补图)同口径, 两条路出的是同一种图。
+ASSET_IMG_RATIO = {'role': '1:1', 'scene': '16:9', 'prop': '1:1'}
 # 每镜最大尝试次数(首次 + 1 次自动重试)
 MAX_ATTEMPTS = 2
 # 重试次数上限(用户在「一键全流程」配置弹窗里可调 0~3)
@@ -124,6 +127,7 @@ class StoryboardOrch:
                             auto_jy=self._auto_jy, auto_merge=self._auto_merge,
                             gen_assets=self._gen_assets, run_ai=self._run_ai,
                             max_attempts=self.max_attempts, asset_retry=self.asset_retry,
+                            asset_img={'done': 0, 'total': 0, 'left': 0},
                             cancel=0, attempts={})
         # AI 分镜/概念图是同步 HTTP, 放后台线程跑(不阻塞 js_api 调用线程)
         threading.Thread(target=self._run_head, daemon=True,
@@ -286,28 +290,40 @@ class StoryboardOrch:
             self._fail('一键成片头部阶段异常: %s' % e)
 
     def _run_assets(self):
-        """给无图资产出概念图(canvas_shot_image 按张扣费, 下载落本地挂回)。"""
+        """给无图资产出基准图(canvas_shot_image 按张扣费, 下载落本地挂回)。
+
+        2026-12-22(第二十批): 提示词与画面比例改用 bridge._asset_img_prompt 的统一口径
+        (角色=设定图 1:1 / 场景=环境全景 16:9 / 道具=设定图 1:1), 服务端走 mode=asset
+        不再叠「单帧电影感画面概念图(中景,固定)」+ 强制 16:9 —— 以前一键成片出的角色图
+        是横构图电影感画面, 与手动「补基准图」出的设定图完全不是一回事。
+        """
         try:
             proj = self._sb.get_project(self._pid) or {}
-            assets = [a for a in self._sb.list_assets(self._pid)
-                      if not str(a.get('image_path') or '').strip()
-                      and (a.get('visual_prompt') or a.get('description') or '').strip()]
-            assets = assets[:ASSET_IMG_BUDGET]
+            todo = [a for a in self._sb.list_assets(self._pid)
+                    if not str(a.get('image_path') or '').strip()
+                    and (a.get('visual_prompt') or a.get('description') or '').strip()]
+            assets = todo[:ASSET_IMG_BUDGET]
+            # 2026-12-22(第二十批): 超出上限的部分不再静默丢弃 —— 明确告诉客户还差几张
+            left = max(0, len(todo) - len(assets))
+            if left:
+                self._log('一键成片: 资产图共需 %d 张, 本次上限 %d 张, 还差 %d 张没出图'
+                          '(完成后可在资产库点「一键补齐基准图」续补)'
+                          % (len(todo), ASSET_IMG_BUDGET, left))
             done = 0
             ddir = self._sb.project_dir(paths.downloads_dir(), self._pid)
-            style = str(proj.get('style') or '')
             for a in assets:
                 if self._cancel:
                     break
-                prompt = (a.get('visual_prompt') or a.get('description') or '').strip()
+                prompt = self._b._asset_img_prompt(proj, a)
+                ratio = ASSET_IMG_RATIO.get(str(a.get('kind') or 'role'), '1:1')
                 self._push_orch_progress(current='资产 @%s' % (a.get('name') or ''))
                 # 生图重试: 服务端偶发 5xx/超时是常态, 重画整张成本高于一次重试
                 for attempt in range(self.asset_retry + 1):
                     try:
                         r = self._b._api.canvas_shot_image({
                             'title': str(a.get('name') or '资产'),
-                            'prompt': prompt, 'size': '中景', 'camera': '固定',
-                            'style': style})
+                            'prompt': prompt, 'size': '', 'camera': '',
+                            'style': '', 'mode': 'asset', 'ratio': ratio})
                         url = str((r or {}).get('url') or '')
                         if not url:
                             raise ValueError('服务端未返回图片地址')
@@ -328,8 +344,11 @@ class StoryboardOrch:
                         else:
                             self._log('一键成片: 资产 @%s 概念图失败, 重试(%d/%d): %s'
                                       % (a.get('name'), attempt + 1, self.asset_retry, e))
-            self._log('一键成片: 资产概念图完成 %d/%d 张' % (done, len(assets)))
+            self._log('一键成片: 资产基准图完成 %d/%d 张' % (done, len(assets)))
             with self._lock:
+                self._save_orch_field('asset_img', {'done': done,
+                                                   'total': len(todo),
+                                                   'left': left})
                 if self._cancel and not any(
                         s['status'] == 'queued' for s in self._sb.list_shots(self._pid)):
                     self._to_export()

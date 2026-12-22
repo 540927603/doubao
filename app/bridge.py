@@ -5483,21 +5483,34 @@ class Bridge:
             tpl = ''
         if tpl:
             base = (tpl + ('。' + base if base else '')) if base else tpl
+        # 2026-12-22(第二十批): 三类资产图各走各的口径 ——
+        #   角色 → 单人角色设定图(1:1) / 场景 → 环境全景, 空镜无人物主体(16:9)
+        #   道具 → 单件道具设定图(1:1)
+        # 老口径场景/道具与角色同模板同比例, 场景出的是方形特写, 不是环境全景。
         prefix = {'role': '角色基准图: 单人角色设定图, ',
-                  'scene': '场景基准图: ',
-                  'prop': '道具基准图: '}.get(kind, '')
+                  'scene': '场景基准图: 环境全景, 空镜无人物主体, ',
+                  'prop': '道具基准图: 单件道具设定图, '}.get(kind, '')
         if prefix and not base.startswith(prefix.strip()[:4]):
             base = prefix + base
         style = str(proj.get('style') or '').strip()
         if style and style not in base:
             base += '。画面风格: ' + style
-        return base.strip()[:3000]
+        # 2026-12-22(第二十批): 结尾统一补一句出图约束。
+        # 手动补图走 ai/image_generate, 一键成片走 canvas/shot_image(mode=asset 原样透传),
+        # 两边提示词必须一字不差, 出的图才真的是同一种 —— 约束句写在这里, 两条路一起带上。
+        base = base.strip()
+        if base and '不要出现字幕' not in base:
+            base += '。单张静态画面, 构图完整, 高清细节, 不要出现字幕或水印'
+        return base[:3000]
 
     def _enqueue_asset_img(self, proj: dict, asset: dict) -> int:
         """把一个资产基准图任务加入 ai_image 队列(异步, 不占豆包账号)。"""
         pid = int(asset.get('project_id') or proj.get('id') or 0)
         prompt = self._asset_img_prompt(proj, asset)
-        params = {'ratio': '1:1',
+        # 2026-12-22(第二十批): 画面比例按资产类型走 —— 角色/道具 1:1, 场景 16:9。
+        # 老口径三类全 1:1, 场景图出的是方形特写而不是环境全景。
+        ratio = sb_orch_mod.ASSET_IMG_RATIO.get(str(asset.get('kind') or 'role'), '1:1')
+        params = {'ratio': ratio,
                   'dest_dir': self._sb.project_dir(paths.downloads_dir(), pid),
                   'sb_role': 'asset_image', 'sb_asset_id': int(asset['id']),
                   'sb_project_id': pid}
@@ -5545,12 +5558,19 @@ class Bridge:
                     bridge_log('资产 @%s 基准图入队失败: %s' % (a.get('name'), e))
             self._push('sb_event', {'event': 'asset_image_queued',
                                     'project_id': pid, 'count': queued})
+            # 2026-12-22(第二十批): 超上限要说清楚「共需几张 / 这次补了几张 / 还差几张」——
+            # 老口径只写「超上限的先补这部分」, 客户不知道还差多少、要不要再点一次。
+            todo = [a for a in all_assets
+                    if not str(a.get('image_path') or '').strip()
+                    and not int(a.get('img_task_id') or 0)
+                    and (a.get('visual_prompt') or a.get('description') or '').strip()]
             msg = '已加入队列 %d 张资产基准图' % queued
-            if len(pending) < len([a for a in all_assets
-                                   if not str(a.get('image_path') or '').strip()]):
-                msg += '(超上限的先补这部分, 完成后可再次点击)'
+            if len(todo) > len(pending):
+                msg += '(共需 %d 张, 本次上限 %d 张, 还差 %d 张 —— 这批出完后点一次即可续补)' \
+                       % (len(todo), sb_orch_mod.ASSET_IMG_BUDGET, len(todo) - len(pending))
             return {'ok': queued > 0, 'msg': msg,
-                    'data': {'queued': queued, 'inflight': len(inflight)}}
+                    'data': {'queued': queued, 'inflight': len(inflight),
+                             'todo': len(todo), 'left': max(0, len(todo) - len(pending))}}
         return self._call(run)
 
     def sb_gen_asset_image(self, asset_id) -> dict:

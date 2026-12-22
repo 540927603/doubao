@@ -4015,6 +4015,7 @@
                       <span class="spin" v-if="sb.orch.running"></span>
                       {{ sb.orch.stage_cn || (sb.orch.running ? '进行中' : '') }}
                       <template v-if="sbOrchEngLabel()"> · {{ sbOrchEngLabel() }}</template>
+                      <template v-if="sb.orch.asset_img && sb.orch.asset_img.total"> · 资产图 {{ sb.orch.asset_img.done }}/{{ sb.orch.asset_img.total }}<template v-if="sb.orch.asset_img.left"> · 还差 {{ sb.orch.asset_img.left }} 张</template></template>
                       <template v-if="sb.orch.total"> · {{ sb.orch.done }}/{{ sb.orch.total }} 镜<template v-if="sb.orch.failed"> · 失败 {{ sb.orch.failed }}</template></template>
                       <template v-if="sb.orch.canceling"> · 停止中, 等当前镜头跑完…</template>
                     </span>
@@ -4039,12 +4040,23 @@
                     <button class="btn sm primary" @click="sbAssetOpen(sb.assetTab)"><x-ico n="plus" :s="13"></x-ico>添加{{ sbKindCn[sb.assetTab] || '资产' }}</button>
                   </span>
                 </div>
+                <!-- 2026-12-22(第二十批): 资产状态总览 —— 客户一眼看到
+                     角色/场景/道具 各几个、有图几张、缺图几张、补齐要花多少算力。
+                     以前资产库只有三个页签和一堆卡片, "到底还差什么"全靠客户自己数。 -->
+                <div class="vhint mt8" v-if="sb.assets.length">
+                  资产总览 · 角色 <b>{{ sbAssetStat().role }}</b> · 场景 <b>{{ sbAssetStat().scene }}</b> · 道具 <b>{{ sbAssetStat().prop }}</b>
+                  ｜ 有图 <b>{{ sbAssetStat().with_img }}</b> · 缺图 <b>{{ sbAssetStat().without_img }}</b>
+                  <template v-if="sbAssetStat().todo"> · 待补齐 <b>{{ sbAssetStat().todo }}</b> 张<span class="btn-fee fee-pow" style="margin-left:4px">{{ sbImgFee(sbAssetStat().todo) }}</span></template>
+                  <template v-if="sbAssetStat().inflight"> · 生成中 {{ sbAssetStat().inflight }}</template>
+                </div>
                 <div class="seg sb-asset-tabs mt8">
                   <button class="seg-i" :class="{on: sb.assetTab==='role'}" @click="sb.assetTab='role'">角色 · {{ sbAssetsOf('role').length }}</button>
                   <button class="seg-i" :class="{on: sb.assetTab==='scene'}" @click="sb.assetTab='scene'">场景 · {{ sbAssetsOf('scene').length }}</button>
                   <button class="seg-i" :class="{on: sb.assetTab==='prop'}" @click="sb.assetTab='prop'">道具 · {{ sbAssetsOf('prop').length }}</button>
                 </div>
-                <div class="tbl-empty" v-if="!sbAssetsOf(sb.assetTab).length">
+                <div class="tbl-empty" v-if="!sb.assets.length">
+                  这个作品还没有资产 · 点上方「AI 分镜」会自动归纳角色 / 场景 / 道具, 再点「一键补齐基准图」出图</div>
+                <div class="tbl-empty" v-else-if="!sbAssetsOf(sb.assetTab).length">
                   还没有{{ sbKindCn[sb.assetTab] || '资产' }} · 点右上角「添加{{ sbKindCn[sb.assetTab] || '资产' }}」; 也可以先「AI 分镜」自动归纳</div>
                 <div v-else class="sb-asset-grid">
                   <div class="sb-asset" v-for="a in sbAssetsOf(sb.assetTab)" :key="a.id">
