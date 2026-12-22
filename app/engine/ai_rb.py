@@ -37,6 +37,19 @@ CATEGORY_ID = {'rh_cn': 'VIDEO', 'rh_intl': 'VIDEO'}
 # 2026-12-22: RB 国际版(runninghub.ai) —— 平台中文名/菜单页名(报错文案用)
 PLATFORM_CN = {'rh_cn': 'RH 国内版', 'rh_intl': 'RH 国际版'}
 PLATFORM_PAGE_CN = {'rh_cn': 'RB国内版账号', 'rh_intl': 'RB国际版账号'}
+# 2026-12-22: 日志里的平台标识 —— 国内版/国际版的任务与清理日志要能一眼分开
+PLATFORM_ORIGIN = {'rh_cn': 'runninghub.cn', 'rh_intl': 'runninghub.ai'}
+
+
+def platform_tag(platform: str) -> str:
+    """日志里的平台长标记: rh_intl(RH 国际版 · runninghub.ai)"""
+    p = str(platform or 'rh_cn')
+    return '%s(%s · %s)' % (p, PLATFORM_CN.get(p, p), PLATFORM_ORIGIN.get(p, '—'))
+
+
+def platform_short(platform: str) -> str:
+    """日志行里的平台短标记: [rh_intl]"""
+    return '[%s]' % str(platform or 'rh_cn')
 
 
 def set_log(fn):
@@ -66,13 +79,15 @@ def _drop_rh_task(client, task_id, task=None, reason='', account_name=''):
     2026-12-22(客户要求): 取消/删除的**结果**都要进日志 —— 以前只看得到「删成功」,
     取消成没成功、删除返回 False 都没痕迹, 客户发日志回来也看不出号清没清干净。
     现在统一 [RH清理] 前缀, 一行看清两边结果:
-      [RH清理] 任务 #34 账号 18925090910 RH 任务 abc123 | 取消成功 | 删除成功(已拿到成片)
+      [RH清理][rh_cn] 任务 #34 账号 18925090910 RH 任务 abc123 | 取消成功 | 删除成功(已拿到成片)
     """
     tid = str(task_id or '').strip()
     if not tid or client is None:
         return False
     acc = str(account_name or _task_account_name(task) or '')
     who = (' 账号 ' + acc) if acc else ''
+    # 2026-12-22: 带平台 —— 国内版/国际版清的是不同站点的任务, 别混
+    ptag = platform_short(str(getattr(client, 'platform', '') or 'rh_cn'))
     # ① 取消: 还在跑的实例先停掉(取消失败不影响删除)
     try:
         cancelled = bool(client.cancel_task(tid))
@@ -85,11 +100,11 @@ def _drop_rh_task(client, task_id, task=None, reason='', account_name=''):
         ok = bool(client.delete_task(tid))
         delete_txt = '删除成功' if ok else '删除未成功'
     except Exception as e:  # noqa: BLE001
-        log_fn('[RH清理] 任务 #%s%s RH 任务 %s | %s | 删除异常(%s)(忽略)'
-               % ((task or {}).get('id'), who, tid, cancel_txt, str(e)[:120]))
+        log_fn('[RH清理]%s 任务 #%s%s RH 任务 %s | %s | 删除异常(%s)(忽略)'
+               % (ptag, (task or {}).get('id'), who, tid, cancel_txt, str(e)[:120]))
         return False
-    log_fn('[RH清理] 任务 #%s%s RH 任务 %s | %s | %s%s'
-           % ((task or {}).get('id'), who, tid, cancel_txt, delete_txt,
+    log_fn('[RH清理]%s 任务 #%s%s RH 任务 %s | %s | %s%s'
+           % (ptag, (task or {}).get('id'), who, tid, cancel_txt, delete_txt,
               ('(%s)' % reason) if reason else ''))
     return ok
 
@@ -258,6 +273,9 @@ def run(task: dict, api, on_progress, save_params=None) -> dict:
     params = _params(task)
     platform = str(params.get('rb_platform') or 'rh_cn')
     label = 'RB工作流'
+    # 2026-12-22: 开跑先说清楚是哪个平台(国内 runninghub.cn / 国际 runninghub.ai)
+    log_fn('[RB平台] 任务 #%s 平台=%s 通道=普通(用客户自己的 RH 积分)'
+           % (task.get('id'), platform_tag(platform)))
 
     from .. import rb_store as rb_store_mod
     from .. import rb_guard as guard
@@ -274,8 +292,9 @@ def run(task: dict, api, on_progress, save_params=None) -> dict:
     # 上次留下的在途任务(建单了但一直没拿到视频) → 超过 1 小时判失败清场
     try:
         for ent in _sweep_inflight(accounts):
-            log_fn('账号 %s 的在途任务 %s 超过 1 小时没拿到视频, 已判失败并清理'
-                   % (ent.get('account_name'), ent.get('rh_task_id') or '-'))
+            log_fn('[RB平台]%s 账号 %s 的在途任务 %s 超过 1 小时没拿到视频, 已判失败并清理'
+                   % (platform_short(platform), ent.get('account_name'),
+                      ent.get('rh_task_id') or '-'))
     except Exception as e:  # noqa: BLE001
         log_fn('在途任务超时清扫失败(忽略): %s' % e)
     account, why = guard.pick_account(accounts, str(params.get('rb_account') or ''),
@@ -323,7 +342,8 @@ def _run_with_account(task, api, on_progress, save_params, platform, token,
     #   自动选号时前端拿不到, 只能由引擎跑起来后写进任务 params。
     try:
         _write_account_used(task, save_params, account_name)
-        log_fn('任务 #%s 使用账号: %s' % (task.get('id'), account_name))
+        log_fn('[RB平台]%s 任务 #%s 使用账号: %s'
+               % (platform_short(platform), task.get('id'), account_name))
     except Exception as e:  # noqa: BLE001 回写失败不影响出片
         log_fn('任务账号回写失败(忽略): %s' % e)
 
@@ -973,8 +993,9 @@ def _run_web_workflow_body(task, api, on_progress, platform, token, params, acco
         log_fn('积分快照对比失败(不影响出片): %s' % e)
     _log_refund(task, account, (before or {}).get('balance'), (after or {}).get('balance'),
                 url, refunded, used)
-    log_fn('[RB诊断] 任务 #%s 终局: %s | 退积分=%s | 本次扣分=%s | 产物=%s'
-           % (task['id'], '失败(产物已取回, 按成功处理)' if refunded else '成功',
+    log_fn('[RB诊断]%s 任务 #%s 终局: %s | 退积分=%s | 本次扣分=%s | 产物=%s'
+           % (platform_short(platform), task['id'],
+              '失败(产物已取回, 按成功处理)' if refunded else '成功',
               '是' if refunded else '否',
               ('%.2f' % used) if used is not None else '?',
               (url or '')[:120]))
@@ -1050,9 +1071,10 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
     if client is None:
         token, client = ensure_token(account, token, on_progress, platform)
 
-    log_fn('[RB诊断] 任务 #%s 档位=%s 时长=%s 画幅=%s 清晰度=%s 提示词=%d字 '
+    log_fn('[RB诊断]%s 任务 #%s 档位=%s 时长=%s 画幅=%s 清晰度=%s 提示词=%d字 '
            '素材(图%d/视%d/音%d) 账号=%s'
-           % (task['id'], label, rb_params.get('duration'), rb_params.get('aspectRatio'),
+           % (platform_short(platform), task['id'], label,
+              rb_params.get('duration'), rb_params.get('aspectRatio'),
               rb_params.get('quality'), len(str(rb_params.get('prompt') or '')),
               len(params.get('ref_images') or []), len(params.get('ref_videos') or []),
               len(params.get('ref_audios') or []), (account or {}).get('account_name')))
@@ -1089,8 +1111,9 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
             uploaded[bucket].append(client.upload(api_key, str(path).strip()))
 
     if any(uploaded.values()):
-        log_fn('[RB诊断] 任务 #%s 素材已上传 RH: 图=%s 视=%s 音=%s'
-               % (task['id'], uploaded['images'], uploaded['videos'], uploaded['audios']))
+        log_fn('[RB诊断]%s 任务 #%s 素材已上传 RH: 图=%s 视=%s 音=%s'
+               % (platform_short(platform), task['id'], uploaded['images'],
+                  uploaded['videos'], uploaded['audios']))
 
     # ② 本地填参数 → RH 建单用的 prompt
     duration = rb_params.get('duration')
@@ -1130,8 +1153,9 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
     except Exception as e:  # noqa: BLE001
         log_fn('任务 #%s 退积分链校验异常(%r)(忽略)' % (task['id'], e))
 
-    log_fn('[RB诊断] 任务 #%s 工作流图已拼好: %d 节点 / %d 连线'
-           % (task['id'], len(graph.get('nodes') or []), len(graph.get('links') or [])))
+    log_fn('[RB诊断]%s 任务 #%s 工作流图已拼好: %d 节点 / %d 连线'
+           % (platform_short(platform), task['id'], len(graph.get('nodes') or []),
+              len(graph.get('links') or [])))
 
     # ③ 工作流导入到本账号(每个号每档只导一次, 之后复用)
     account_name = str(account.get('account_name') or '')
@@ -1941,6 +1965,8 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
     platform = str(params.get('rb_platform') or 'rh_cn')
     if platform not in ('rh_cn', 'rh_intl'):
         raise RuntimeError('vip通道暂不支持该平台: %s' % platform)
+    log_fn('[RB平台] 任务 #%s 平台=%s 通道=免费额度(赠送桶/福利免费视频额度, 付费积分桶不动)'
+           % (task.get('id'), platform_tag(platform)))
     cfg = _free_config(api, platform)
     if not int(cfg.get('enabled') or 0):
         raise RuntimeError('vip通道已被总后台关闭')
@@ -1974,8 +2000,8 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
 
     total_free_video = sum(int(s.get('free_video_remaining') or 0) for s, _ in ranked)
     total_gift = sum(float(s.get('activity_point') or 0) for s, _ in ranked)
-    log_fn('vip通道: %d 个账号, vip视频额度 %d 次, 赠送桶合计 %.2f 分'
-           % (len(ranked), total_free_video, total_gift))
+    log_fn('[RB平台]%s vip通道: %d 个账号, vip视频额度 %d 次, 赠送桶合计 %.2f 分'
+           % (platform_short(platform), len(ranked), total_free_video, total_gift))
 
     errors = []
     tried = 0
