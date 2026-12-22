@@ -3991,6 +3991,9 @@
                   <button class="btn sm" @click="sbSeriesMerge" :disabled="sb.seriesOv.merging"
                           title="把各集已出片的分镜视频按集序拼成一条整剧 mp4(纯本地 ffmpeg, 不耗算力)">
                     <x-ico n="film" :s="13"></x-ico>{{ sb.seriesOv.merging ? '拼接中…' : '整剧成片' }}</button>
+                  <button class="btn sm" @click="sbSeriesExportStart"
+                          title="把这部剧打成交付包: 每集成片 + 镜头信息表 + 人物/场景/道具基准图 + 剧本, 纯本地打包不耗算力">
+                    <x-ico n="package" :s="13"></x-ico>导出交付包</button>
                   <button class="btn primary sm" @click="sbSeriesOvNewEp"><x-ico n="plus" :s="13"></x-ico>新建一集</button>
                 </span>
               </div>
@@ -4042,6 +4045,17 @@
                         @click="sbEpOpen(t.ep)" :title="'进「' + t.title + '」这一集的工作台'">
                   <span class="td-ep">{{ t.title }}</span><span class="td-msg">{{ t.msg }}</span>
                 </button>
+              </div>
+              <!-- 整剧交付包(第二十八批): 一部剧做完, 客户要的是一个能直接发出去的文件夹 -->
+              <div class="sb-ov-export"
+                   v-if="sb.seriesOv.export && (sb.seriesOv.export.running || sb.seriesOv.export.path || sb.seriesOv.export.error)">
+                <span class="ex-t">{{ sb.seriesOv.export.running ? '正在打包整剧交付包…'
+                      : (sb.seriesOv.export.error ? '交付包导出失败' : '整剧交付包已生成') }}</span>
+                <span class="ex-p" v-if="sb.seriesOv.export.path">{{ sb.seriesOv.export.path }}</span>
+                <span class="ex-e" v-if="sb.seriesOv.export.error">{{ sb.seriesOv.export.error }}</span>
+                <span class="spacer"></span>
+                <button class="btn sm ghost" v-if="sb.seriesOv.export.path"
+                        @click="sbSeriesExportOpenPath">打开所在目录</button>
               </div>
               <div class="tbl-empty" v-if="!sb.seriesOv.cur.episodes.length" style="margin-top:12px">
                 这个剧集还没有集 · 点右上角「新建一集」, 可以直接写剧本正文, 也可以挂一个已有剧本

@@ -645,7 +645,8 @@ const app = createApp({
         // 第二十三批: 剧集工作台(一部剧的总控台) —— 剧集库 → 剧集 → 集列表
         seriesOv: { list: [], loading: false, cur: null, newName: '',
                     renaming: false, renameName: '', merging: false,
-                    orch: null, orchTimer: 0 },
+                    orch: null, orchTimer: 0,
+                    export: null, exportTimer: 0 },   // 第二十八批: 交付包导出态
         // 第二十二批: 新建作品可挂剧本(script_list 行) —— 正文自动带入 + 角色卡落成角色资产
         scripts: [],
         seriesDlg: false, seriesDlgId: 0, seriesDlgName: '', seriesDlgSaving: false,
@@ -10349,6 +10350,7 @@ const app = createApp({
       state.sb.seriesOv.cur = s;
       state.sb.seriesOv.renaming = false;
       sbSeriesOrchPoll();
+      sbSeriesExportPoll();      // 第二十八批: 上次导到哪了(退出重开也能看到)
     }
     function sbSeriesOvBack() {
       state.sb.seriesOv.cur = null;
@@ -10396,6 +10398,45 @@ const app = createApp({
       ov.cur = null;
       await sbSeriesOvLoad();
       await sbSeriesLoad();
+    }
+    // 整剧交付包导出(第二十八批): 成片/镜头信息/资产图/剧本 打一个 zip
+    async function sbSeriesExportStart() {
+      const ov = state.sb.seriesOv;
+      if (!ov.cur) return toast('先打开一部剧', 'warn');
+      const n = Number(ov.cur.work_count || 0);
+      if (!n) return toast('这个剧集还没有集 · 先建集', 'warn');
+      const yes = await askConfirm({
+        title: '导出整剧交付包', okText: '开始打包',
+        message: '把「' + (ov.cur.name || '这部剧') + '」打成一个交付包:\n'
+                 + '每集已出片的分镜视频 + 每集一份镜头信息表(CSV)\n'
+                 + '全剧人物/场景/道具基准图 + 每集剧本文本\n'
+                 + '打成一个 zip 落到下载目录, 客户拿到就能直接用。\n'
+                 + '纯本地打包, 不耗算力。'
+      });
+      if (!yes) return;
+      const r = await callApi('sb_series_export_start', ov.cur.id);
+      if (!r.ok) return toast(r.msg || '启动失败', 'error');
+      toast(r.msg || '已开始打包', 'success');
+      sbSeriesExportPoll();
+    }
+    function sbSeriesExportPoll() {
+      const ov = state.sb.seriesOv;
+      if (!ov.cur) return;
+      if (ov.exportTimer) { clearTimeout(ov.exportTimer); ov.exportTimer = 0; }
+      callApi('sb_series_export_status', ov.cur.id).then(function (r) {
+        const d = (r && r.ok && r.data) || null;
+        ov.export = d;
+        if (d && d.running) {
+          ov.exportTimer = setTimeout(function () { sbSeriesExportPoll(); }, 1500);
+        }
+      });
+    }
+    async function sbSeriesExportOpenPath() {
+      const ov = state.sb.seriesOv;
+      const p = ov.export && ov.export.path;
+      if (!p) return toast('还没有生成交付包', 'warn');
+      const r = await callApi('reveal_path', p);
+      if (!r.ok) toast(r.msg || '打开目录失败', 'error');
     }
     // ── 整剧题材(第二十七批) ──
     // 一部剧 = 同一套题材。选一个题材 → 套到全部集 → 整剧风格统一。
@@ -14972,6 +15013,7 @@ const app = createApp({
               sbSeriesOvNewEp, sbSeriesPct, sbEpOpen, sbEpOrch,
               sbSeriesMerge, sbSeriesVideoCount, scrToStoryboard,
               sbSeriesOrchStart, sbSeriesOrchStop, sbSeriesOrchPoll,
+              sbSeriesExportStart, sbSeriesExportPoll, sbSeriesExportOpenPath,
               sbSiblingsLoad, sbSiblingGo, sbSiblingMove,
              sbBackList, sbDel, sbProjSaveHead, sbScriptOpen,
              sbReverseOpen, sbGridCompose, drEnter, drOnEvent, drPickSrc, drPickOut, drScan, drAnalyze, drPoll, drRun, drCancel,

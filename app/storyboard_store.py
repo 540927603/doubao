@@ -426,6 +426,11 @@ CREATE TABLE IF NOT EXISTS sb_series_orch (
     state_json TEXT NOT NULL DEFAULT '{}',   -- 整部剧一键全流程的运行态(可跨重启看进度)
     updated_at INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS sb_series_export (
+    series_id INTEGER PRIMARY KEY,
+    state_json TEXT NOT NULL DEFAULT '{}',   -- 第二十八批: 整剧交付包导出的运行态
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS sb_shots (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id  INTEGER NOT NULL,
@@ -1269,6 +1274,27 @@ class StoryboardStore:
             row = c.execute('SELECT state_json FROM sb_series_orch WHERE series_id=?',
                             (int(series_id or 0),)).fetchone()
         return str(row['state_json']) if row else ''
+
+    def save_series_export(self, series_id, state: dict) -> bool:
+        """第二十八批: 整剧交付包导出的运行态落库(客户端退出后还能看到上次导到哪)。"""
+        with self._conn() as c:
+            c.execute('INSERT OR REPLACE INTO sb_series_export(series_id, state_json, updated_at)'
+                      ' VALUES(?,?,?)',
+                      (int(series_id or 0),
+                       json.dumps(state or {}, ensure_ascii=False), _now()))
+        return True
+
+    def load_series_export(self, series_id) -> dict:
+        """整剧交付包导出的运行态(没有就是空 dict)。"""
+        with self._conn() as c:
+            row = c.execute('SELECT state_json FROM sb_series_export WHERE series_id=?',
+                            (int(series_id or 0),)).fetchone()
+        if not row:
+            return {}
+        try:
+            return json.loads(row['state_json'] or '{}') or {}
+        except Exception:   # noqa: BLE001 脏状态当没导过
+            return {}
 
     def list_series(self) -> list:
         """剧集列表 + 每集下的作品数(剧集库网格用)。"""

@@ -23,6 +23,7 @@ from . import remake_batch as remake_batch_mod
 from . import storyboard_store as storyboard_store_mod
 from . import sb_orch as sb_orch_mod
 from . import sb_series_orch as sb_series_orch_mod
+from . import sb_series_export as sb_series_export_mod
 from . import sv_parse as sv_parse_mod
 from . import svparse_store as svparse_store_mod
 from .api_client import ApiClient, ApiError, KickedError
@@ -450,6 +451,9 @@ class Bridge:
         self._series_orch = sb_series_orch_mod.SeriesOrch(
             self._sb, self._sb_orch, merge_start=self._merge.start,
             log_fn=engine_logger('sbseriesorch'), push_fn=self._push)
+        # 整剧交付包导出(2026-12-23 第二十八批): 成片/镜头信息/资产图/剧本 打一个 zip
+        self._series_export = sb_series_export_mod.SeriesExport(
+            self._sb, log_fn=engine_logger('sbexport'))
         # 小说创作(nv_*): 七要素→大纲蓝图→逐章正文→docx 导出, chat 队列编排,
         # 队列终态经 _on_task_finish 按 novel_role 路由推进, 全链路纯本地
         self._novel = novel_orch.NovelOrch(
@@ -4743,7 +4747,10 @@ class Bridge:
             if len(vids) < 2:
                 return {'ok': False,
                         'msg': '可拼接的视频不足 2 段(现在 %d 段), 先把各集的镜出片' % len(vids)}
-            name = str(sr.get('name') or '整剧成片')
+            # 第二十八批: 成片名带剧集名 + 「全集拼接版」+ 时间戳(竞品同款口径),
+            # 客户在下载目录里一眼认得出是哪部剧的哪一版
+            name = '%s_全集拼接版_%s' % (str(sr.get('name') or '整剧成片'),
+                                       time.strftime('%Y%m%d_%H%M%S'))
             try:
                 mr = self._merge.start(vids, name=name, mode='auto')
             except Exception as e:   # noqa: BLE001 拼接参数/ffmpeg 报错 → 可读提示
@@ -4754,6 +4761,24 @@ class Bridge:
                     'data': {'id': (mr or {}).get('id'), 'segments': len(vids),
                              'episodes': info.get('ready_eps') or 0,
                              'missing_episodes': info.get('missing_eps') or 0}}
+        return self._call(run)
+
+    def sb_series_export_start(self, series_id) -> dict:
+        """导出整剧交付包(第二十八批): 成片 + 镜头信息 + 资产图 + 剧本 打一个 zip。
+
+        纯本地打包, 不耗算力、不经服务器; 后台线程跑, 用状态接口轮询。
+        """
+        def run():
+            sid = int(series_id or 0)
+            if not self._sb.get_series(sid):
+                return {'ok': False, 'msg': '剧集不存在'}
+            return self._series_export.start(sid, paths.downloads_dir())
+        return self._call(run)
+
+    def sb_series_export_status(self, series_id) -> dict:
+        """整剧交付包导出的进度/结果(客户端退出后也能回来看)。"""
+        def run():
+            return self._series_export.status(int(series_id or 0))
         return self._call(run)
 
     def sb_series_orch_start(self, series_id, engine: str = 'doubao',
