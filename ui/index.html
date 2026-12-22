@@ -130,6 +130,42 @@
 
   /* ═══ 2026-12-22 第十一批: 流程级 UI —— 跨页接力横幅 / 首页目标入口 / 统一流程条 ═══ */
   /* 跨页接力横幅: 告诉客户"你从哪来 / 已经做了什么 / 下一步做什么" */
+  /* 全局主线进度条(第十五批): 整条流程 5 阶段 + 当前阶段 + 现在该做什么 */
+  .mainline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 7px 16px; border-bottom: 1px solid var(--line-soft);
+    background: linear-gradient(90deg, rgba(123,92,255,.12), rgba(0,229,192,.05) 55%, transparent); }
+  .ml-tag { font-size: 10px; font-weight: 800; letter-spacing: .8px; color: var(--a3); margin-right: 2px; }
+  .ml-step { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
+    color: var(--muted); background: none; border: none; cursor: pointer; padding: 3px 9px; border-radius: 999px;
+    transition: background .15s ease, color .15s ease; }
+  .ml-step:hover { color: var(--text); background: rgba(255,255,255,.06); }
+  .ml-step b { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
+    border-radius: 50%; font-size: 10px; font-weight: 800; background: rgba(255,255,255,.08); color: var(--muted); }
+  .ml-step.on { color: var(--text); background: rgba(123,92,255,.18); box-shadow: inset 0 0 0 1px rgba(123,92,255,.40); }
+  .ml-step.on b { background: var(--grad); color: #06110f; }
+  .ml-arrow { color: var(--muted2); font-size: 11px; }
+  .ml-now { font-size: 12px; color: var(--text2); font-weight: 600; }
+  .ml-now b { color: var(--a1); }
+  html[data-theme="light"] .ml-step.on { background: rgba(124,92,240,.12); }
+  html[data-theme="light"] .ml-now b { color: #0369a1; }
+  /* 按钮组里的竖分隔线(把"主流程"和"一键全流程"分开) */
+  .sb-act-sep { width: 1px; height: 22px; background: var(--line); margin: 0 3px; align-self: center; }
+  /* 画布工具条: 次要动作收进「⋯ 更多」(第十五批) */
+  /* ⚠ 不要改回 <details>: 浏览器把 details 的内容单独当成一层,
+     下拉会被画布舞台(排在后面的兄弟节点)整片盖住 —— 客户看得见「⋯ 更多」却点不到。
+     现在是普通 div + v-if, 层级自己说了算: .cv-more 给 z-index, 菜单再给一层。 */
+  .cv-more { position: relative; z-index: 60; }
+  .cv-more > .btn { cursor: pointer; }
+  .cv-toolbar-panel { z-index: 5; }
+  /* .modal-mask 原来还有一条 CSS 动画 fade(.18s), 它和 Vue 的离场动画抢同一个 opacity:
+     弹窗在打开后 180ms 内被关掉(按 Esc / 点 ✕ / 点遮罩)时, 离场等不到 opacity 的
+     transitionend, 弹窗就永远留在屏幕上, 整个页面点不动。
+     淡入效果 Vue 的 .v-enter-active 已经做了(同样是 opacity .18s), 这里去掉重复动画。 */
+  .modal-mask { animation: none; }
+  .cv-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 200; min-width: 158px;
+    display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: 12px;
+    background: var(--panel-hi); border: 1px solid var(--line); box-shadow: var(--glow-v); }
+  .cv-more-menu .btn { width: 100%; justify-content: flex-start; }
   .handoff { display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
     margin: 0 0 12px; padding: 10px 13px; border-radius: 12px;
     border: 1px solid rgba(124, 92, 240, .34); background: rgba(124, 92, 240, .07); }
@@ -917,6 +953,20 @@
         </div>
         <button class="btn sm" @click="openRedeem"><x-ico n="gem" :s="14"></x-ico>卡密</button>
       </header>
+
+      <!-- 全局主线进度条(第十五批): 任何页面都看得见"整条流程走到哪、现在该做什么"。
+           点阶段名直接跳到那一步的主场页。manga / sb / canvas / dsd 这四页
+           自己已有流程条, 就不重复显示。 -->
+      <div class="mainline" v-if="pageMain(page)">
+        <span class="ml-tag">主线</span>
+        <template v-for="(s, i) in pageMain(page).stages" :key="s.key">
+          <span class="ml-arrow" v-if="i > 0">→</span>
+          <button class="ml-step" :class="{on: pageMain(page).stage === s.key}"
+                  @click="mainGo(s.key)" :title="s.desc">{{ s.no }}. {{ s.title }}</button>
+        </template>
+        <span class="spacer"></span>
+        <span class="ml-now">现在该做: <b>{{ pageMain(page).now }}</b></span>
+      </div>
 
       <main class="main">
         <!-- 暂停账号横幅 -->
@@ -3379,7 +3429,12 @@
             </div>
           </div>
           <!-- 工具栏: 画布名 / 全局提示词 / 主操作 -->
-          <div class="panel panel-pad mb12">
+          <!-- ⚠ cv-toolbar-panel 的 z-index 不能删:
+               .panel 用了 backdrop-filter → 面板本身就是层叠上下文, 把里面所有元素的
+               z-index 都困在面板内。不给这块面板定层级, 「⋯ 更多」下拉会被下面的
+               画布舞台(排在后面的兄弟面板)整片盖住 —— 看得见按钮却点不到。
+               同类问题 x-select 是用 Teleport 到 body 解决的, 这里层级更简单。 -->
+          <div class="panel panel-pad mb12 cv-toolbar-panel">
             <div class="panel-hd"><span class="t">分镜画布</span>
               <span class="sub">拖拽编排分镜 → 拼成一条 15 秒提示词 → 一键带参考图去豆包视频</span>
               <span class="right">
@@ -3411,21 +3466,28 @@
                        :disabled="!cvReady()" @input="cvTouch('改全局提示词')">
               </label>
               <div class="cv-acts">
-                <button class="btn" @click="cvAddNode()"><x-ico n="plus" :s="15"></x-ico>新镜头</button>
-                <button class="btn" @click="cvAiOpen"><x-ico n="sparkles" :s="15"></x-ico>AI 分镜</button>
-                <button class="btn" @click="cvTplOpen"><x-ico n="book" :s="15"></x-ico>模板库</button>
-                <button class="btn" @click="cvStyleOpen" :title="cv.style || '未设置画面风格'">
-                  <x-ico n="brush" :s="15"></x-ico>画面风格<span class="cv-style-dot" v-if="cv.style"></span>
-                </button>
-                <button class="btn ghost" :disabled="!cvCanUndo" @click="cvUndo" title="撤销 (Ctrl+Z)"><x-ico n="undo" :s="15"></x-ico></button>
-                <button class="btn ghost" :disabled="!cvCanRedo" @click="cvRedo" title="重做 (Ctrl+Y)"><x-ico n="redo" :s="15"></x-ico></button>
-                <button class="btn" @click="cvOpenList"><x-ico n="layers" :s="15"></x-ico>我的画布</button>
-                <button class="btn" @click="cvOpenNew()"><x-ico n="file" :s="15"></x-ico>新建画布</button>
+                <!-- 第十五批: 原来 10 个按钮一字排开, 主次倒置。改成"两个主行动 + 新镜头 + 更多"，
+                     次要动作(AI 分镜/模板库/画面风格/我的画布/新建/撤销/重做)收进「⋯ 更多」。 -->
                 <button class="btn primary" :disabled="!cv.nodes.length" @click="cvPreview"><x-ico n="eye" :s="15"></x-ico>预览并发起</button>
                 <button class="btn ok" :disabled="!cv.nodes.length || cv.batchBusy || cv.pubBusy" @click="cvBatchPublish"
                         title="每镜一条独立任务, 选豆包或 Minimax-H3, 队列串行生成, 出片自动下载到本机">
                   <span v-if="cv.batchBusy" class="spin"></span><x-ico n="zap" :s="15"></x-ico>逐镜批量出片
                 </button>
+                <button class="btn" @click="cvAddNode()"><x-ico n="plus" :s="15"></x-ico>新镜头</button>
+                <div class="cv-more">
+                  <button class="btn ghost" @click="cvMoreToggle()">⋯ 更多</button>
+                  <div class="cv-more-menu" v-if="cv.moreOpen" @click="cvMoreClose()">
+                    <button class="btn" @click="cvAiOpen"><x-ico n="sparkles" :s="15"></x-ico>AI 分镜</button>
+                    <button class="btn" @click="cvTplOpen"><x-ico n="book" :s="15"></x-ico>模板库</button>
+                    <button class="btn" @click="cvStyleOpen" :title="cv.style || '未设置画面风格'">
+                      <x-ico n="brush" :s="15"></x-ico>画面风格<span class="cv-style-dot" v-if="cv.style"></span>
+                    </button>
+                    <button class="btn" @click="cvOpenList"><x-ico n="layers" :s="15"></x-ico>我的画布</button>
+                    <button class="btn" @click="cvOpenNew()"><x-ico n="file" :s="15"></x-ico>新建画布</button>
+                    <button class="btn ghost" :disabled="!cvCanUndo" @click="cvUndo" title="撤销 (Ctrl+Z)"><x-ico n="undo" :s="15"></x-ico>撤销</button>
+                    <button class="btn ghost" :disabled="!cvCanRedo" @click="cvRedo" title="重做 (Ctrl+Y)"><x-ico n="redo" :s="15"></x-ico>重做</button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -3920,18 +3982,21 @@
                   <div class="sb-launch-acts">
                     <!-- 2026-12-21(审查 P1-4): 免费入口原本埋在第 2 个面板里, 最显眼的「一键成片」空表时会
                          悄悄跑 AI 分镜(扣算力)。这里把**免费拆镜**提到最前, 并给每个会花钱的按钮挂角标。 -->
+                    <!-- 第十五批: 按钮按"主线顺序"排(拆镜 → 出片 → 导出), 一键成片是另一条路,
+                         用竖线分开放到最后 —— 原来它夹在中间, 客户分不清"走一步"和"走全程"。 -->
                     <button class="btn ok" @click="sbSplitOpen"
                             title="免费拆镜(按标点拆): 用句末标点/换行把剧本正文切成一句一镜, 每镜 15 秒; 本机完成, 不调接口不扣算力">
                       <x-ico n="scissors" :s="14"></x-ico>免费拆镜<span class="btn-fee fee-free">免费</span></button>
-                    <button class="btn orch" :disabled="sb.orch.running" @click="sbOrchOpen"
-                            title="一键成片: 按剧本 → AI分镜(每镜15秒) → 自动出资产概念图并整理进资产库 → 逐镜生成视频 → 导出剪映草稿+本地拼接。只有「AI分镜」这一步扣服务器算力, 逐镜视频走豆包号额度(不扣算力), 换 H3/Seedance 引擎才按次/按秒另计">
-                      <x-ico n="zap" :s="14"></x-ico>一键成片<span class="btn-fee fee-pow">AI分镜扣算力</span></button>
                     <button class="btn" :disabled="sb.orch.running" @click="sbAiOpen('generate')"><x-ico n="sparkles" :s="14"></x-ico>AI 分镜<span class="btn-fee fee-pow">扣算力</span></button>
                     <button class="btn primary" :disabled="!sb.shots.length || sb.orch.running" @click="sbShotsVideoAll"
                             title="把所有待生成分镜逐镜入队: 选豆包(可多号轮换或单号排队)或 Minimax-H3(按次计费)">
                       <x-ico n="film" :s="14"></x-ico>逐镜批量出片<span class="btn-fee fee-dou">豆包/算力</span></button>
                     <button class="btn ok" :disabled="!sb.shots.length || sb.orch.running" @click="sbJyOpen">
                       <x-ico n="download" :s="14"></x-ico>导出剪映草稿<span class="btn-fee fee-free">免费</span></button>
+                    <span class="sb-act-sep"></span>
+                    <button class="btn orch" :disabled="sb.orch.running" @click="sbOrchOpen"
+                            title="一键成片: 按剧本 → AI分镜(每镜15秒) → 自动出资产概念图并整理进资产库 → 逐镜生成视频 → 导出剪映草稿+本地拼接。只有「AI分镜」这一步扣服务器算力, 逐镜视频走豆包号额度(不扣算力), 换 H3/Seedance 引擎才按次/按秒另计">
+                      <x-ico n="zap" :s="14"></x-ico>一键成片<span class="btn-fee fee-pow">AI分镜扣算力</span></button>
                   </div>
                   <div class="vhint" style="margin-top:8px">
                     <b>一键成片</b>按这个顺序自动跑: 剧本正文 → <b>AI 分镜</b>(每镜 15 秒) → <b>自动出资产概念图</b>(角色/场景/道具, 自动整理进资产库) → <b>逐镜生成视频</b> → <b>导出剪映草稿 + 本地拼接</b>。分镜表里已经有内容时会跳过「AI 分镜」那一步。

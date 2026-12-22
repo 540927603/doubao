@@ -792,6 +792,7 @@ const app = createApp({
         trying: null,            // 单镜试拍进行中的节点 id(2026-11-06 P1-3)
         styleDlg: false,         // 全局风格弹窗(2026-11-06 P1-2)
         tplDlg: false, tplList: [], tplLoading: false,  // 画布模板库(2026-11-06 P1-4)
+        moreOpen: false,        // 工具条「⋯ 更多」下拉是否展开(第十五批)
       },
       // ── 视频模板库(2026-11-12): 剧情模板浏览 → 换商品名 → 一键填豆包视频页 ──
       // 列表一次拉全量(32套≈110KB)前端缓存, 分类/搜索全在本地过滤不再发请求;
@@ -5943,6 +5944,7 @@ const app = createApp({
     }
     async function cvEnter() {
       cvBindGlobal();
+      cvMoreBind();          // 第十五批: 「⋯ 更多」点外面/Esc 收起
       if (!state.cv.cfg) {
         const r = await callApi('canvas_config');
         if (r.ok) state.cv.cfg = r.data;
@@ -10085,6 +10087,34 @@ const app = createApp({
     }
     // 2026-12-22(第十四批): 表格视图与卡片视图共用一个文案函数
     //   (原来一个叫「发起」一个叫「发起视频」, 同一个动作两个名字)
+    // 画布工具条「⋯ 更多」(第十五批):
+    //   原来用 <details> 做下拉, 结果浏览器把 details 的内容单独当成一层,
+    //   整个菜单被画布舞台(排在后面的兄弟节点)整片盖住 —— 客户看得见「⋯ 更多」却点不到。
+    //   现在改成普通 div + v-if, 层级完全自己说了算。
+    //   点完里面的动作自动收起 / 点外面收起 / Esc 收起, 都不会一直挂着挡页面。
+    let _cvMoreBound = false;
+    function cvMoreToggle() {
+      state.cv.moreOpen = !state.cv.moreOpen;
+    }
+    function cvMoreClose() {
+      state.cv.moreOpen = false;
+    }
+    function cvMoreBind() {
+      if (_cvMoreBound) return;
+      _cvMoreBound = true;
+      document.addEventListener('click', (e) => {
+        if (!state.cv.moreOpen) return;
+        const box = document.querySelector('.cv-more');
+        if (box && box.contains(e.target)) return;
+        state.cv.moreOpen = false;
+      }, true);
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (!state.cv.moreOpen) return;
+        if (document.querySelector('.modal-mask')) return;   // 弹窗在上层, Esc 先关弹窗
+        state.cv.moreOpen = false;
+      });
+    }
     function sbShotVidLabel(s) {
       return (s && s.video_path) ? '重新出片' : '出这一镜';
     }
@@ -10201,6 +10231,59 @@ const app = createApp({
     function flowPhaseName(no) {
       const p = (FLOW_MAIN || []).find(x => x.no === Number(no));
       return p ? p.title : '';
+    }
+    // 2026-12-22(第十五批): 全局主线进度条 ——
+    //   让客户在任何页面都看得见"整条流程走到哪、现在该做什么", 不用自己猜下一步。
+    //   manga / sb / canvas / dsd 这四页自己已经有流程条, 就不重复显示。
+    //   每个阶段的"主场页": content→短剧/漫剧, split→剧本分镜, asset→分镜画布,
+    //   video→豆包视频, export→视频拼接。点阶段名直接跳过去。
+    const MAIN_STAGE_HOME = { content: 'manga', split: 'sb', asset: 'canvas', video: 'video', export: 'merge' };
+    // 每页属于主线的哪一步 + 一句话「现在该做」。
+    //   拿不准的页面就不挂主线进度条 —— 宁可少显示一条, 也不要给客户错的指引。
+    const PAGE_MAIN = {
+      // ① 定内容
+      copywriter: { stage: 'content', now: '先把文案写出来' },
+      novel: { stage: 'content', now: '先把正文写出来' },
+      legal: { stage: 'content', now: '先把问题写清楚' },
+      svparse: { stage: 'content', now: '先选一条要拆解的视频' },
+      remake: { stage: 'content', now: '先选一条要复刻的视频' },
+      drama: { stage: 'content', now: '先选一部要二创的剧' },
+      vtpl: { stage: 'content', now: '先挑一个视频模板' },
+      // ③ 配素材 —— 图片 / 形象 / 音频 都是素材, 素材齐了出片才稳
+      image: { stage: 'asset', now: '写好画面提示词 → 生成, 图片存进素材库' },
+      ai_image: { stage: 'asset', now: '写好画面提示词 → 生成, 图片存进素材库' },
+      ai_xcdh_img: { stage: 'asset', now: '写好画面提示词 → 生成, 图片存进素材库' },
+      rb_image: { stage: 'asset', now: '写好画面提示词 → 生成, 图片存进素材库' },
+      ai_dh: { stage: 'asset', now: '选好形象与声音 → 生成数字人视频' },
+      ai_music: { stage: 'asset', now: '写好曲风提示词 → 生成, 音频下载到本机' },
+      // ④ 逐镜出片
+      video: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
+      bv: { stage: 'video', now: '先选卡片, 再批量出片' },
+      rb_cn: { stage: 'video', now: '先把 RB 账号填好, 再去批量出片' },
+      rb_video: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
+      ai_xcdh: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
+      ai_agnes: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
+      ai_db_guest: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
+      ai_h3: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
+      ai_h3s: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
+      ai_h3s25: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
+      ai_h3s26: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
+      ai_happywan: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
+      ai_pixverse: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
+      // ⑤ 导出成片
+      merge: { stage: 'export', now: '选好片段 → 开始拼接' },
+    };
+    function pageMain(p) {
+      const m = PAGE_MAIN[p];
+      if (!m) return null;
+      const st = (FLOW_MAIN || []).find(x => x.key === m.stage);
+      if (!st) return null;
+      return { stage: m.stage, no: st.no, now: m.now,
+               home: MAIN_STAGE_HOME[m.stage] || '', stages: FLOW_MAIN };
+    }
+    function mainGo(stage) {
+      const home = MAIN_STAGE_HOME[stage] || '';
+      if (home) goPage(home);
     }
     // 跨页接力(2026-12-22 第十一批): 跳页时把"从哪来 / 已经做了什么 / 下一步做什么"带过去。
     // 只写前端 state —— 不调接口、不落库、不动任何计费或退款语义。
@@ -13980,7 +14063,7 @@ const app = createApp({
              genLockOpen, genLockSet, genLockClose, genLockBack,
              sbStepNow, sbGoPrev, sbSplitCount,
              // 2026-12-22(第十一批): 全站统一的流程条 / 跨页接力
-             cvNow, setHandoff, handoffClose, flowPhaseName, flowFee, FLOW_MAIN,
+             cvNow, setHandoff, handoffClose, flowPhaseName, flowFee, FLOW_MAIN, pageMain, mainGo,
              // 2026-12-22(第十二批): 比例统一(画布级全片比例 / 作品级比例锁定)
              cvRatioOpts: CV_RATIO_OPTS, sbRatioLocked, sbRatioCn, sbRatioLockTip,
              rbCanvasSubmit, rbCanvasTick, rbOptRun, loadRbTasks,
@@ -14011,6 +14094,7 @@ const app = createApp({
              cvToggleChar, cvCharOn,
              cvUndo, cvRedo, cvMarkDirty, cvSave,
              cvOpenList, cvListOpenItem, cvListDelItem, cvListApplyVideo,
+             cvMoreToggle, cvMoreClose,
              cvOpenNew, cvCreateCanvas, cvReady,
              cvAiOpen, cvAiRun, cvAiUse,
              cvPreview, cvLaunch, cvCopyPrompt, cvImgSrc, cvListTime,
@@ -14141,6 +14225,17 @@ app.component('x-modal', {
     styleZ() { return this.z === '' ? {} : { zIndex: Number(this.z) || 120 }; },
   },
   watch: { modelValue(v) { if (!v) this.$emit('closed'); } },
+  // 2026-12-22(第十五批): Esc 关弹窗 —— 全站弹窗统一行为, 不用每次都去够右上角的 ✕。
+  //   locked 的弹窗(升级中/跑批中)仍然不关, 防止误触中断正在跑的活。
+  mounted() {
+    this._onKey = (e) => {
+      if (e.key === 'Escape' && this.modelValue && !this.locked) {
+        this.$emit('update:modelValue', false);
+      }
+    };
+    document.addEventListener('keydown', this._onKey);
+  },
+  beforeDestroy() { if (this._onKey) document.removeEventListener('keydown', this._onKey); },
   template: `
   <transition name="v">
     <div v-if="modelValue" class="modal-mask" :style="[stylePos, styleZ]" @mousedown.self="!locked && $emit('update:modelValue', false)">
