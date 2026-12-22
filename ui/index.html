@@ -162,6 +162,23 @@
   .sb-ov-row .c8 { display: block; }
   .sb-ov-row .c9 { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: wrap; }
   .sb-ov-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 2px; }
+  /* 第二十六批: 整部剧一键全流程的进度面板 */
+  .sb-ov-orch { margin-top: 10px; padding: 10px 12px; border-radius: 11px;
+                 border: 1px solid var(--line); background: rgba(255,255,255,.02); }
+  .sb-ov-orch .or-hd { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  .sb-ov-orch .or-t { font-weight: 700; color: var(--text); }
+  .sb-ov-orch .or-s { color: var(--a1); }
+  .sb-ov-orch .or-eps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .sb-ov-orch .or-ep { display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px;
+                       border-radius: 9px; border: 1px solid var(--line); font-size: 11.5px;
+                       color: var(--muted2); }
+  .sb-ov-orch .or-ep .no { font-weight: 700; color: var(--a1); }
+  .sb-ov-orch .or-ep .nm { color: var(--text); max-width: 120px; overflow: hidden;
+                           text-overflow: ellipsis; white-space: nowrap; }
+  .sb-ov-orch .or-ep.st-running { border-color: rgba(0,229,192,.45); background: rgba(0,229,192,.08); }
+  .sb-ov-orch .or-ep.st-done { border-color: rgba(52,211,153,.35); color: var(--ok); }
+  .sb-ov-orch .or-ep.st-failed { border-color: rgba(248,113,113,.45); color: var(--bad-t); }
+  .sb-ov-orch .or-err { margin-top: 8px; font-size: 11.5px; color: var(--bad-t); }
   .sb-ov-bar .ob-lb { font-size: 11.5px; color: var(--muted2); }
   /* 第二十二批: 关掉「资产概念图」时的代价提示(角色形象无法保证全片一致) */
   .sb-cfg-warn { margin: -2px 0 8px; padding: 9px 12px; border-radius: 10px;
@@ -3964,6 +3981,10 @@
                   <button class="btn sm ghost" v-else @click="sbSeriesOvRename">改名</button>
                   <button class="btn sm ghost" @click="sbSeriesOvBack">← 剧集库</button>
                   <button class="btn sm danger" v-if="sb.seriesOv.cur.id!==0" @click="sbSeriesOvDel">删除剧集</button>
+                  <button class="btn primary sm" @click="sbSeriesOrchStart"
+                          :disabled="!!(sb.seriesOv.orch && sb.seriesOv.orch.running)"
+                          title="按集序把每集都跑完整链路(AI分镜 → 资产概念图 → 逐镜视频 → 导出剪映), 全部跑完再拼一条整剧 mp4">
+                    <x-ico n="zap" :s="13"></x-ico>一键跑完整部剧</button>
                   <button class="btn sm" @click="sbSeriesMerge" :disabled="sb.seriesOv.merging"
                           title="把各集已出片的分镜视频按集序拼成一条整剧 mp4(纯本地 ffmpeg, 不耗算力)">
                     <x-ico n="film" :s="13"></x-ico>{{ sb.seriesOv.merging ? '拼接中…' : '整剧成片' }}</button>
@@ -3989,6 +4010,27 @@
                   <span class="os-v">{{ st.done }} / {{ st.total }} 集</span>
                   <span class="os-bar"><span class="os-in" :style="{width: st.pct + '%'}"></span></span>
                 </div>
+              </div>
+              <!-- 整部剧一键全流程的进度(第二十六批) -->
+              <div class="sb-ov-orch" v-if="sb.seriesOv.orch && sb.seriesOv.orch.total">
+                <div class="or-hd">
+                  <span class="or-t">{{ sb.seriesOv.orch.running ? '整部剧进行中'
+                        : (sb.seriesOv.orch.stage === 'done' ? '整部剧已完成' : '整部剧状态') }}</span>
+                  <span class="or-s">{{ sb.seriesOv.orch.stage_cn }} · 第
+                    {{ Math.min((sb.seriesOv.orch.cur || 0) + 1, sb.seriesOv.orch.total) }}/{{ sb.seriesOv.orch.total }} 集</span>
+                  <span class="spacer"></span>
+                  <button class="btn sm danger" v-if="sb.seriesOv.orch.running"
+                          @click="sbSeriesOrchStop">停止</button>
+                </div>
+                <div class="or-eps">
+                  <div class="or-ep" v-for="(e, i) in sb.seriesOv.orch.episodes" :key="e.id"
+                       :class="'st-' + (e.status || 'pending')" :title="e.msg || e.stage_cn">
+                    <span class="no">第{{ i + 1 }}集</span>
+                    <span class="nm">{{ e.title || '未命名' }}</span>
+                    <span class="st">{{ e.stage_cn }}</span>
+                  </div>
+                </div>
+                <div class="or-err" v-if="sb.seriesOv.orch.error">{{ sb.seriesOv.orch.error }}</div>
               </div>
               <!-- 全剧待办: 哪一集还差什么, 点一下直达那一集 -->
               <div class="sb-ov-todo" v-if="sbSeriesTodo().length">

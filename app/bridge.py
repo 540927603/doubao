@@ -22,6 +22,7 @@ from . import jianying_draft as jianying_draft_mod
 from . import remake_batch as remake_batch_mod
 from . import storyboard_store as storyboard_store_mod
 from . import sb_orch as sb_orch_mod
+from . import sb_series_orch as sb_series_orch_mod
 from . import sv_parse as sv_parse_mod
 from . import svparse_store as svparse_store_mod
 from .api_client import ApiClient, ApiError, KickedError
@@ -445,6 +446,10 @@ class Bridge:
         # 一键成片编排器(2026-11-24): AI分镜→资产生图→逐镜串行→导出剪映→本地拼接
         self._sb_orch = sb_orch_mod.StoryboardOrch(
             self._sb, self, log_fn=engine_logger('sborch'), push_fn=self._push)
+        # 整部剧一键全流程(2026-12-22 第二十六批): 按集排队跑完整链路, 跑完拼整剧
+        self._series_orch = sb_series_orch_mod.SeriesOrch(
+            self._sb, self._sb_orch, merge_start=self._merge.start,
+            log_fn=engine_logger('sbseriesorch'), push_fn=self._push)
         # 小说创作(nv_*): 七要素→大纲蓝图→逐章正文→docx 导出, chat 队列编排,
         # 队列终态经 _on_task_finish 按 novel_role 路由推进, 全链路纯本地
         self._novel = novel_orch.NovelOrch(
@@ -4749,6 +4754,37 @@ class Bridge:
                     'data': {'id': (mr or {}).get('id'), 'segments': len(vids),
                              'episodes': info.get('ready_eps') or 0,
                              'missing_episodes': info.get('missing_eps') or 0}}
+        return self._call(run)
+
+    def sb_series_orch_start(self, series_id, engine: str = 'doubao',
+                             account_key: str = '', auto_jy: bool = True,
+                             auto_merge: bool = True, gen_assets: bool = True,
+                             resolution: str = '', duration: int = 15,
+                             run_ai: bool = True, merge_series: bool = True) -> dict:
+        """一键跑完整部剧(2026-12-22 第二十六批): 按集依次跑完整链路, 跑完拼整剧。
+
+        竞品同款「一键全流程」, 但按整部剧的粒度走: 每一集都跑
+        AI分镜 → 资产概念图 → 逐镜视频 → 导出剪映+单集拼接, 跑完再下一集。
+        """
+        def run():
+            return self._series_orch.start(
+                int(series_id or 0), engine=str(engine or 'doubao'),
+                account_key=str(account_key or ''), auto_jy=bool(auto_jy),
+                auto_merge=bool(auto_merge), gen_assets=bool(gen_assets),
+                resolution=str(resolution or ''), duration=int(duration or 15),
+                run_ai=bool(run_ai), merge_series=bool(merge_series))
+        return self._call(run)
+
+    def sb_series_orch_status(self, series_id) -> dict:
+        """整部剧一键全流程的进度(第几集 / 什么阶段 / 每集状态)。"""
+        def run():
+            return self._series_orch.status(int(series_id or 0))
+        return self._call(run)
+
+    def sb_series_orch_cancel(self, series_id) -> dict:
+        """停止整部剧一键全流程(正在跑的那一集跑完即止)。"""
+        def run():
+            return self._series_orch.cancel(int(series_id or 0))
         return self._call(run)
 
     def sb_series_rename(self, series_id, name: str) -> dict:

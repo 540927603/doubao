@@ -644,7 +644,8 @@ const app = createApp({
         series: [], seriesId: 0, siblings: [],
         // 第二十三批: 剧集工作台(一部剧的总控台) —— 剧集库 → 剧集 → 集列表
         seriesOv: { list: [], loading: false, cur: null, newName: '',
-                    renaming: false, renameName: '', merging: false },
+                    renaming: false, renameName: '', merging: false,
+                    orch: null, orchTimer: 0 },
         // 第二十二批: 新建作品可挂剧本(script_list 行) —— 正文自动带入 + 角色卡落成角色资产
         scripts: [],
         seriesDlg: false, seriesDlgId: 0, seriesDlgName: '', seriesDlgSaving: false,
@@ -10271,6 +10272,7 @@ const app = createApp({
     function sbSeriesOvOpen(s) {
       state.sb.seriesOv.cur = s;
       state.sb.seriesOv.renaming = false;
+      sbSeriesOrchPoll();
     }
     function sbSeriesOvBack() {
       state.sb.seriesOv.cur = null;
@@ -10318,6 +10320,45 @@ const app = createApp({
       ov.cur = null;
       await sbSeriesOvLoad();
       await sbSeriesLoad();
+    }
+    // 一键跑完整部剧(第二十六批): 按集依次跑完整链路, 跑完拼整剧
+    //   竞品同款「一键全流程」, 粒度是一整部剧。
+    async function sbSeriesOrchStart() {
+      const ov = state.sb.seriesOv;
+      if (!ov.cur) return;
+      const n = Number(ov.cur.work_count || 0);
+      if (!n) return toast('这个剧集还没有集 · 先建集再跑', 'warn');
+      const yes = await askConfirm({
+        title: '一键跑完整部剧', okText: '开始跑',
+        message: '按集序把「' + (ov.cur.name || '这部剧') + '」的 ' + n + ' 集依次跑完整链路:\n'
+                 + '每一集: AI分镜 → 资产概念图 → 逐镜视频 → 导出剪映 + 单集拼接\n'
+                 + '全部跑完再拼一条整剧 mp4(纯本地 ffmpeg, 不耗算力)。\n'
+                 + '本次扣算力: AI分镜 ' + n + ' 次(' + shortFee('sb_ai') + '/次)'
+                 + ' + 资产概念图若干张(按张计, 张数要等分镜跑完才知道)\n'
+                 + '逐镜视频走豆包账号额度(不扣服务器算力)。'
+      });
+      if (!yes) return;
+      const r = await callApi('sb_series_orch_start', ov.cur.id);
+      if (!r.ok) return toast(r.msg || '启动失败', 'error');
+      toast(r.msg || '已开始跑整部剧', 'success');
+      sbSeriesOrchPoll(true);
+    }
+    async function sbSeriesOrchStop() {
+      const ov = state.sb.seriesOv;
+      if (!ov.cur) return;
+      const r = await callApi('sb_series_orch_cancel', ov.cur.id);
+      toast(r.msg || (r.ok ? '已请求停止' : '当前没有在跑的整剧任务'), r.ok ? 'info' : 'warn');
+      sbSeriesOrchPoll();
+    }
+    function sbSeriesOrchPoll() {
+      const ov = state.sb.seriesOv;
+      if (!ov.cur) return;
+      if (ov.orchTimer) { clearTimeout(ov.orchTimer); ov.orchTimer = 0; }
+      callApi('sb_series_orch_status', ov.cur.id).then(function (r) {
+        const d = (r && r.ok && r.data) || null;
+        ov.orch = d;
+        if (d && d.running) ov.orchTimer = setTimeout(function () { sbSeriesOrchPoll(); }, 3000);
+      });
     }
     // 整剧成片(第二十五批): 各集分镜视频按集序拼成一条 mp4(纯本地 ffmpeg, 不耗算力)
     async function sbSeriesMerge() {
@@ -14775,6 +14816,7 @@ const app = createApp({
               sbSeriesOvRename, sbSeriesOvRenameSave, sbSeriesOvDel,
               sbSeriesOvNewEp, sbSeriesPct, sbEpOpen, sbEpOrch,
               sbSeriesMerge, sbSeriesVideoCount, scrToStoryboard,
+              sbSeriesOrchStart, sbSeriesOrchStop, sbSeriesOrchPoll,
               sbSiblingsLoad, sbSiblingGo, sbSiblingMove,
              sbBackList, sbDel, sbProjSaveHead, sbScriptOpen,
              sbReverseOpen, sbGridCompose, drEnter, drOnEvent, drPickSrc, drPickOut, drScan, drAnalyze, drPoll, drRun, drCancel,

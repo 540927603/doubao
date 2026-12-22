@@ -198,6 +198,11 @@ CREATE TABLE IF NOT EXISTS sb_series (
     updated_at  INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_sb_series ON sb_series(name);
+CREATE TABLE IF NOT EXISTS sb_series_orch (
+    series_id INTEGER PRIMARY KEY,
+    state_json TEXT NOT NULL DEFAULT '{}',   -- 整部剧一键全流程的运行态(可跨重启看进度)
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS sb_shots (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id  INTEGER NOT NULL,
@@ -859,6 +864,34 @@ class StoryboardStore:
                 'total': sum(len(r['videos']) for r in rows),
                 'ready_eps': sum(1 for r in rows if r['videos']),
                 'missing_eps': sum(1 for r in rows if not r['videos'])}
+
+    def series_episode_projects(self, series_id) -> list:
+        """整剧一键全流程用: 按集序列出这个剧集下的作品(每集的镜数/已出片数)。"""
+        sid = int(series_id or 0)
+        with self._conn() as c:
+            rows = [dict(r) for r in c.execute(
+                'SELECT p.id, p.title, p.script_id, p.series_id,'
+                ' (SELECT COUNT(*) FROM sb_shots s WHERE s.project_id=p.id) AS shot_count,'
+                ' (SELECT COUNT(*) FROM sb_shots s WHERE s.project_id=p.id'
+                "   AND s.status='done') AS done_count"
+                ' FROM sb_projects p WHERE p.series_id=? ORDER BY p.id ASC',
+                (sid,)).fetchall()]
+        return rows
+
+    def save_series_orch(self, series_id, state: dict) -> bool:
+        """整部剧编排运行态落库(客户端退出后还能看到上次跑到哪)。"""
+        with self._conn() as c:
+            c.execute('INSERT OR REPLACE INTO sb_series_orch(series_id, state_json, updated_at)'
+                      ' VALUES(?,?,?)',
+                      (int(series_id or 0),
+                       json.dumps(state or {}, ensure_ascii=False), _now()))
+        return True
+
+    def load_series_orch(self, series_id) -> str:
+        with self._conn() as c:
+            row = c.execute('SELECT state_json FROM sb_series_orch WHERE series_id=?',
+                            (int(series_id or 0),)).fetchone()
+        return str(row['state_json']) if row else ''
 
     def list_series(self) -> list:
         """剧集列表 + 每集下的作品数(剧集库网格用)。"""
