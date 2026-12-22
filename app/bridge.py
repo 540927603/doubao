@@ -144,6 +144,7 @@ NAV_LABEL_DEFAULTS = {
     'subtitle': '智能字幕', 'slice': '视频切片', 'tools': '视频工具箱',
     'drama': '短剧二创',
     'remake': '爆品复刻', 'svparse': '短视频解析', 'canvas': '分镜画布', 'sb': '剧本分镜',
+    'sb_series': '剧集工作台',
     'manga': '短剧/漫剧', 'manga_lib': '剧本资产库',
     'dsd': '带货短剧', 'tds': '探店短剧', 'vtpl': '视频模板',
     'ai_image': 'AI绘图', 'ai_dh': 'AI数字人', 'ai_music': 'AI音乐',
@@ -225,7 +226,7 @@ NAV_SIDEBAR_KEYS = frozenset({
     'rb_intl', 'rb_intl_video', 'rb_intl_image',
     'grp_dsd', 'dsd', 'tds',
     'grp_create', 'chat', 'copywriter', 'novel', 'legal', 'image', 'video', 'bv',
-    'grp_drama', 'canvas', 'sb',
+    'grp_drama', 'canvas', 'sb', 'sb_series',
     'grp_tools', 'merge', 'drama', 'subtitle', 'slice', 'tools',
     'grp_asset', 'remake', 'svparse', 'vtpl',
     'grp_ai', 'ai_image', 'ai_music', 'ai_h3', 'ai_h3s', 'ai_h3s25', 'ai_h3s26',
@@ -4711,6 +4712,43 @@ class Bridge:
         """剧集总览(2026-12-22 第二十三批): 一部剧的全貌(各集进度/资产/缺图)。"""
         def run():
             return {'ok': True, 'data': {'list': self._sb.series_overview()}}
+        return self._call(run)
+
+    def sb_project_grids(self, project_id) -> dict:
+        """某一集的宫格图列表(2026-12-22 第二十四批: 总览表加「宫格图」列)。"""
+        def run():
+            return {'ok': True,
+                    'data': {'list': self._sb.project_grids(int(project_id or 0))}}
+        return self._call(run)
+
+    def sb_series_merge(self, series_id) -> dict:
+        """整剧成片(2026-12-22 第二十五批): 各集分镜视频按集序拼成一条 mp4。
+
+        纯本地 ffmpeg(和「一键成片」里的本地拼接同一条链路), 不经服务器、不耗算力。
+        """
+        def run():
+            sid = int(series_id or 0)
+            sr = self._sb.get_series(sid)
+            if not sr:
+                return {'ok': False, 'msg': '剧集不存在'}
+            info = self._sb.series_videos(sid)
+            vids = []
+            for ep in info.get('episodes') or []:
+                vids.extend(ep.get('videos') or [])
+            if len(vids) < 2:
+                return {'ok': False,
+                        'msg': '可拼接的视频不足 2 段(现在 %d 段), 先把各集的镜出片' % len(vids)}
+            name = str(sr.get('name') or '整剧成片')
+            try:
+                mr = self._merge.start(vids, name=name, mode='auto')
+            except Exception as e:   # noqa: BLE001 拼接参数/ffmpeg 报错 → 可读提示
+                return {'ok': False, 'msg': '拼接失败: %s' % e}
+            return {'ok': True,
+                    'msg': '已开始拼接整部剧(共 %d 段视频, %d 集)'
+                           % (len(vids), info.get('ready_eps') or 0),
+                    'data': {'id': (mr or {}).get('id'), 'segments': len(vids),
+                             'episodes': info.get('ready_eps') or 0,
+                             'missing_episodes': info.get('missing_eps') or 0}}
         return self._call(run)
 
     def sb_series_rename(self, series_id, name: str) -> dict:

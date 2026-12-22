@@ -127,6 +127,42 @@
   .sb-asset-pick-i.noimg .n { opacity: .58; text-decoration: underline dotted; }
   .sb-shot-assets { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; }
   .sb-shot-assets .sa-lb { font-size: 11px; color: var(--muted2); }
+  /* 第二十四批: 一部剧主线 —— 整剧阶段条 + 待办 + 每集阶段灯 */
+  .sb-ov-stages { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 10px; }
+  .sb-ov-stages .os-stage { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line);
+                            background: rgba(255,255,255,.02); }
+  .sb-ov-stages .os-stage .os-n { display: block; font-size: 11.5px; color: var(--muted2); }
+  .sb-ov-stages .os-stage .os-v { display: block; font-size: 12.5px; font-weight: 700;
+                                  color: var(--text); margin-top: 2px; }
+  .sb-ov-stages .os-stage .os-bar { display: block; height: 4px; border-radius: 2px;
+                                     background: rgba(255,255,255,.08); margin-top: 6px; overflow: hidden; }
+  .sb-ov-stages .os-stage .os-in { display: block; height: 100%; background: var(--a1); }
+  .sb-ov-stages .os-stage.done { border-color: rgba(52,211,153,.35); }
+  .sb-ov-stages .os-stage.done .os-in { background: var(--ok); }
+  .sb-ov-todo { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+  .sb-ov-todo .td-lb { font-size: 11.5px; color: var(--muted2); }
+  .sb-ov-todo .td-item { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px;
+                          border-radius: 9px; border: 1px solid var(--line);
+                          background: rgba(255,255,255,.03); cursor: pointer;
+                          font-size: 12px; color: var(--text2); }
+  .sb-ov-todo .td-item:hover { border-color: rgba(0,229,192,.35); background: rgba(0,229,192,.07); }
+  .sb-ov-todo .td-item .td-ep { font-weight: 700; color: var(--text); }
+  .sb-ov-todo .td-item .td-msg { color: var(--bad-t); }
+  .sb-ov-ep .ep-stages { flex: none; display: flex; gap: 3px; align-items: center; }
+  .sb-ov-ep .ep-lamp { width: 9px; height: 9px; border-radius: 3px; background: rgba(255,255,255,.12); }
+  .sb-ov-ep .ep-lamp.on { background: var(--ok); }
+  .sb-ov-ep .ep-lamp.cur { box-shadow: 0 0 0 2px rgba(0,229,192,.45); }
+  .sb-ov-ep .ep-stage { color: var(--a1); font-weight: 600; }
+  /* 总览表加「宫格图」列(9 列: 镜号 画面 角色 场景 道具 宫格 首帧 视频 操作) */
+  .sb-ov-hd, .sb-ov-row {
+    grid-template-columns: 92px minmax(190px, 2fr) minmax(78px, 1fr) minmax(78px, 1fr)
+                           minmax(60px, .8fr) 66px 66px 112px 126px;
+  }
+  .sb-ov-row .c6 { display: flex; align-items: center; justify-content: center; }
+  .sb-ov-row .c8 { display: block; }
+  .sb-ov-row .c9 { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: wrap; }
+  .sb-ov-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 2px; }
+  .sb-ov-bar .ob-lb { font-size: 11.5px; color: var(--muted2); }
   /* 第二十二批: 关掉「资产概念图」时的代价提示(角色形象无法保证全片一致) */
   .sb-cfg-warn { margin: -2px 0 8px; padding: 9px 12px; border-radius: 10px;
                  font-size: 11.5px; line-height: 1.65; color: #ffd9a0;
@@ -1701,6 +1737,8 @@
                           <span class="right" @click.stop>
                             <button v-if="ep.video_path" class="lnk ok" @click="scrPlayVideo(ep)">预览</button>
                             <button v-if="ep.status!=='submitted'" class="lnk" @click="scrGenEpisode(ep)">{{ ep.status==='done' ? '重新生成' : '生成' }}</button>
+                            <button class="lnk" @click="scrToStoryboard(ep)"
+                                    title="把这一集的正文带进分镜工作台, 建这一集的剧本/分镜(角色卡定妆照会一并带过去)">转分镜</button>
                             <button class="lnk" @click="scrEditEpOpen(ep)">编辑</button>
                             <button class="lnk danger" @click="scrDelEpisode(ep)">删除</button>
                           </span>
@@ -3926,6 +3964,9 @@
                   <button class="btn sm ghost" v-else @click="sbSeriesOvRename">改名</button>
                   <button class="btn sm ghost" @click="sbSeriesOvBack">← 剧集库</button>
                   <button class="btn sm danger" v-if="sb.seriesOv.cur.id!==0" @click="sbSeriesOvDel">删除剧集</button>
+                  <button class="btn sm" @click="sbSeriesMerge" :disabled="sb.seriesOv.merging"
+                          title="把各集已出片的分镜视频按集序拼成一条整剧 mp4(纯本地 ffmpeg, 不耗算力)">
+                    <x-ico n="film" :s="13"></x-ico>{{ sb.seriesOv.merging ? '拼接中…' : '整剧成片' }}</button>
                   <button class="btn primary sm" @click="sbSeriesOvNewEp"><x-ico n="plus" :s="13"></x-ico>新建一集</button>
                 </span>
               </div>
@@ -3934,10 +3975,28 @@
                 <span class="os">共 <b>{{ sb.seriesOv.cur.shot_count }}</b> 镜 · 已出片 <b>{{ sb.seriesOv.cur.done_count }}</b></span>
                 <span class="os">待出片 <b>{{ (sb.seriesOv.cur.shot_count || 0) - (sb.seriesOv.cur.done_count || 0) }}</b> 镜</span>
                 <span class="os">资产 <b>{{ sb.seriesOv.cur.asset_count }}</b> 个</span>
+                <span class="os">可拼接 <b>{{ sbSeriesVideoCount() }}</b> 段视频</span>
                 <span class="os" :class="{warn: sb.seriesOv.cur.asset_noimg}">缺基准图 <b>{{ sb.seriesOv.cur.asset_noimg }}</b> 张</span>
                 <span class="spacer"></span>
                 <span class="fee-chip fee-pow" v-if="sb.seriesOv.cur.asset_noimg">
                   补齐缺图按张扣算力(每张 {{ shortFee('ai_image_t2i') }})</span>
+              </div>
+              <!-- 全剧阶段条(第二十四批): 六个阶段各完成几集 —— 一部剧走到哪一步一眼看到 -->
+              <div class="sb-ov-stages" v-if="sb.seriesOv.cur.work_count">
+                <div class="os-stage" v-for="st in sbSeriesStages()" :key="st.key"
+                     :class="{done: st.done >= st.total && st.total > 0}">
+                  <span class="os-n">{{ st.name }}</span>
+                  <span class="os-v">{{ st.done }} / {{ st.total }} 集</span>
+                  <span class="os-bar"><span class="os-in" :style="{width: st.pct + '%'}"></span></span>
+                </div>
+              </div>
+              <!-- 全剧待办: 哪一集还差什么, 点一下直达那一集 -->
+              <div class="sb-ov-todo" v-if="sbSeriesTodo().length">
+                <span class="td-lb">待办</span>
+                <button type="button" class="td-item" v-for="t in sbSeriesTodo()" :key="t.id"
+                        @click="sbEpOpen(t.ep)" :title="'进「' + t.title + '」这一集的工作台'">
+                  <span class="td-ep">{{ t.title }}</span><span class="td-msg">{{ t.msg }}</span>
+                </button>
               </div>
               <div class="tbl-empty" v-if="!sb.seriesOv.cur.episodes.length" style="margin-top:12px">
                 这个剧集还没有集 · 点右上角「新建一集」, 可以直接写剧本正文, 也可以挂一个已有剧本
@@ -3952,6 +4011,12 @@
                       <span>已出片 {{ e.done_count }}</span>
                       <span>资产 {{ e.asset_count }}<span :class="{warn: e.asset_noimg}"> · 缺图 {{ e.asset_noimg }}</span></span>
                       <span v-if="e.script_id">挂剧本 #{{ e.script_id }}</span>
+                      <span class="ep-stage" v-if="e.stage_name">卡在「{{ e.stage_name }}」</span>
+                    </div>
+                    <div class="ep-stages" :title="'六阶段: ' + (e.stages || []).map(function (x) { return x.name + (x.done ? '✓' : '·'); }).join(' ')">
+                      <span class="ep-lamp" v-for="st in (e.stages || [])" :key="st.key"
+                            :class="{on: st.done, cur: st.key === e.stage_key}"
+                            :title="st.name + (st.done ? ' · 已完成' : ' · 未完成')"></span>
                     </div>
                   </div>
                   <div class="ep-act">
@@ -4282,15 +4347,36 @@
                   <button class="btn sm ghost" @click="sbSelClear">退出多选</button>
                 </div>
                 <div v-else-if="sb.viewMode==='table'" class="sb-ov">
+                  <div class="sb-ov-bar">
+                    <span class="ob-lb">批量</span>
+                    <button class="btn sm" :disabled="sb.assetImgBusy || !sbAssetImgTodo().length"
+                            @click="sbGenAssetImages"
+                            title="给全部缺基准图的资产出图(按张扣算力)">
+                      <x-ico n="wand" :s="13"></x-ico>补齐基准图
+                      <span v-if="sbAssetImgTodo().length" class="btn-fee fee-pow lg">{{ sbAssetImgTodo().length }} 张 · 扣算力</span>
+                    </button>
+                    <button class="btn sm" :disabled="sb.ffBusy || !sb.shots.length" @click="sbFirstFrameAll"
+                            title="给全部有画面描述的镜批量出首帧图(占豆包账号额度, 不扣服务器算力)">
+                      <x-ico n="image" :s="13"></x-ico>一键首帧
+                      <span v-if="sbFfTodo()" class="btn-fee fee-dou lg">{{ sbFfTodo() }} 张待出</span>
+                    </button>
+                    <button class="btn sm" :disabled="sb.gridBusy" @click="sbGridCompose"
+                            title="把已出的首帧图按 4 张一组拼成 2x2 宫格(纯本地不耗算力)">
+                      <x-ico n="grid" :s="13"></x-ico>四宫格图</button>
+                    <button class="btn sm primary" :disabled="sb.orch.running" @click="sbOrchOpen"
+                            title="一键成片: 剧本 → AI分镜 → 资产概念图 → 逐镜出片 → 导出剪映">
+                      <x-ico n="zap" :s="13"></x-ico>一键成片</button>
+                  </div>
                   <div class="sb-ov-hd">
                     <span class="c1">镜号</span>
                     <span class="c2">画面 / 提示词</span>
                     <span class="c3">角色</span>
                     <span class="c4">场景</span>
                     <span class="c5">道具</span>
-                    <span class="c6">首帧</span>
-                    <span class="c7">视频</span>
-                    <span class="c8">操作</span>
+                    <span class="c6">宫格图</span>
+                    <span class="c7">首帧</span>
+                    <span class="c8">视频</span>
+                    <span class="c9">操作</span>
                   </div>
                   <div v-for="(s, i) in sb.shots" :key="s.id" class="sb-ov-row" :class="'st-' + s.status">
                     <span class="c1">
@@ -4328,6 +4414,14 @@
                       <span class="ov-none" v-if="!sbShotAssets(s).prop.length">—</span>
                     </span></span>
                     <span class="c6">
+                      <span class="ov-ff" v-if="sbGridOfShot(s)"
+                            :title="'第' + (sbGridOfShot(s).no || 1) + ' 张宫格图(4 个分镜合成)'">
+                        <img v-if="sb.thumbs[sbGridOfShot(s).path]" :src="sb.thumbs[sbGridOfShot(s).path]" alt="" loading="lazy">
+                        <div v-else class="skl"></div>
+                      </span>
+                      <span class="ov-none" v-else>—</span>
+                    </span>
+                    <span class="c7">
                       <span class="ov-ff" v-if="s.first_frame" :title="s.first_frame">
                         <img v-if="sb.thumbs[s.first_frame]" :src="sb.thumbs[s.first_frame]" alt="" loading="lazy">
                         <div v-else class="skl"></div>
@@ -4335,7 +4429,7 @@
                       <span class="ov-none" v-else-if="Number(s.ff_task_id || 0)">生成中</span>
                       <span class="ov-none" v-else>—</span>
                     </span>
-                    <span class="c7">
+                    <span class="c8">
                       <span class="ov-vid" v-if="s.video_path" @click="sbShotPlay(s)" title="点击播放">
                         <img v-if="sb.vthumbs[s.video_path]" :src="sb.vthumbs[s.video_path]" alt="" loading="lazy">
                         <div v-else class="skl"></div>
@@ -4345,7 +4439,7 @@
                       <span class="ov-st err" v-else-if="s.status==='failed'">失败</span>
                       <span class="ov-st" v-else>未生成</span>
                     </span>
-                    <span class="c8">
+                    <span class="c9">
                       <button class="lnk" @click="sbShotOpen(s)">编辑</button>
                       <button class="lnk" v-if="s.status!=='queued'" @click="sbShotVideo(s)">{{ sbShotVidLabel(s) }}</button>
                       <button class="lnk" @click="sbShotMove(s, 'up')" :disabled="i===0" title="前移一镜">↑</button>

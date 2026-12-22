@@ -56,6 +56,69 @@ PREV_FRAME_TOKEN = '@上一镜头尾帧'
 # 是平表, 做 30 集连续剧时第 12 集没法左右翻集, 生产效率断崖。
 DEFAULT_SERIES_ID = 0     # 0 = 未归组(旧作品默认落这里)
 
+# 一部剧的六个阶段(2026-12-22 第二十四批): 剧集工作台里每集/整剧一眼看清
+# "卡在哪一步"。竞品靠「剧本总览」那张表隐含表达, 我们直接摆成阶段灯 + 待办。
+EP_STAGES = (
+    ('script', '剧本'),
+    ('shot', '分镜'),
+    ('asset', '资产'),
+    ('base', '基准图'),
+    ('ff', '首帧图'),
+    ('video', '视频'),
+)
+
+
+def _episode_progress(ep: dict) -> dict:
+    """给一集算六阶段完成情况 + 待办清单(整剧总控用, 纯本地统计不花钱)。"""
+    e = dict(ep or {})
+    shots = int(e.get('shot_count') or 0)
+    assets = int(e.get('asset_count') or 0)
+    noimg = int(e.get('asset_noimg') or 0)
+    ff = int(e.get('ff_count') or 0)
+    done = int(e.get('done_count') or 0)
+    has_script = bool(e.get('script_id')) or bool((e.get('script_text') or '').strip())
+    flags = {
+        'script': has_script,
+        'shot': shots > 0,
+        'asset': assets > 0,
+        'base': assets > 0 and noimg == 0,
+        'ff': shots > 0 and ff >= shots,
+        'video': shots > 0 and done >= shots,
+    }
+    stages = []
+    cur = 1
+    for i, (k, name) in enumerate(EP_STAGES):
+        ok = bool(flags.get(k))
+        stages.append({'key': k, 'name': name, 'done': ok})
+        if ok and cur == i + 1:
+            cur = i + 2
+    todo = []
+    if not has_script:
+        todo.append('缺剧本正文')
+    if shots <= 0:
+        todo.append('还没分镜')
+    if assets <= 0:
+        todo.append('还没资产')
+    elif noimg > 0:
+        todo.append('缺基准图 %d 张' % noimg)
+    if shots > 0 and ff < shots:
+        todo.append('缺首帧图 %d 张' % (shots - ff))
+    if shots > 0 and done < shots:
+        todo.append('待出片 %d 镜' % (shots - done))
+    e['stages'] = stages
+    e['ff_count'] = ff
+    e['todo'] = todo
+    idx = min(cur, len(EP_STAGES)) - 1
+    e['stage_no'] = idx + 1
+    e['stage_key'] = EP_STAGES[idx][0]
+    e['stage_name'] = EP_STAGES[idx][1]
+    try:
+        grids = json.loads(e.get('options_json') or '{}').get('grids') or []
+    except Exception:   # noqa: BLE001 脏 options 当没宫格
+        grids = []
+    e['grid_count'] = len(grids)
+    return e
+
 # ── 提示词方案 slot(2026-12-11) ──
 # 竞品同款「提示词方案」机制: 一套方案 = 多个 slot 的提示词, 换题材就整套换。
 # 本项目只收"客户端真正会用到"的 slot —— AI 分镜的提示词在服务端(不可本地改),
@@ -728,10 +791,14 @@ class StoryboardStore:
                 "   AND s.status='done') AS done_count,"
                 ' (SELECT COUNT(*) FROM sb_assets a WHERE a.project_id=p.id) AS asset_count,'
                 ' (SELECT COUNT(*) FROM sb_assets a WHERE a.project_id=p.id'
-                "   AND (a.image_path IS NULL OR a.image_path='')) AS asset_noimg"
+                "   AND (a.image_path IS NULL OR a.image_path='')) AS asset_noimg,"
+                ' (SELECT COUNT(*) FROM sb_shots s WHERE s.project_id=p.id'
+                "   AND s.first_frame IS NOT NULL AND s.first_frame<>'') AS ff_count,"
+                ' p.script_text, p.options_json'
                 ' FROM sb_projects p ORDER BY p.id ASC').fetchall()]
         by_sid = {}
         for p in projs:
+            p = _episode_progress(p)
             by_sid.setdefault(int(p.get('series_id') or 0), []).append(p)
 
         def _sum(eps):
@@ -760,6 +827,38 @@ class StoryboardStore:
             row['episodes'] = loose
             out.append(row)
         return out
+
+    def series_videos(self, series_id) -> dict:
+        """整剧成片(2026-12-22 第二十五批): 按集序收集各集已出片的分镜视频。
+
+        一部剧的交付物 = 各集分镜视频按集序拼成的一条 mp4(纯本地 ffmpeg, 不耗算力)。
+        没出片的镜跳过(不做占位), 缺图的集在结果里标出来, 界面能说清"少了几集"。
+        """
+        sid = int(series_id or 0)
+        rows = []
+        with self._conn() as c:
+            projs = [dict(r) for r in c.execute(
+                'SELECT id, title FROM sb_projects WHERE series_id=? ORDER BY id ASC',
+                (sid,)).fetchall()]
+            for p in projs:
+                shots = [dict(r) for r in c.execute(
+                    'SELECT id, shot_no, video_path, status FROM sb_shots'
+                    ' WHERE project_id=? ORDER BY id ASC',
+                    (int(p.get('id') or 0),)).fetchall()]
+                vids = []
+                for s in shots:
+                    vp = str(s.get('video_path') or '')
+                    if s.get('status') == 'done' and vp and os.path.isfile(vp):
+                        vids.append(vp)
+                rows.append({'id': int(p.get('id') or 0),
+                             'title': str(p.get('title') or ''),
+                             'shot_count': len(shots),
+                             'done': len(vids),
+                             'videos': vids})
+        return {'series_id': sid, 'episodes': rows,
+                'total': sum(len(r['videos']) for r in rows),
+                'ready_eps': sum(1 for r in rows if r['videos']),
+                'missing_eps': sum(1 for r in rows if not r['videos'])}
 
     def list_series(self) -> list:
         """剧集列表 + 每集下的作品数(剧集库网格用)。"""
@@ -1160,6 +1259,28 @@ class StoryboardStore:
         svp = str(src.get('visual_prompt') or '')
         if svp and svp != str(row.get('visual_prompt') or ''):
             changed['visual_prompt'] = svp
+        # 基准图也跟主设定走(2026-12-22 第二十五批):
+        #   第一集重出了定妆照, 各集还挂着旧图 —— 同一角色跨集换脸,
+        #   这是跨集一致性最大的坑(描述能同步, 图不同步等于没同步)。
+        #   规则: 源侧有图 且 (本地没图 或 本地图是继承来的副本) → 复制源图过来。
+        #   本地图若是客户自己换过的(文件名不是 asset_inh_ 开头), 一律不动 ——
+        #   不覆盖客户自己的选择。
+        simg = str(src.get('image_path') or '')
+        limg = str(row.get('image_path') or '')
+        if simg and os.path.isfile(simg):
+            is_copy = (not limg) or ('asset_inh_' in os.path.basename(limg))
+            if is_copy and os.path.abspath(simg) != os.path.abspath(limg):
+                try:
+                    pdir = self.project_dir(downloads_dir(),
+                                            int(row.get('project_id') or 0))
+                    os.makedirs(pdir, exist_ok=True)
+                    dst = os.path.join(pdir, 'asset_sync_%d_%d%s' % (
+                        int(local_id), int(time.time()),
+                        os.path.splitext(simg)[1] or '.png'))
+                    shutil.copyfile(simg, dst)
+                    changed['image_path'] = dst
+                except OSError as e:
+                    self._log('继承资产基准图同步失败(忽略): %s' % e)
         if changed:
             try:
                 self.update_asset(local_id, **changed)

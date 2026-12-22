@@ -85,6 +85,7 @@ const NAV_LABELS = {
   bv: '豆包批量视频',
   subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', drama: '短剧二创',
   remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '剧本分镜',
+  sb_series: '剧集工作台',
   manga: '短剧/漫剧', manga_lib: '剧本资产库',
   dsd: '带货短剧', tds: '探店短剧',
   vtpl: '视频模板', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐',
@@ -537,7 +538,7 @@ const app = createApp({
         pendingAll: '', pendingRound: '', reworkList: '', pendingMerge: '',
         rejectInput: '', notice: '', busy: '', tutOpen: false,
       },
-      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片' },
+      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '剧本分镜', sb_series: '剧集工作台', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片' },
       // 初始值先占位: get_brand 回来前 cvImgSrc() 拿不到域名会返回裸相对路径(裂图)
       brand: { app_name: 'AI工作台', version: '', agent_code: '',
                site_url: '', api_base: '', icon_png_url: '' },
@@ -643,7 +644,7 @@ const app = createApp({
         series: [], seriesId: 0, siblings: [],
         // 第二十三批: 剧集工作台(一部剧的总控台) —— 剧集库 → 剧集 → 集列表
         seriesOv: { list: [], loading: false, cur: null, newName: '',
-                    renaming: false, renameName: '' },
+                    renaming: false, renameName: '', merging: false },
         // 第二十二批: 新建作品可挂剧本(script_list 行) —— 正文自动带入 + 角色卡落成角色资产
         scripts: [],
         seriesDlg: false, seriesDlgId: 0, seriesDlgName: '', seriesDlgSaving: false,
@@ -693,6 +694,7 @@ const app = createApp({
         cm: { show: false, x: 0, y: 0, shot: null },   // 分镜卡片右键菜单
         viewMode: 'cards',      // 分镜时间线视图: cards 竖排卡片 | table 总览表(2026-12-11)
         gridBusy: false,         // 四宫格分镜图合成中(2026-12-11)
+        grids: [],               // 第二十四批: 本集的四宫格图(总览表「宫格图」列)
         reverseBusy: false,      // 视频反推剧本进行中
         multi: false,            // 分镜多选模式开关(右键菜单进入)
         selIds: {},              // 分镜多选: 勾选 id→true(批量出首帧/批量删除)
@@ -9625,6 +9627,27 @@ const app = createApp({
       toast('第 ' + (r.data && r.data.episode_no || '') + ' 集已添加', 'success');
       scrTickSoon();
     }
+    // 剧本某集 → 直接开一个分镜作品(2026-12-22 第二十五批)
+    // 以前剧本页和分镜页是两条不通的河: 剧本写了 12 集, 到分镜页只能整本重写。
+    // 这里把这一集的正文直接带进「新建作品」弹窗, 并带上剧本 id
+    // (角色卡定妆照会一并落成角色资产), 选个所属剧集就能建这一集。
+    function scrToStoryboard(ep) {
+      const d = state.scr && state.scr.detail;
+      const sc = (d && d.script) || {};
+      const no = Number(ep.episode_no || 0);
+      const sname = String(sc.title || '剧本');
+      sbProjOpen({
+        title: sname + ' · 第' + no + '集',
+        script_text: String(ep.content || ep.summary || ''),
+        style: '',
+        ratio: '9:16',
+        black_first: false,
+        series_id: 0,
+        script_id: Number(sc.id || 0)
+      });
+      goPage('sb');
+      toast('已把「第' + no + '集」正文带进来 · 选个所属剧集就能建这一集', 'info');
+    }
     function scrEditEpOpen(ep) {
       state.scr.editForm = { id: ep.id, episode_no: ep.episode_no,
         content: ep.content || '', summary: ep.summary || '' };
@@ -9909,6 +9932,53 @@ const app = createApp({
       return '至第 ' + hi + ' 镜';
     }
     // ── 视频反推剧本(2026-12-11) ──
+    // 宫格图(第二十四批): 总览表「宫格图」列 —— 一镜属于哪张 2x2 宫格
+    async function sbGridsLoad(pid) {
+      const r = await callApi('sb_project_grids', pid);
+      const list = (r.ok && r.data && Array.isArray(r.data.list)) ? r.data.list : [];
+      state.sb.grids = list;
+      list.forEach(function (g) { if (g && g.path) sbThumb(g.path); });
+    }
+    function sbGridOfShot(s) {
+      const grids = (state.sb && state.sb.grids) || [];
+      const sid = Number((s && s.id) || 0);
+      if (!sid) return null;
+      for (const g of grids) {
+        const ids = g.shot_ids || [];
+        if (ids.indexOf(sid) >= 0) return g;
+      }
+      return null;
+    }
+    // 全剧阶段条(第二十四批): 六个阶段各完成几集 —— 一部剧走到哪一步一眼看到
+    function sbSeriesStages() {
+      const ov = state.sb && state.sb.seriesOv;
+      const cur = ov && ov.cur;
+      const eps = (cur && cur.episodes) || [];
+      const keys = [['script', '剧本'], ['shot', '分镜'], ['asset', '资产'],
+                    ['base', '基准图'], ['ff', '首帧图'], ['video', '视频']];
+      return keys.map(function (kv) {
+        const k = kv[0];
+        const done = eps.filter(function (e) {
+          return (e.stages || []).some(function (s) { return s.key === k && s.done; });
+        }).length;
+        return { key: k, name: kv[1], done: done, total: eps.length,
+                 pct: eps.length ? Math.round(done * 100 / eps.length) : 0 };
+      });
+    }
+    // 全剧待办(第二十四批): 哪一集还差什么, 点一下直达那一集
+    function sbSeriesTodo() {
+      const ov = state.sb && state.sb.seriesOv;
+      const cur = ov && ov.cur;
+      const eps = (cur && cur.episodes) || [];
+      const out = [];
+      eps.forEach(function (e, i) {
+        const todo = e.todo || [];
+        if (!todo.length) return;
+        out.push({ id: e.id, ep: e, title: e.title || ('第' + (i + 1) + '集'),
+                  msg: todo.join(' · ') });
+      });
+      return out;
+    }
     async function sbGridCompose() {
       const sb = state.sb;
       if (!sb.shots.length) return toast('还没有分镜', 'warn');
@@ -10249,6 +10319,35 @@ const app = createApp({
       await sbSeriesOvLoad();
       await sbSeriesLoad();
     }
+    // 整剧成片(第二十五批): 各集分镜视频按集序拼成一条 mp4(纯本地 ffmpeg, 不耗算力)
+    async function sbSeriesMerge() {
+      const ov = state.sb.seriesOv;
+      if (!ov.cur) return;
+      if (ov.merging) return;
+      const n = sbSeriesVideoCount();
+      if (n < 2) {
+        return toast('可拼接的视频不足 2 段(现在 ' + n + ' 段) · 先把各集的镜出片', 'warn');
+      }
+      const yes = await askConfirm({
+        title: '整剧成片', okText: '开始拼接',
+        message: '把「' + (ov.cur.name || '这部剧') + '」各集已出片的分镜视频按集序拼成一条 mp4。\n'
+                 + '共 ' + n + ' 段视频 · 纯本地 ffmpeg, 不耗算力。\n'
+                 + '没出片的镜会跳过(不补空镜)。'
+      });
+      if (!yes) return;
+      ov.merging = true;
+      const r = await callApi('sb_series_merge', ov.cur.id);
+      ov.merging = false;
+      if (!r.ok) return toast(r.msg || '拼接失败', 'error');
+      toast(r.msg || '已开始拼接整部剧', 'success');
+    }
+    // 整剧可拼接的视频段数(各集已出片的分镜数之和)
+    function sbSeriesVideoCount() {
+      const ov = state.sb && state.sb.seriesOv;
+      const cur = ov && ov.cur;
+      const eps = (cur && cur.episodes) || [];
+      return eps.reduce(function (n, e) { return n + (Number(e.done_count) || 0); }, 0);
+    }
     // 新建一集: 复用新建作品弹窗(可写正文 / 可挂已有剧本), 预置所属剧集
     function sbSeriesOvNewEp() {
       const sb = state.sb;
@@ -10474,6 +10573,7 @@ const app = createApp({
           if (s.video_path) sbVThumb(s.video_path);
         });
         sbSiblingsLoad(id);
+        sbGridsLoad(id);
       }
     }
     function sbBackList() {
@@ -14674,6 +14774,7 @@ const app = createApp({
               sbSeriesOvLoad, sbSeriesOvOpen, sbSeriesOvBack, sbSeriesOvCreate,
               sbSeriesOvRename, sbSeriesOvRenameSave, sbSeriesOvDel,
               sbSeriesOvNewEp, sbSeriesPct, sbEpOpen, sbEpOrch,
+              sbSeriesMerge, sbSeriesVideoCount, scrToStoryboard,
               sbSiblingsLoad, sbSiblingGo, sbSiblingMove,
              sbBackList, sbDel, sbProjSaveHead, sbScriptOpen,
              sbReverseOpen, sbGridCompose, drEnter, drOnEvent, drPickSrc, drPickOut, drScan, drAnalyze, drPoll, drRun, drCancel,
@@ -14685,6 +14786,7 @@ const app = createApp({
              sbVariantOpen, sbVariantNew, sbVariantSave, sbVariantEdit, sbVariantDel,
              sbVariantGenImg, sbVariantPickImg, sbVariantLockIdentity, sbVariantRange,
               sbThumb, sbVThumb, sbShotRefsOf, sbNextNo, sbShotAssets, sbViewModeSet,
+             sbGridsLoad, sbGridOfShot, sbSeriesStages, sbSeriesTodo,
              sbShotOpen, sbShotSave, sbShotDel, sbShotMove,
              sbShotAssetToggle, sbShotAssetBind,
              sbPickRefField, sbInsertRef, sbShotPickRefs, sbShotRemoveRef,
