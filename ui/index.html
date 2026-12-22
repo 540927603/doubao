@@ -993,37 +993,12 @@
         <!-- 页: 工作台 -->
         <div v-if="page==='home'" class="page">
 
-          <div class="home-goals">
-            <div class="hg-hd"><span class="hg-tag">我要做一条短视频</span>
-              <span class="hg-sub">按目标选一个入口 —— 进去以后每页顶部都有"现在该做第几步"</span></div>
-            <div class="hg-grid">
-              <button class="hg-card" @click="goPage('manga')">
-                <span class="hg-t">写小说 / 漫剧成片</span>
-                <span class="hg-d">设定 → 大纲 → 正文 → 拆分镜 → 逐镜出片 → 导出</span>
-                <span class="hg-f">编辑免费 · AI 生成花豆包额度</span>
-              </button>
-              <button class="hg-card" @click="goPage('sb')">
-                <span class="hg-t">我已有剧本, 直接拆分镜出片</span>
-                <span class="hg-d">免费拆镜 → 配素材 → 逐镜出片 → 剪映草稿</span>
-                <span class="hg-f">只有 AI 分镜扣算力</span>
-              </button>
-              <button class="hg-card" @click="goPage('dsd')">
-                <span class="hg-t">带货商品视频</span>
-                <span class="hg-d">传商品图 → 提炼卖点 → 生成分镜 → 出片</span>
-                <span class="hg-f">AI 识别 + AI 分镜各扣 1 次算力</span>
-              </button>
-              <button class="hg-card" @click="goPage('tds')">
-                <span class="hg-t">探店店铺视频</span>
-                <span class="hg-d">传店铺/菜品图 → 卖点 → 分镜 → 出片</span>
-                <span class="hg-f">AI 识别 + AI 分镜各扣 1 次算力</span>
-              </button>
-              <button class="hg-card" @click="goPage('canvas')">
-                <span class="hg-t">用画布编排分镜</span>
-                <span class="hg-d">拖拽排镜头 → 配参考图 → 逐镜批量出片</span>
-                <span class="hg-f">编排免费 · AI 分镜扣算力</span>
-              </button>
-            </div>
-          </div>
+          <!-- 2026-12-22(第十六批·按客户要求撤掉): 「我要做一条短视频」目标卡。
+               客户反馈: 工作台页按钮菜单上方这块新加的大卡片不要 ——
+               5 个入口和左侧菜单里的项重复, 反而把「中午好 + 直接用工具」的开场挤到下面。
+               撤掉后工作台第一眼就是问候 + 工具按钮, 干净直接。
+               想恢复: 把 .home-goals 整块贴回 .home-hero 之前即可
+               (样式 .home-goals / .hg-* 仍保留在 <style> 里, 没删)。 -->
 
           <div class="home-hero">
             <div class="hh-l">
