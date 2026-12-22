@@ -108,6 +108,9 @@ const NAV_LABELS = {
   // 2026-12-14(改名): RH国内 → RB国内版账号; 免费额度 → RB国内版任务(画布);
   //                   账号池 / 额度与积分 / 授权与配置 三个菜单下线
   grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片',
+  // 2026-12-22: RB国际版(RunningHub 国际版 runninghub.ai) —— 流程与国内版完全一致,
+  //   只是登录网址/接口域名不同; 工作流与档位共用同一批内置 JSON。
+  rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片',
   fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成',
   fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话',
   fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜',
@@ -322,6 +325,11 @@ function rbNavGroup() {
       // 2026-12-19: RB国内版任务拆成两个菜单(视频/图片), 页面里选项按档位分流
       { key: 'rb_video', ico: 'film', label: 'RB任务-视频' },
       { key: 'rb_image', ico: 'image', label: 'RB任务-图片' },
+      // 2026-12-22: RB国际版(RunningHub 国际版 runninghub.ai) —— 流程与国内版完全一致,
+      //   登录网址不同(https://www.runninghub.ai/zh-cn/sso-login), 工作流/档位同一批内置 JSON。
+      { key: 'rb_intl', ico: 'film', label: 'RB国际版账号' },
+      { key: 'rb_intl_video', ico: 'film', label: 'RB国际版-视频' },
+      { key: 'rb_intl_image', ico: 'image', label: 'RB国际版-图片' },
       // 2026-12-19: 按需求下线「RH国际 / 爱思 / Vidu / 工作流库 / 任务与日志」五个菜单
       //   (页面代码都留着, 以后要开回来把 children 加回即可)
     ],
@@ -525,7 +533,7 @@ const app = createApp({
         pendingAll: '', pendingRound: '', reworkList: '', pendingMerge: '',
         rejectInput: '', notice: '', busy: '', tutOpen: false,
       },
-      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片' },
+      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片' },
       // 初始值先占位: get_brand 回来前 cvImgSrc() 拿不到域名会返回裸相对路径(裂图)
       brand: { app_name: 'AI工作台', version: '', agent_code: '',
                site_url: '', api_base: '', icon_png_url: '' },
@@ -2299,9 +2307,25 @@ const app = createApp({
     // ── RB工作流(2026-12-13) ──
     // 客户自带账号: 本机登录 → 凭据回传服务器 → 总后台「Rb工作流」按代理商分页查看
     const RB_PLATFORM_PAGE = { rb_cn: 'rh_cn', rb_intl: 'rh_intl', rb_aisi: 'aisi', rb_vidu: 'vidu' };
-    const RB_PLATFORM_NAME = { rh_cn: 'RB国内版', rh_intl: 'RH国际', aisi: '爱思', vidu: 'Vidu' };
+    const RB_PLATFORM_NAME = { rh_cn: 'RB国内版', rh_intl: 'RB国际版', aisi: '爱思', vidu: 'Vidu' };
+    // 2026-12-22: RB 任务页(视频/图片)的平台表 —— 与账号页的 RB_PLATFORM_PAGE 分开:
+    //   任务页复用同一个表单模板, 不能跟账号页抢 v-if 分支。
+    //   rb_video/rb_image = 国内版(runninghub.cn), rb_intl_* = 国际版(runninghub.ai)。
+    const RB_FORM_PLATFORM = { rb_video: 'rh_cn', rb_image: 'rh_cn',
+                               rb_intl_video: 'rh_intl', rb_intl_image: 'rh_intl' };
+    // RB 任务页统一走免费通道(赠送桶/福利免费视频额度), 与国内版完全同口径:
+    //   付费积分桶全程不动。1 = 免费通道, 0 = 用客户自己的积分。
+    const RB_FORM_FREE = { rb_video: 1, rb_image: 1, rb_intl_video: 1, rb_intl_image: 1 };
 
     function rbPlatformOf(page) { return RB_PLATFORM_PAGE[page] || ''; }
+
+    // RB 任务页当前平台(国内版 rh_cn / 国际版 rh_intl)
+    function rbFormPlatform() { return RB_FORM_PLATFORM[state.page] || 'rh_cn'; }
+    // RB 任务页走不走免费通道(1 = 免费通道, 0 = 客户自己的积分)
+    function rbFormFree() {
+      const v = RB_FORM_FREE[state.page];
+      return v === undefined ? 1 : v;
+    }
 
     // 2026-12-22(第十四批): RB 配置 60s 内复用 + 并发合并 —— RB 子页来回切不再每次重拉
     const RB_CACHE_TTL = 60000;
@@ -2861,8 +2885,12 @@ const app = createApp({
 
     // ── RB国内版任务 · 表单(2026-12-15) ──
     // ── RB 两个页面(2026-12-19): RB任务-视频 / RB任务-图片 ──
-    const RB_FORM_PAGES = { rb_video: 'video', rb_image: 'image' };
+    // 2026-12-22: 国际版任务页复用同一套表单模板, 只按 kind 分视频/图片
+    const RB_FORM_PAGES = { rb_video: 'video', rb_image: 'image',
+                            rb_intl_video: 'video', rb_intl_image: 'image' };
     function rbPageKind() { return RB_FORM_PAGES[state.page] || ''; }
+    // RB 视频任务页(国内版 rb_video / 国际版 rb_intl_video)—— 剧本模式等按页面分流时统一用它
+    function isRbVideoPage() { return rbPageKind() === 'video'; }
     function isRbFormPage() { return !!rbPageKind(); }
     // 当前页面能选的档位: 视频页只给视频档, 图片页只给图片档
     function rbFormPresets() {
@@ -2948,10 +2976,20 @@ const app = createApp({
         return hit ? (hit.kind || 'video') : 'video';
       } catch (e) { return 'video'; }
     }
+    // 2026-12-22: 这条任务属于哪个平台(老任务没有 rb_platform → 算国内版)
+    function rbTaskPlatform(row) {
+      try {
+        const p = JSON.parse(row.params || '{}') || {};
+        return String(p.rb_platform || 'rh_cn');
+      } catch (e) { return 'rh_cn'; }
+    }
     function rbFormTasks() {
       const kind = rbPageKind();
-      if (!kind) return state.rbTasks || [];
-      return (state.rbTasks || []).filter(t => rbTaskKind(t) === kind);
+      const plat = rbFormPlatform();
+      let list = state.rbTasks || [];
+      if (kind) list = list.filter(t => rbTaskKind(t) === kind);
+      // 国际版页面只看国际版任务, 国内版页面只看国内版任务
+      return list.filter(t => rbTaskPlatform(t) === plat);
     }
     function rbQualities() {
       const p = rbPreset();
@@ -3450,7 +3488,11 @@ const app = createApp({
       const hit = (state.rb.canvas.presets || []).find(x => x.key === preset);
       const kind = hit ? (hit.kind || 'video') : 'video';
       // 视频/图片是两个菜单 → 先切到对应页面
-      const want = kind === 'image' ? 'rb_image' : 'rb_video';
+      // 2026-12-22: 回填要切到「同平台」的对应页面(国际版任务不能切到国内版页面)
+      const tplat = rbTaskPlatform(row);
+      const want = (tplat === 'rh_intl')
+        ? (kind === 'image' ? 'rb_intl_image' : 'rb_intl_video')
+        : (kind === 'image' ? 'rb_image' : 'rb_video');
       if (state.page !== want) goPage(want);
       const f = state.rb.form;
       f.preset = preset;
@@ -3518,8 +3560,8 @@ const app = createApp({
       f.busy = true;
       try {
         const params = {
-          rb_platform: 'rh_cn',
-          rb_free: 1,                       // 走免费额度通道(赠送桶/福利免费视频次数)
+          rb_platform: rbFormPlatform(),   // 国内版 rh_cn / 国际版 rh_intl
+          rb_free: rbFormFree(),           // 走免费额度通道(赠送桶/福利免费视频次数)
           rb_preset: f.preset,
           // 成片清晰度档位(720P/1080P/2K/4K): 视频回来后本机超分用
           resolution: String(f.resolution || '720P'),
@@ -3657,8 +3699,8 @@ const app = createApp({
               + ' 段视频 / ' + capA + ' 段音频, 多余的这次不生效', 'warn');
       }
       const params = {
-        rb_platform: 'rh_cn',
-        rb_free: 1,                      // 走免费额度通道(赠送桶/福利免费视频额度)
+        rb_platform: rbFormPlatform(),  // 国内版 rh_cn / 国际版 rh_intl
+        rb_free: rbFormFree(),          // 走免费额度通道(赠送桶/福利免费视频额度)
         rb_preset: cp.key || c.preset,   // 跟表单选的那个档位走(画布自己没有选择器)
         resolution: String(state.rb.form.resolution || '720P'),
         rb_params: {
@@ -5160,19 +5202,19 @@ const app = createApp({
         const plat = RB_PLATFORM_PAGE[p] || '';
         if (plat) state.rb.platform = plat;
         loadRbConfig();
-        // 2026-12-22(第十三批): RB 国内版任务页(rb_video/rb_image)下面会按 rh_cn 再拉一次账号列表,
+        // 2026-12-22(第十三批): RB 任务页(rb_video/rb_image/rb_intl_*)下面会按平台再拉一次账号列表,
         //   这里这次是纯浪费(RB 子页来回切一次就多一个请求, 页面发木) → 这两页跳过。
-        if (p !== 'rb_video' && p !== 'rb_image') loadRbAccounts();
+        if (!isRbFormPage()) loadRbAccounts();
         if (p === 'rb_flows') loadRbAllModels();
         if (p === 'rb_tasks') loadRbTasks();
         // 2026-12-19: RB 国内版任务拆成「RB任务-视频 / RB任务-图片」两个页面
         //   进页拉本地 H3 预设档位 + 任务列表(额度展示已下线), 并把档位切到本页那一类
-        if (p === 'rb_video' || p === 'rb_image') {
-          state.rb.platform = 'rh_cn';
+        if (isRbFormPage()) {
+          state.rb.platform = rbFormPlatform();
           loadRbTasks();
             // 2026-12-18: 下拉里要列出可用的 RH 账号(含今日用量/封号状态)
-            loadRbAccounts('rh_cn');
-          if (p === 'rb_video') rbCanvasLoad();
+            loadRbAccounts(state.rb.platform);
+          if (rbPageKind() === 'video') rbCanvasLoad();
           // 档位跟着页面走(视频页只给视频档, 图片页只给图片档)
           loadRbPresets().then(function () { rbFormPresetSync(); });
         }
@@ -9138,18 +9180,18 @@ const app = createApp({
     const scrMode = computed({
       get: () => (state.page === 'ai_xcdh' ? state.xcdhMode
                 : (state.page === 'ai_db_guest' ? state.dbgMode
-                : (state.page === 'rb_video' ? state.rbMode : state.scr.mode))),
+                : (isRbVideoPage() ? state.rbMode : state.scr.mode))),
       set: (v) => {
         if (state.page === 'ai_xcdh') state.xcdhMode = v;
         else if (state.page === 'ai_db_guest') state.dbgMode = v;
-        else if (state.page === 'rb_video') state.rbMode = v;
+        else if (isRbVideoPage()) state.rbMode = v;
         else state.scr.mode = v;
       },
     });
     // 剧本面板是否显示(视频专区/豆包视频/RB任务-视频, 模式≠视频模式时显示)
     const scrPanelOn = computed(() =>
       (state.page === 'video' || state.page === 'ai_xcdh' || state.page === 'ai_db_guest'
-        || state.page === 'rb_video')
+        || isRbVideoPage())
       && scrMode.value !== 'video');
     function scrSwitchMode(m) {
       if (scrMode.value === m) return;
@@ -9260,9 +9302,12 @@ const app = createApp({
         // 2026-12-10: 追加 豆包VIP通道(dbguest, 不占豆包账号额度, 固定 720P)
         // 2026-12-21: 追加 rb(RB 国内版 · RunningHub H3 工作流; 走 RH 账号额度, 不占算力)
         engine: ['doubao', 'dbguest', 'h3', 'h3s', 'h3s25', 'h3s26', 'happywan', 'pixverse', 'rb'].indexOf(String(g.engine || '')) >= 0
-          ? g.engine : (state.page === 'ai_db_guest' ? 'dbguest' : (state.page === 'rb_video' ? 'rb' : 'doubao')),
+          ? g.engine : (state.page === 'ai_db_guest' ? 'dbguest' : (isRbVideoPage() ? 'rb' : 'doubao')),
         // RB 档位(RunningHub H3 工作流); 逐集生成只用视频档
         rb_preset: String(g.rb_preset || 'h3_fast'),
+        // 2026-12-22: 平台跟着当前页面走(国内版 rh_cn / 国际版 rh_intl)——
+        //   强制用当前页, 别用剧本里存着的旧值(同一剧本在国内/国际页之间切会串台)
+        rb_platform: rbFormPlatform(),
       };
     }
     // RB 视频档位(剧本模式逐集生成用; 与 RB 任务页同一份 presets())
@@ -10409,6 +10454,7 @@ const app = createApp({
       ai_image: { stage: 'asset', now: '写好画面提示词 → 生成, 图片存进素材库' },
       ai_xcdh_img: { stage: 'asset', now: '写好画面提示词 → 生成, 图片存进素材库' },
       rb_image: { stage: 'asset', now: '写好画面提示词 → 生成, 图片存进素材库' },
+      rb_intl_image: { stage: 'asset', now: '写好画面提示词 → 生成, 图片存进素材库' },
       ai_dh: { stage: 'asset', now: '选好形象与声音 → 生成数字人视频' },
       ai_music: { stage: 'asset', now: '写好曲风提示词 → 生成, 音频下载到本机' },
       // ④ 逐镜出片
@@ -10416,6 +10462,8 @@ const app = createApp({
       bv: { stage: 'video', now: '先选卡片, 再批量出片' },
       rb_cn: { stage: 'video', now: '先把 RB 账号填好, 再去批量出片' },
       rb_video: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
+      rb_intl: { stage: 'video', now: '先把 RB 国际版账号填好, 再去批量出片' },
+      rb_intl_video: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
       ai_xcdh: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
       ai_agnes: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
       ai_db_guest: { stage: 'video', now: '写好提示词 → 提交, 出片自动下载到本机' },
@@ -14202,7 +14250,8 @@ const app = createApp({
              rbQualities, rbTaskPreset, rbFormPickImages, rbFormPickVideos, rbFormPickAudios,
              rbFormMaxImages, rbFormMaxVideos, rbFormMaxAudios, rbFormHasPrompt, rbFormMaterialHint,
              assetCtxRb, rbFormRemoveAsset,
-             rbPageKind, isRbFormPage, rbFormPresets, rbFormPresetSync, rbFormTasks,
+             rbPageKind, isRbFormPage, isRbVideoPage, rbFormPresets, rbFormPresetSync, rbFormTasks,
+             rbFormPlatform, rbFormFree, rbTaskPlatform,
              rbTaskKind, rbPixelEq, rbMpNumber, rbScaleOf, rbFormPresetRows,
              isRbTask, rbFailInfo, failAccName,
              rbFormDurations, rbFormHasAspect, rbFormSyncPreset,

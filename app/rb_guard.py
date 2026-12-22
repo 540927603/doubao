@@ -303,7 +303,7 @@ def sweep_inflight(max_age: int = INFLIGHT_MAX_AGE_S, on_timeout=None) -> list:
     return expired
 
 
-def pick_account(accounts, wanted: str = '', busy: list = None):
+def pick_account(accounts, wanted: str = '', busy: list = None, platform: str = 'rh_cn'):
     """选一个能用的号。
 
     wanted 非空(用户在表单里点名了) → 就用它; 不健康/封号/超限/正忙 → 抛异常说明原因。
@@ -311,10 +311,14 @@ def pick_account(accounts, wanted: str = '', busy: list = None):
 
     返回 (account, why) —— why 非空表示没选到, why 是给用户看的原因。
     """
-    rows = [a for a in (accounts or []) if str(a.get('platform') or 'rh_cn') == 'rh_cn']
+    # 2026-12-22: 按平台挑号 —— 国际版(rh_intl)的号不能被国内版任务选中, 反之亦然
+    plat = str(platform or 'rh_cn')
+    rows = [a for a in (accounts or []) if str(a.get('platform') or plat) == plat]
     rows = [a for a in rows if str(a.get('token') or '')]
     if not rows:
-        return None, '还没有登录 RH 国内版账号, 请先在「RB国内版账号」页面登录'
+        return None, ('还没有登录 %s 账号, 请先在「%s」页面登录'
+                      % ('RH 国际版' if plat == 'rh_intl' else 'RH 国内版',
+                         'RB国际版账号' if plat == 'rh_intl' else 'RB国内版账号'))
 
     busy_names = set(str(x) for x in (busy if busy is not None else busy_accounts()))
     want = str(wanted or '').strip()

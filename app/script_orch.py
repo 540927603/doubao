@@ -1482,7 +1482,9 @@ class ScriptOrch:
                 raise ValueError('RB 档位需要参考图: 本集没有可用定妆照 —— '
                                  '先生成定妆照, 或换其它引擎')
             params.update({
-                'rb_platform': 'rh_cn',
+                # 2026-12-22: 平台跟着页面走 —— 国内版 rb_video / 国际版 rb_intl_video
+                #   (前端 scrGenFormOf 按当前页填 rb_platform), 这里不再写死国内版。
+                'rb_platform': str(gen.get('rb_platform') or 'rh_cn'),
                 'rb_free': 1,                       # 只吃 RH 账号额度(不占服务器算力)
                 'rb_preset': rb_preset,
                 # 成片档位: 工作流固定 1.0 MP(720P 档), 1080P/2K/4K 是本机 ffmpeg 超分

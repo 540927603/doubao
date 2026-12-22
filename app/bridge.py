@@ -168,6 +168,9 @@ NAV_LABEL_DEFAULTS = {
     'rb_cn': 'RB国内版账号',
     # 2026-12-19: RB国内版任务拆成「RB任务-视频 / RB任务-图片」两个菜单
     'rb_video': 'RB任务-视频', 'rb_image': 'RB任务-图片',
+    # 2026-12-22: RB国际版(RunningHub 国际版 runninghub.ai)—— 流程与国内版完全一致
+    'rb_intl': 'RB国际版账号',
+    'rb_intl_video': 'RB国际版-视频', 'rb_intl_image': 'RB国际版-图片',
     # 2026-12-05 补: 飞书账号模块(2026-12-04 才并入菜单)的 21 个键
     # (含 grp_fsg 分组名 / fsg_proxy 代理池 / grp_dsd)——
     # 之前漏在白名单外, 代理后台改了名就被 _sanitize_nav_labels 当未知键丢掉,
@@ -212,13 +215,14 @@ def _sanitize_nav_labels(raw) -> dict:
 
 
 # ── 菜单显示/隐藏(2026-12-20): 代理后台「EXE菜单名称自定义」可对客户隐藏菜单 ──
-# 白名单 = 左侧栏菜单键(一级+二级, 48 项), 与服务端 Clientcfg::navSidebarKeys() 一一对应。
+# 白名单 = 左侧栏菜单键(一级+二级, 51 项), 与服务端 Clientcfg::navSidebarKeys() 一一对应。
 # 页头名(fsg_* 等 20 项)不在侧栏, 不能隐藏。
 NAV_SIDEBAR_KEYS = frozenset({
     'home', 'profile', 'accs', 'manga', 'manga_lib',
     'grp_xcdh', 'ai_xcdh', 'ai_agnes', 'ai_xcdh_img',
     'grp_fsg', 'fsg_canvas',
     'grp_rb', 'rb_cn', 'rb_video', 'rb_image',
+    'rb_intl', 'rb_intl_video', 'rb_intl_image',
     'grp_dsd', 'dsd', 'tds',
     'grp_create', 'chat', 'copywriter', 'novel', 'legal', 'image', 'video', 'bv',
     'grp_drama', 'canvas', 'sb',
@@ -833,7 +837,8 @@ class Bridge:
         if not rh_task_id:
             return
         try:
-            row = rb_store_mod.find('rh_cn', account_name) if account_name else None
+            plat = str((params or {}).get('rb_platform') or 'rh_cn')
+            row = rb_store_mod.find(plat, account_name) if account_name else None
             if not row or not str(row.get('token') or ''):
                 bridge_log('RB 僵死任务 %s: 没有 %s 的登录态, RH 任务 %s 留给下次建单前清理'
                            % (task_id, account_name or '-', rh_task_id))
@@ -7151,8 +7156,10 @@ class Bridge:
             return {'ok': True, 'data': {'presets': rb_h3.presets()}}
         return self._call(run)
 
-    def rb_free_snapshot(self) -> dict:
-        """各 RH国内账号的vip额度快照(并回报服务器)。
+    def rb_free_snapshot(self, platform: str = '') -> dict:
+        """各 RH 账号的vip额度快照(并回报服务器)。
+
+        2026-12-22: 国际版(runninghub.ai)同样有赠送桶/福利额度, 按平台分别取。
 
         vip来源三类:
           freeVideo  福利vip视频额度(RH 快速创作模型专用) → 真·0 积分
@@ -7163,19 +7170,20 @@ class Bridge:
         from . import rb_store as rb_store_mod
 
         def run():
-            rows = [r for r in rb_store_mod.load() if str(r.get('platform')) == 'rh_cn']
+            plat = str(platform or 'rh_cn')
+            rows = [r for r in rb_store_mod.load() if str(r.get('platform')) == plat]
             out = []
             for row in rows:
                 token = str(row.get('token') or '')
-                item = {'platform': 'rh_cn', 'account_name': row.get('account_name')}
+                item = {'platform': plat, 'account_name': row.get('account_name')}
                 if not token:
                     item['status'] = 'error'
                     item['error'] = '无登录态'
                     out.append(item)
                     continue
                 try:
-                    snap = rb_client_mod.RhClient('rh_cn', token).free_snapshot()
-                    snap['platform'] = 'rh_cn'
+                    snap = rb_client_mod.RhClient(plat, token).free_snapshot()
+                    snap['platform'] = plat
                     snap['account_name'] = row.get('account_name')
                     item = snap
                 except Exception as e:  # noqa: BLE001
@@ -7198,22 +7206,26 @@ class Bridge:
 
         return self._call(run)
 
-    def rb_free_claim_gift(self, account_name: str) -> dict:
-        """领取指定 RH国内账号的每日vip积分(并刷新快照)。"""
+    def rb_free_claim_gift(self, account_name: str, platform: str = '') -> dict:
+        """领取指定 RH 账号的每日vip积分(并刷新快照)。
+
+        2026-12-22: 国际版(runninghub.ai)同口径。
+        """
         from . import rb_client as rb_client_mod
         from . import rb_store as rb_store_mod
 
         def run():
             name = str(account_name or '')
+            plat = str(platform or 'rh_cn')
             rows = [r for r in rb_store_mod.load()
-                    if str(r.get('platform')) == 'rh_cn'
+                    if str(r.get('platform')) == plat
                     and (not name or str(r.get('account_name')) == name)]
             if not rows:
                 raise RuntimeError('没有找到该账号')
             token = str(rows[0].get('token') or '')
             if not token:
                 raise RuntimeError('账号 %s 没有登录态' % rows[0].get('account_name'))
-            client = rb_client_mod.RhClient('rh_cn', token)
+            client = rb_client_mod.RhClient(plat, token)
             gift = (client.welfare().get('daily_gift') or {})
             if gift.get('granted'):
                 return {'ok': True, 'msg': '今日积分已领取过(%s分)' % gift.get('amount'),

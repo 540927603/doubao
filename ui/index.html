@@ -7442,7 +7442,7 @@
 
           <!-- RB国内版任务(2026-12-15): 表单式提交(跟「视频专区-H3」同款) + 任务列表
                画布(多镜头编排)收进下面的「进阶」折叠区, 默认不展开。 -->
-          <template v-else-if="page === 'rb_video' || page === 'rb_image'">
+          <template v-else-if="isRbFormPage()">
             <!-- 2026-12-19: 创作模式(视频模式 / 自动剧本 / 剧本模式) —— 从视频专区-H3 搬来
                  剧本面板是跨页共享的(切到自动剧本/剧本模式就出现) -->
             <div class="vrow mt12" v-if="rbPageKind() === 'video'">
