@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS sb_assets (
     description TEXT NOT NULL DEFAULT '',
     visual_prompt TEXT NOT NULL DEFAULT '',
     image_path  TEXT NOT NULL DEFAULT '',      -- 参考图(定妆照/场景图), 发起视频并入参考素材
+    inherit_src INTEGER NOT NULL DEFAULT 0,   -- 第二十一批: 继承来源作品 id(0=本集原创, >0=沿用同剧集其它集)
     created_at  INTEGER NOT NULL DEFAULT 0,
     updated_at  INTEGER NOT NULL DEFAULT 0
 );
@@ -317,6 +318,13 @@ class StoryboardStore:
             # 终态按 task_id 匹配回写(与首帧图 ff_task_id 同款防竞态)
             try:
                 c.execute("ALTER TABLE sb_assets ADD COLUMN img_task_id"
+                          " INTEGER NOT NULL DEFAULT 0")
+            except Exception:  # noqa: BLE001 列已存在
+                pass
+            # 2026-12-22(第二十一批·整剧贯穿): 资产继承来源作品 id
+            # (0=本集原创; >0=沿用同剧集其它集那份 → 跨集同一个人/同一个场景/同一件道具)
+            try:
+                c.execute("ALTER TABLE sb_assets ADD COLUMN inherit_src"
                           " INTEGER NOT NULL DEFAULT 0")
             except Exception:  # noqa: BLE001 列已存在
                 pass
@@ -947,6 +955,109 @@ class StoryboardStore:
         self._log('资产 @%s 基准图就绪: %s' % (asset.get('name'), os.path.basename(dst)))
         return True
 
+    # ══════════ 跨集继承(2026-12-22 第二十一批·整剧贯穿) ══════════
+    def list_series_assets(self, project_id) -> list:
+        """同剧集其它作品里的资产(跨集沿用来源)。
+
+        2026-12-22: 一个剧集 = 一部连续剧的 N 集, 但资产原来是「作品级」的 ——
+        第 2 集 AI 分镜时看不到第 1 集的角色, 模型会重新起名、重新描述,
+        全剧形象就漂了(同名异类乱象也是这么来的)。
+        这里把同剧集其它作品的资产列出来, 供「沿用」和「喂给模型」用。
+        同名只留最早建立的那份(第一集 = 主设定)。
+        """
+        pid = int(project_id or 0)
+        if not pid:
+            return []
+        sid = 0
+        with self._conn() as c:
+            row = c.execute('SELECT series_id FROM sb_projects WHERE id=?',
+                            (pid,)).fetchone()
+        if row:
+            try:
+                sid = int(row['series_id'] or 0)
+            except Exception:  # noqa: BLE001 旧行无该列
+                sid = 0
+        if not sid:
+            return []
+        with self._conn() as c:
+            rows = c.execute(
+                'SELECT a.* FROM sb_assets a JOIN sb_projects p ON p.id = a.project_id'
+                ' WHERE p.series_id=? AND a.project_id<>? ORDER BY a.id ASC',
+                (sid, pid)).fetchall()
+        out, seen = [], set()
+        for r in rows:
+            d = dict(r)
+            if d.get('name') in seen:
+                continue
+            seen.add(d.get('name'))
+            out.append(d)
+        return out
+
+    def find_inherited_asset(self, project_id, name) -> dict:
+        """同剧集其它作品里的同名资产(沿用来源); 没有返回 {}。"""
+        nm = (name or '').strip().lstrip('@').strip()[:MAX_ASSET_NAME]
+        if not nm:
+            return {}
+        for a in self.list_series_assets(project_id):
+            if str(a.get('name') or '') == nm:
+                return a
+        return {}
+
+    def clone_asset(self, project_id, src: dict) -> int:
+        """把别的作品里的资产复制到本作品(含基准图与形态), 并标记继承来源。
+
+        图要**复制**不能引用: 源作品删了资产/删了作品都会带走文件,
+        引用过去就悬空(素材库导入那条路也是复制, 同款)。
+        形态一起复制: 形态的 identity_ref 是「形态1的脸锁给形态2」的机制,
+        不复制的话跨集换装角色会丢脸。
+        """
+        pid = int(project_id or 0)
+        name = str(src.get('name') or '')[:MAX_ASSET_NAME]
+        img = str(src.get('image_path') or '')
+        pdir = self.project_dir(downloads_dir(), pid)
+        if img and os.path.isfile(img):
+            try:
+                os.makedirs(pdir, exist_ok=True)
+                dst = os.path.join(pdir, 'asset_inh_%d_%d%s' % (
+                    int(src.get('id') or 0), int(time.time()),
+                    os.path.splitext(img)[1] or '.png'))
+                shutil.copyfile(img, dst)
+                img = dst
+            except OSError as e:
+                self._log('继承资产基准图复制失败(引用原路径): %s' % e)
+        aid = self.add_asset(pid, str(src.get('kind') or 'role'), name,
+                             str(src.get('description') or ''),
+                             str(src.get('visual_prompt') or ''), img)
+        with self._conn() as c:
+            c.execute('UPDATE sb_assets SET inherit_src=? WHERE id=?',
+                      (int(src.get('project_id') or 0), aid))
+        # 形态一起继承(锁脸图也复制一份, 别指向别的作品的文件)
+        try:
+            for v in self.list_project_variants(int(src.get('project_id') or 0)):
+                if int(v.get('asset_id') or 0) != int(src.get('id') or 0):
+                    continue
+                idref = str(v.get('identity_ref') or '')
+                if idref and os.path.isfile(idref):
+                    try:
+                        dst2 = os.path.join(pdir, 'asset_inh_v%d_%d%s' % (
+                            int(v.get('id') or 0), int(time.time()),
+                            os.path.splitext(idref)[1] or '.png'))
+                        shutil.copyfile(idref, dst2)
+                        idref = dst2
+                    except OSError:
+                        pass
+                self.add_variant(aid, {
+                    'name': str(v.get('name') or ''),
+                    'shot_from': int(v.get('shot_from') or 0),
+                    'shot_to': int(v.get('shot_to') or 0),
+                    'visual_prompt': str(v.get('visual_prompt') or ''),
+                    'image_path': str(v.get('image_path') or ''),
+                    'identity_ref': idref,
+                })
+        except Exception as e:  # noqa: BLE001 形态继承失败不拦资产继承
+            self._log('继承资产形态失败(忽略): %s' % e)
+        return aid
+
     def upsert_assets(self, project_id, assets: list) -> dict:
         """AI 产出资产批量落库(2026-12-22 第二十批改口径)。
 
@@ -958,7 +1069,7 @@ class StoryboardStore:
             类型对不上 → 纠正类型(老作品重跑一次 AI 分镜即自动归位), 不再新建第二条;
           - 返回统计 {added, updated, moved, skipped}。
         """
-        stats = {'added': 0, 'updated': 0, 'moved': 0, 'skipped': 0}
+        stats = {'added': 0, 'updated': 0, 'moved': 0, 'skipped': 0, 'inherited': 0}
         for a in (assets or []):
             if not isinstance(a, dict):
                 continue
@@ -972,11 +1083,27 @@ class StoryboardStore:
             desc = (a.get('description') or '')[:MAX_ASSET_DESC]
             vprompt = (a.get('visualPrompt') or a.get('visual_prompt') or '')[:MAX_ASSET_PROMPT]
             hit = self.find_asset_by_name(project_id, name)
+            if not hit:
+                # 第二十一批: 本集没有 → 看同剧集其它集有没有同名资产。
+                # 有就沿用(复制描述/提示词/基准图/形态) → 全剧同一个人、同一场景、同一件道具。
+                src = self.find_inherited_asset(project_id, name)
+                if src:
+                    try:
+                        aid = self.clone_asset(project_id, src)
+                    except ValueError:
+                        stats['skipped'] += 1
+                        continue
+                    hit = self.get_asset(aid)
+                    stats['inherited'] += 1
             if hit:
                 if str(hit.get('kind') or 'role') != kind:
                     # 同名异类 → 只纠正类型(已有基准图不动, 不重出图)
                     self.update_asset(int(hit['id']), kind=kind)
                     stats['moved'] += 1
+                if int(hit.get('inherit_src') or 0):
+                    # 继承来的 = 全剧统一的主设定, 不许被本集改写
+                    # (要改就改主设定那份, 改完各集重新 AI 分镜就会跟着更新)
+                    continue
                 changed = {}
                 if desc and desc != str(hit.get('description') or ''):
                     changed['description'] = desc

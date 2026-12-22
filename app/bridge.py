@@ -689,6 +689,17 @@ class Bridge:
                         'status': status})
                 except Exception as e:  # noqa: BLE001 回写异常绝不影响队列/桥层
                     bridge_log('资产基准图回写异常(忽略): %s' % e)
+            # 全局素材库基准图任务终态(2026-12-22 第二十一批): 回写 lib_assets.image_path
+            if str(_params.get('sb_role') or '') == 'lib_asset_image':
+                try:
+                    laid = int(_params.get('sb_lib_asset_id') or 0)
+                    self._assets.settle_asset_image(laid, task.get('id'), status, task)
+                    self._push('sb_event', {
+                        'event': 'lib_asset_image_settled',
+                        'asset_id': laid,
+                        'status': status})
+                except Exception as e:  # noqa: BLE001 回写异常绝不影响队列/桥层
+                    bridge_log('素材库基准图回写异常(忽略): %s' % e)
             # 资产形态基准图异步任务终态(2026-12-11): 产物归位回写变体 image_path
             if str(_params.get('sb_role') or '') == 'variant_image':
                 try:
@@ -5795,7 +5806,7 @@ class Bridge:
             if not proj:
                 return {'ok': False, 'msg': '作品不存在'}
             act = str(action or 'generate')
-            if act not in ('generate', 'append', 'modify', 'chat',
+            if act not in ('generate', 'append', 'modify', 'chat', 'assets_only',
                            'script_check', 'storyboard_check', 'consistency_check'):
                 act = 'generate'
             has_shots = bool(self._sb.list_shots(pid))
@@ -5809,8 +5820,11 @@ class Bridge:
                                              else '请填写本次要修改的内容')}
             if act == 'append' and not str(instruction or '').strip():
                 return {'ok': False, 'msg': '请填写本次要修改/续写的内容'}
-            if act != 'generate' and not has_shots:
+            if act not in ('generate', 'assets_only') and not has_shots:
                 return {'ok': False, 'msg': '还没有分镜, 请先用「全量生成」'}
+            if act == 'assets_only' and not has_shots \
+                    and not str(proj.get('script_text') or '').strip():
+                return {'ok': False, 'msg': '这个作品既没有分镜也没有剧本正文, 无法归纳资产'}
             if act == 'generate':
                 # 2026-11-19 防作废闸: 全量生成会清空重写分镜表, 有镜还在视频队列
                 # 时先拒绝(在途任务扣费照扣、终态回写找不到行 = 白花), 完成后再来
@@ -5825,6 +5839,15 @@ class Bridge:
                        'description': a['description'],
                        'visualPrompt': a['visual_prompt']}
                       for a in self._sb.list_assets(pid)]
+            # 第二十一批: 把同剧集其它集的资产也喂给模型 —— 不然第 2 集看不见第 1 集的角色,
+            # 模型会重新起名、重新描述, 全剧形象就漂了(同名异类乱象也是这么来的)。
+            _seen = {a['name'] for a in assets}
+            for a in self._sb.list_series_assets(pid):
+                if a.get('name') and a['name'] not in _seen:
+                    assets.append({'kind': a['kind'], 'name': a['name'],
+                                   'description': a['description'],
+                                   'visualPrompt': a['visual_prompt']})
+                    _seen.add(a['name'])
             shots = [{'shotNo': s['shot_no'], 'size': s['size'],
                       'duration': float(s['duration'] or 8), 'camera': s['camera'],
                       'description': s['description'],
@@ -5845,7 +5868,8 @@ class Bridge:
                                      or update.get('storyboards')):
                     applied = self._sb.apply_update(
                         pid, update, {'generate': 'replace', 'append': 'append',
-                                      'modify': 'modify'}.get(act, 'modify'))
+                                      'modify': 'modify',
+                                      'assets_only': 'assets'}.get(act, 'modify'))
             bridge_log('分镜AI(%s) 作品#%d: +%s镜 +%s资产 patch=%s 扣%s%s'
                        % (act, pid, applied.get('shots'), applied.get('assets'),
                           applied.get('patched'), data.get('charged', 0),
@@ -6591,6 +6615,105 @@ class Bridge:
             bridge_log('分镜作品 #%d 资产已收藏入素材库: %d/%d 条' % (pid, n, len(assets)))
             return {'ok': True, 'msg': '已收藏 %d 条素材到全局素材库' % n,
                     'data': {'count': n, 'total': len(assets)}}
+        return self._call(run)
+
+    # ── 全局素材库出基准图(2026-12-22 第二十一批) ──
+    def _lib_asset_img_prompt(self, asset: dict) -> str:
+        """素材库条目 → 基准图提示词(与作品资产同一套类型口径)。
+
+        素材库是全站级的, 没有作品风格/提示词模板上下文, 所以只带类型前缀 +
+        资产自己的描述 + 结尾出图约束 —— 与作品资产那条路保持同一套口径。
+        """
+        base = str(asset.get('visual_prompt') or asset.get('description') or '').strip()
+        kind = str(asset.get('kind') or 'role')
+        prefix = {'role': '角色基准图: 单人角色设定图, ',
+                  'scene': '场景基准图: 环境全景, 空镜无人物主体, ',
+                  'prop': '道具基准图: 单件道具设定图, '}.get(kind, '')
+        if prefix and not base.startswith(prefix.strip()[:4]):
+            base = prefix + base
+        base = base.strip()
+        if base and '不要出现字幕' not in base:
+            base += '。单张静态画面, 构图完整, 高清细节, 不要出现字幕或水印'
+        return base[:3000]
+
+    def _enqueue_lib_asset_img(self, asset: dict) -> int:
+        """素材库条目基准图 → ai_image 队列(异步, 不占豆包账号)。"""
+        aid = int(asset.get('id') or 0)
+        prompt = self._lib_asset_img_prompt(asset)
+        ratio = sb_orch_mod.ASSET_IMG_RATIO.get(str(asset.get('kind') or 'role'), '1:1')
+        params = {'ratio': ratio,
+                  'dest_dir': self._assets.img_dir,
+                  'sb_role': 'lib_asset_image', 'sb_lib_asset_id': aid}
+        tid = self._queue.add_task('ai_image', prompt, '', params)
+        self._assets.mark_img_queued(aid, tid)
+        bridge_log('素材 @%s 基准图 → 任务 #%d' % (asset.get('name'), tid))
+        return tid
+
+    def al_gen_asset_image(self, asset_id) -> dict:
+        """素材库单条补基准图(2026-12-22 第二十一批): 异步 ai_image 队列, 按张扣算力。"""
+        def run():
+            deny = self._sb_gate()
+            if deny:
+                return {'ok': False, 'msg': deny}
+            aid = int(asset_id or 0)
+            item = self._assets.get(aid)
+            if not item:
+                return {'ok': False, 'msg': '素材不存在'}
+            if int(item.get('img_task_id') or 0):
+                return {'ok': False, 'msg': '该素材基准图正在生成中, 请稍候'}
+            if str(item.get('image_path') or '').strip():
+                return {'ok': True, 'msg': '该素材已有基准图'}
+            if not (item.get('visual_prompt') or item.get('description') or '').strip():
+                return {'ok': False, 'msg': '请先填写视觉提示词或描述, 再生成基准图'}
+            try:
+                tid = self._enqueue_lib_asset_img(item)
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': '入队失败: %s' % str(e)[:80]}
+            self._push('sb_event', {'event': 'lib_asset_image_queued',
+                                    'asset_id': aid, 'count': 1})
+            return {'ok': True, 'msg': '基准图任务 #%d 已加入队列' % tid,
+                    'data': {'task_id': tid}}
+        return self._call(run)
+
+    def al_gen_asset_images(self) -> dict:
+        """素材库一键补齐基准图(2026-12-22 第二十一批): 只补没图/不在途/有提示词的。"""
+        def run():
+            deny = self._sb_gate()
+            if deny:
+                return {'ok': False, 'msg': deny}
+            rows = self._assets.list_all()
+            inflight = [a for a in rows if int(a.get('img_task_id') or 0)]
+            pending = [a for a in rows
+                       if not str(a.get('image_path') or '').strip()
+                       and not int(a.get('img_task_id') or 0)
+                       and (a.get('visual_prompt') or a.get('description') or '').strip()]
+            if not pending:
+                if inflight:
+                    return {'ok': True,
+                            'msg': '还有 %d 张基准图正在生成中, 请稍候' % len(inflight),
+                            'data': {'queued': 0, 'inflight': len(inflight)}}
+                return {'ok': True, 'msg': '所有素材都已有基准图', 'data': {'queued': 0}}
+            pending = pending[:sb_orch_mod.ASSET_IMG_BUDGET]
+            queued = 0
+            for a in pending:
+                try:
+                    self._enqueue_lib_asset_img(a)
+                    queued += 1
+                except Exception as e:  # noqa: BLE001 单个入队失败不拦其余
+                    bridge_log('素材 @%s 基准图入队失败: %s' % (a.get('name'), e))
+            self._push('sb_event', {'event': 'lib_asset_image_queued', 'count': queued})
+            msg = '已加入队列 %d 张素材基准图' % queued
+            todo = [a for a in rows
+                    if not str(a.get('image_path') or '').strip()
+                    and not int(a.get('img_task_id') or 0)
+                    and (a.get('visual_prompt') or a.get('description') or '').strip()]
+            if len(todo) > len(pending):
+                msg += '(共需 %d 张, 本次上限 %d 张, 还差 %d 张 —— 出完后点一次即可续补)' \
+                       % (len(todo), sb_orch_mod.ASSET_IMG_BUDGET,
+                          len(todo) - len(pending))
+            return {'ok': queued > 0, 'msg': msg,
+                    'data': {'queued': queued, 'inflight': len(inflight),
+                             'todo': len(todo), 'left': max(0, len(todo) - len(pending))}}
         return self._call(run)
 
     def al_attach_to_project(self, project_id, asset_ids) -> dict:

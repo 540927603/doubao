@@ -4037,6 +4037,10 @@
                             title="AI 绘图给没有基准图的资产逐张生成(按张扣算力, 不占豆包账号); 补齐后点「匹配@素材」即可自动挂到分镜">
                       <x-ico n="wand" :s="13"></x-ico>{{ (sb.assetImgBusy || sb.assets.some(a => a.img_task_id)) ? '生成中…' : '一键补齐基准图' }}
                       <span v-if="sbAssetImgTodo()" class="btn-fee fee-pow lg">{{ sbImgFee(sbAssetImgTodo()) }}</span></button>
+                    <button class="btn sm" @click="sbAssetsOnly" :disabled="sb.aiBusy"
+                            title="只按现有分镜/剧本归纳角色、场景、道具三类资产, 不动分镜表(按次扣算力); 爆品复刻/带货短剧转过来的作品没有资产, 用这个补齐">
+                      <x-ico n="wand" :s="13"></x-ico>{{ sb.aiBusy ? '归纳中…' : '归纳资产' }}
+                      <span class="btn-fee fee-pow">{{ sbAiFee() }}</span></button>
                     <button class="btn sm primary" @click="sbAssetOpen(sb.assetTab)"><x-ico n="plus" :s="13"></x-ico>添加{{ sbKindCn[sb.assetTab] || '资产' }}</button>
                   </span>
                 </div>
@@ -4048,6 +4052,7 @@
                   ｜ 有图 <b>{{ sbAssetStat().with_img }}</b> · 缺图 <b>{{ sbAssetStat().without_img }}</b>
                   <template v-if="sbAssetStat().todo"> · 待补齐 <b>{{ sbAssetStat().todo }}</b> 张<span class="btn-fee fee-pow" style="margin-left:4px">{{ sbImgFee(sbAssetStat().todo) }}</span></template>
                   <template v-if="sbAssetStat().inflight"> · 生成中 {{ sbAssetStat().inflight }}</template>
+                  <template v-if="sbAssetStat().inherited"> · 全剧统一 {{ sbAssetStat().inherited }} 个(沿用同剧集其它集)</template>
                 </div>
                 <div class="seg sb-asset-tabs mt8">
                   <button class="seg-i" :class="{on: sb.assetTab==='role'}" @click="sb.assetTab='role'">角色 · {{ sbAssetsOf('role').length }}</button>
@@ -4069,7 +4074,7 @@
                       <span class="sb-asset-noimg" style="background:var(--info-b);color:var(--info-t)" v-else-if="a.img_task_id" title="AI 正在生成基准图, 完成后自动显示">生成中</span>
                     </div>
                     <div class="sb-asset-info">
-                      <div class="t1">@{{ a.name }}</div>
+                      <div class="t1">@{{ a.name }}<span v-if="a.inherit_src" class="sb-asset-inherit" title="沿用同剧集其它集的资产 —— 全剧同一个人、同一场景、同一件道具">全剧统一</span></div>
                       <div class="t2" :title="a.description || a.visual_prompt">{{ a.description || a.visual_prompt || '暂无描述' }}</div>
                       <div class="acts">
                         <button class="lnk" @click="sbAssetOpen(sb.assetTab, a)">编辑</button>
@@ -5157,6 +5162,9 @@
                   <button class="btn sm" @click="mnLibPullOpen"><x-ico n="download" :s="13"></x-ico>从作品收藏</button>
                   <button class="btn sm" @click="mnLibToProjOpen" title="勾选素材后一键导入某个分镜作品, 图复制成作品独立副本">
                     <x-ico n="zap" :s="13"></x-ico>导入到作品{{ mnLibSelCount() ? ' (' + mnLibSelCount() + ')' : '' }}</button>
+                  <button class="btn sm" @click="mnLibGenAll" title="给还没有基准图的素材逐张生成(按张扣算力, 不占豆包账号); 出完图可「导入到作品」, 发起视频时作为参考图发给豆包">
+                    <x-ico n="wand" :s="13"></x-ico>一键补齐基准图
+                    <span v-if="mnLibImgTodo()" class="btn-fee fee-pow">{{ sbImgFee(mnLibImgTodo()) }}</span></button>
                   <button class="btn sm" @click="mnLibImport"><x-ico n="image" :s="13"></x-ico>批量导入</button>
                   <button class="btn primary" @click="mnLibOpen()"><x-ico n="plus" :s="15"></x-ico>添加素材</button>
                 </span>
@@ -5182,12 +5190,16 @@
                     <img v-if="a.image_path && sb.thumbs[a.image_path]" :src="sb.thumbs[a.image_path]" alt="" loading="lazy">
                     <x-ico v-else :n="a.kind==='role' ? 'avatar' : (a.kind==='scene' ? 'image' : 'package')" :s="20"></x-ico>
                     <span class="lib-chk" :class="{on: manga.libSel[a.id]}">{{ manga.libSel[a.id] ? '✓' : '' }}</span>
+                    <span class="sb-asset-noimg" v-if="!a.image_path && !a.img_task_id" title="没有基准图: 导入到作品后, 发起视频时这张图不会发给豆包">缺图</span>
+                    <span class="sb-asset-noimg" style="background:var(--info-b);color:var(--info-t)" v-else-if="a.img_task_id" title="AI 正在生成基准图, 完成后自动显示">生成中</span>
                   </div>
                   <div class="sb-asset-info">
                     <div class="t1">@{{ a.name }} <span class="chip">{{ mnKindCn(a.kind) }}</span></div>
                     <div class="t2" :title="a.description || a.visual_prompt">{{ a.description || a.visual_prompt || '暂无描述' }}</div>
                     <div class="acts">
                       <button class="lnk" @click="mnLibOpen(a)">编辑</button>
+                      <button class="lnk" v-if="!a.image_path && !a.img_task_id" :disabled="!!manga.libImgBusy[a.id]" @click="mnLibGenOne(a)" title="AI 绘图生成一张基准图(按张扣算力, 不占豆包账号), 导入到作品后发起视频时作为参考图">补基准图<span class="btn-fee fee-pow">{{ shortFee('ai_image_t2i') }}</span></button>
+                      <span class="lnk" v-else-if="a.img_task_id" style="opacity:.65">生成中…</span>
                       <button class="lnk danger" @click="mnLibDel(a)">删除</button>
                     </div>
                   </div>

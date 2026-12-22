@@ -765,6 +765,7 @@ const app = createApp({
                    visual_prompt: '', image_path: '' },
         libPullDlg: false, libPullProj: 0,   // 「从分镜作品收藏」弹窗
         libPullLoading: false,
+        libImgBusy: {},         // 素材库基准图在途锁(按张扣算力, 防重复入队)
         pullRows: [],           // 收藏弹窗里的分镜作品候选(sb_projects 全量)
         _mkTitle: '',           // 转漫剧弹窗里来源书名(占位符展示用)
         _mkNovel: null,         // 转漫剧弹窗的目标小说(不在列表里时单独兜底, 不污染 novels)
@@ -1395,6 +1396,8 @@ const app = createApp({
       // 花钱的: AI 分镜 / 补基准图 / 编排
       sb_ai_generate: 1, sb_gen_asset_image: 1, sb_gen_asset_images: 1, sb_gen_variant_image: 1,
       sb_orch_start: 1,
+      // 素材库出基准图(2026-12-22 第二十一批): 按张扣算力, 必须防重复入队
+      al_gen_asset_image: 1, al_gen_asset_images: 1,
       // 小说 / 漫剧: 建 / 删 / 生成
       nv_create: 1, nv_delete: 1, nv_add_chapter: 1, nv_delete_chapter: 1,
       nv_to_storyboard: 1, nv_start_chapter: 1, nv_start_all_chapters: 1, nv_start_blueprint: 1,
@@ -1761,17 +1764,42 @@ const app = createApp({
     // 两处数字必须一致, 否则角标金额和总览对不上。
     function sbAssetStat() {
       const sb = state.sb;
-      const r = { role: 0, scene: 0, prop: 0, with_img: 0, without_img: 0, todo: 0, inflight: 0 };
+      const r = { role: 0, scene: 0, prop: 0, with_img: 0, without_img: 0, todo: 0, inflight: 0, inherited: 0 };
       for (const a of (sb.assets || [])) {
         if (a.kind === 'role' || a.kind === 'scene' || a.kind === 'prop') r[a.kind]++;
         const hasImg = !!String(a.image_path || '').trim();
         if (hasImg) r.with_img++;
         else r.without_img++;
+        if (Number(a.inherit_src || 0)) r.inherited++;   // 沿用同剧集其它集那份
         if (hasImg) continue;                      // 已有基准图的不算「待补齐」
         if (Number(a.img_task_id || 0)) r.inflight++;
         else if (String(a.visual_prompt || a.description || '').trim()) r.todo++;
       }
       return r;
+    }
+    // 第二十一批: 只归纳角色/场景/道具, 不动分镜表(按次扣算力)。
+    // 爆品复刻 / 带货短剧转过来的作品有分镜没资产, 用这个补齐;
+    // 改完剧本后也可以只刷资产描述, 分镜保持不动。
+    async function sbAssetsOnly() {
+      const sb = state.sb;
+      if (sb.aiBusy) return;
+      if (!sb.id) return toast('先打开一个作品', 'warn');
+      const yes = await askConfirm({
+        title: '只归纳资产', okText: '开始归纳',
+        message: 'AI 按现有分镜 / 剧本文案归纳角色、场景、道具三类资产(不动分镜表)。\n'
+                 + '本次' + shortFee('sb_ai') + '。\n\n'
+                 + '同一剧集里已有的资产会自动沿用 —— 全剧同一个人、同一场景、同一件道具。'
+      });
+      if (!yes) return;
+      sb.aiBusy = true;
+      try {
+        const r = await callApi('sb_ai_generate', sb.id, 'assets_only', '');
+        if (!r.ok) return toast(r.msg || '归纳失败', 'error');
+        const st = ((r.data || {}).applied || {}).asset_stats || {};
+        toast('资产已更新 · 新增 ' + (st.added || 0) + ' · 沿用其它集 ' + (st.inherited || 0)
+              + ' · 刷新 ' + (st.updated || 0), 'success');
+        sbLoadDetail(sb.id);
+      } finally { sb.aiBusy = false; }
     }
     // 一键成片里的资产概念图: 和服务端 sb_orch 的真实筛选一致(没图 + 有提示词), 且最多 12 张
     function sbOrchImgTodo() {
@@ -11744,6 +11772,11 @@ const app = createApp({
         if (p.status === 'done') toast('资产基准图已生成', 'success');
         else if (p.status === 'failed') toast('资产基准图生成失败, 可点「补基准图」重试', 'error');
         sbTickSoon();
+      } else if (p.event === 'lib_asset_image_settled') {
+        // 素材库基准图完成: 刷新素材库列表(图片/缺图角标)
+        if (p.status === 'done') toast('素材基准图已生成', 'success');
+        else if (p.status === 'failed') toast('素材基准图生成失败, 可点「补基准图」重试', 'error');
+        if (state.page === 'manga') mnLib();
       } else if (p.event === 'variant_image_queued') {
         toast('形态基准图已加入队列', 'info');
       } else if (p.event === 'variant_image_settled') {
@@ -12385,6 +12418,40 @@ const app = createApp({
         description: f.description || '', visual_prompt: f.visual_prompt || '',
         image_path: it.image_path || '' };
       toast('图片已入库', 'success');
+    }
+    // 素材库基准图(第二十一批): 与作品资产同一套口径
+    // (角色 1:1 设定图 / 场景 16:9 环境全景 / 道具 1:1 设定图)
+    function mnLibImgTodo() {
+      const mg = state.manga;
+      return (mg.libRows || []).filter(a => !String(a.image_path || '').trim()
+        && !Number(a.img_task_id || 0)
+        && String(a.visual_prompt || a.description || '').trim()).length;
+    }
+    async function mnLibGenOne(a) {
+      const mg = state.manga;
+      if (!a || mg.libImgBusy[a.id]) return;
+      mg.libImgBusy[a.id] = 1;
+      try {
+        const r = await callApi('al_gen_asset_image', a.id);
+        if (!r.ok) return toast(r.msg || '生成失败', 'error');
+        toast(r.msg || '已加入队列', 'success');
+        mnLib();
+      } finally { delete mg.libImgBusy[a.id]; }
+    }
+    async function mnLibGenAll() {
+      const n = mnLibImgTodo();
+      if (!n) return toast('没有需要补图的素材(要么已有图, 要么没写提示词)', 'warn');
+      const yes = await askConfirm({
+        title: '一键补齐素材基准图', okText: '补齐 ' + n + ' 张',
+        message: '给 ' + n + ' 个还没有基准图的素材逐张生成(按张扣算力, 不占豆包账号)。\n'
+                 + '本次' + shortFee('ai_image_t2i', n) + '。\n\n'
+                 + '出完图可以「导入到作品」, 发起视频时就会作为参考图发给豆包。'
+      });
+      if (!yes) return;
+      const r = await callApi('al_gen_asset_images');
+      if (!r.ok) return toast(r.msg || '加入队列失败', 'error');
+      toast(r.msg || '已加入队列', 'success');
+      mnLib();
     }
     async function mnLibImport() {
       const kind = state.manga.libKind || 'role';
@@ -14293,7 +14360,7 @@ const app = createApp({
              cvNow, setHandoff, handoffClose, flowPhaseName, flowFee, FLOW_MAIN, pageMain, mainGo,
              // 2026-12-22(第十七批): 算力消耗标识(按钮上写明"本次一共扣多少算力")
              powerUnit, powerCost, powerFee, powerPriceKnown, typePageFee, shortFee,
-             sbAiFee, sbImgFee, sbOrchFee, sbShotsTodoCount, sbAssetImgTodo, sbAssetStat, sbOrchImgTodo, sbFfTodo,
+             sbAiFee, sbImgFee, sbOrchFee, sbShotsTodoCount, sbAssetImgTodo, sbAssetStat, sbAssetsOnly, sbOrchImgTodo, sbFfTodo,
              cvAiFee, cvImgFee, cvImgFeeShort, dsdFeeBadge, dsdOneShotFee, remakeFeeBadge, engSelCost,
              // 2026-12-22(第十二批): 比例统一(画布级全片比例 / 作品级比例锁定)
              cvRatioOpts: CV_RATIO_OPTS, sbRatioLocked, sbRatioCn, sbRatioLockTip,
@@ -14414,6 +14481,7 @@ const app = createApp({
              mnLib, mnLibOpen, mnLibSave, mnLibDel, mnLibImg,
              mnLibToggle, mnLibSelCount, mnLibToProjOpen, mnLibToProjGo,
              mnLibImport, mnLibPullOpen, mnLibPull,
+             mnLibImgTodo, mnLibGenOne, mnLibGenAll,
              mnStatusCn, mnChCn, mnKindCn, mnNovelOpts, mnPresetName,
              mnTick, mnOnEvent,
              // ── 短剧向导(2026-11-25, 带货/探店短剧 3 步向导) ──

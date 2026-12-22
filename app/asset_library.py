@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS lib_assets (
     description TEXT NOT NULL DEFAULT '',
     visual_prompt TEXT NOT NULL DEFAULT '',
     image_path  TEXT NOT NULL DEFAULT '',      -- 统一管理在 data/library/
+    img_task_id INTEGER NOT NULL DEFAULT 0,    -- 基准图在途任务 id(防重复入队/重复扣算力)
     source      TEXT NOT NULL DEFAULT 'manual',
     created_at  INTEGER NOT NULL DEFAULT 0,
     updated_at  INTEGER NOT NULL DEFAULT 0
@@ -66,6 +67,12 @@ class AssetLibrary:
     def _migrate(self):
         with self._conn() as c:
             c.executescript(SCHEMA)
+            # 2026-12-22(第二十一批): 素材库也能出基准图 → 需要在途任务 id 防重复扣算力
+            try:
+                c.execute("ALTER TABLE lib_assets ADD COLUMN img_task_id"
+                          " INTEGER NOT NULL DEFAULT 0")
+            except Exception:  # noqa: BLE001 列已存在
+                pass
 
     # ── 图片入库: 复制进 data/library/ 统一管理, 返回新路径 ──
     def _absorb_image(self, path: str) -> str:
@@ -141,6 +148,51 @@ class AssetLibrary:
                 ' image_path, source, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)',
                 (kind, name, description, visual_prompt, img, source, now, now))
             return int(cur.lastrowid)
+
+    # ══════════ 基准图异步任务(2026-12-22 第二十一批) ══════════
+    @property
+    def img_dir(self) -> str:
+        return self._img_dir
+
+    def mark_img_queued(self, asset_id: int, task_id: int):
+        """基准图任务入队: img_task_id 标记在途, 防重复点击/重复扣算力。"""
+        with self._conn() as c:
+            c.execute('UPDATE lib_assets SET img_task_id=?, updated_at=? WHERE id=?',
+                      (int(task_id), _now(), int(asset_id)))
+
+    def settle_asset_image(self, asset_id: int, task_id: int, status: str, task: dict) -> bool:
+        """基准图任务终态 → 回写 image_path(产物复制进 data/library/ 统一管理)。"""
+        with self._conn() as c:
+            row = c.execute('SELECT * FROM lib_assets WHERE id=?',
+                            (int(asset_id),)).fetchone()
+            item = dict(row) if row else {}
+        if not item or int(item.get('img_task_id') or 0) != int(task_id):
+            return False
+        with self._conn() as c:
+            c.execute('UPDATE lib_assets SET img_task_id=0, updated_at=? WHERE id=?',
+                      (_now(), int(asset_id)))
+        if status != 'done':
+            if status == 'failed':
+                self._log('素材 @%s 基准图生成失败: %s'
+                          % (item.get('name'), str(task.get('error') or '')[:120]))
+            return True
+        try:
+            import json
+            result = json.loads(task.get('result') or '{}')
+        except Exception:   # noqa: BLE001
+            result = {}
+        files = [str(p) for p in (result.get('files') or []) if str(p)]
+        if not (files and os.path.isfile(files[0])):
+            self._log('素材 @%s 基准图任务完成但产物缺失' % item.get('name'))
+            return True
+        img = self._absorb_image(files[0])
+        if not img:
+            return True
+        with self._conn() as c:
+            c.execute('UPDATE lib_assets SET image_path=?, updated_at=? WHERE id=?',
+                      (img, _now(), int(asset_id)))
+        self._log('素材 @%s 基准图就绪: %s' % (item.get('name'), os.path.basename(img)))
+        return True
 
     def delete(self, asset_id: int) -> bool:
         """删一条素材。
