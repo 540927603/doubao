@@ -4781,6 +4781,47 @@ class Bridge:
             return self._series_export.status(int(series_id or 0))
         return self._call(run)
 
+    def sb_series_from_script(self, script_id, series_name: str = '',
+                              profile_id: int = 0) -> dict:
+        """把一个剧本整本变成一部剧(剧集 + 每集一个分镜作品)。
+
+        竞品没有这一步 —— 只能一集一集「转分镜」, 客户做 12 集短剧要点 12 次;
+        这里一次建好: 剧集 + N 集作品, 每集带剧本正文和角色卡定妆照, 接着到
+        剧集工作台点「一键跑完整部剧」, 就从剧本一路走到整剧成片。
+        """
+        def run():
+            sid = int(script_id or 0)
+            if not sid:
+                return {'ok': False, 'msg': '请先选一个剧本'}
+            detail = self._script.detail(sid)
+            if not isinstance(detail, dict):
+                return {'ok': False, 'msg': '剧本读取失败'}
+            sc = detail.get('script') or {}
+            eps = detail.get('episodes') or []
+            if not eps:
+                return {'ok': False, 'msg': '这个剧本还没有集 · 先在剧本页写好每一集'}
+            name = str(series_name or '').strip() or (str(sc.get('title') or '剧本') + ' · 第一季')
+            style = str(sc.get('style') or '').strip()
+            core = self._sb.create_series_from_episodes(
+                name, eps, style, sid, int(profile_id or 0))
+            if not core.get('ok'):
+                return {'ok': False, 'msg': core.get('msg') or '建剧失败'}
+            data = core.get('data') or {}
+            series_id = int(data.get('series_id') or 0)
+            pids = list(data.get('projects') or [])
+            roles = 0
+            for pid in pids:
+                imported = self._sb_import_script_chars(pid, sid)
+                roles += int(imported.get('roles') or 0)
+            data['roles'] = roles
+            bridge_log('剧本 #%d 整本转剧: 剧集 #%d · %d 集 · 角色 %d'
+                       % (sid, series_id, len(pids), roles))
+            return {'ok': True,
+                    'msg': '已把《%s》建成一部剧: 剧集「%s」· %d 集'
+                           % (sc.get('title') or '剧本', name, len(pids)),
+                    'data': data}
+        return self._call(run)
+
     def sb_import_shots_text(self, project_id, text, mode: str = 'replace') -> dict:
         """导入分镜正文(txt)成逐镜分镜(第二十九批)。
 

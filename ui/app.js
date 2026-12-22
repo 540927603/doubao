@@ -890,6 +890,9 @@ const app = createApp({
         editDlg: false, editForm: null,         // 单集编辑弹窗 {id, episode_no, content, summary}
         metaDlg: false, metaForm: null,         // 剧本信息编辑弹窗 {title, char_bible, script_text}
         playDlg: false, playEp: null,           // 集视频预览弹窗(episode 行)
+        // 第三十批: 剧本整本转成一部剧
+        seriesDlg: false, seriesSaving: false,
+        seriesForm: { name: '', profile_id: 0 },
         expandEp: 0,            // 展开正文预览的集 id(0=全部收起)
         busy: false, genBusy: false,
         overlayHide: false,     // 拆剧/角色归纳全屏遮罩是否已手动收起(下次发起自动复位)
@@ -9638,6 +9641,36 @@ const app = createApp({
     // 以前剧本页和分镜页是两条不通的河: 剧本写了 12 集, 到分镜页只能整本重写。
     // 这里把这一集的正文直接带进「新建作品」弹窗, 并带上剧本 id
     // (角色卡定妆照会一并落成角色资产), 选个所属剧集就能建这一集。
+    // 剧本整本转成一部剧(第三十批): 一次建好剧集 + 每一集的分镜作品
+    function scrToSeriesOpen() {
+      const sc = state.scr;
+      const d = sc.detail || {};
+      const eps = d.episodes || [];
+      if (!eps.length) return toast('这个剧本还没有集 · 先在下面写好每一集', 'warn');
+      sc.seriesDlg = true;
+      sc.seriesForm = { name: (((d.script || {}).title || '剧本') + ' · 第一季'), profile_id: 0 };
+      if (!(state.sb.prGroups || []).length) sbLoadProfiles();
+    }
+    async function scrToSeriesGo() {
+      const sc = state.scr;
+      const d = sc.detail || {};
+      const sid = Number((d.script || {}).id || sc.detailId || 0);
+      if (!sid) return toast('剧本 id 取不到', 'warn');
+      sc.seriesSaving = true;
+      const r = await callApi('sb_series_from_script', sid,
+                              sc.seriesForm.name || '',
+                              Number(sc.seriesForm.profile_id || 0));
+      sc.seriesSaving = false;
+      if (!r.ok) return toast(r.msg || '建剧失败', 'error');
+      toast(r.msg || '已建成一部剧', 'success');
+      sc.seriesDlg = false;
+      // 直接跳到剧集工作台, 打开刚建好的这部剧
+      goPage('sb_series');
+      await sbSeriesOvLoad();
+      const ov = state.sb.seriesOv;
+      const hit = (ov.list || []).find(x => Number(x.id) === Number(((r.data || {}).series_id) || 0));
+      if (hit) sbSeriesOvOpen(hit);
+    }
     function scrToStoryboard(ep) {
       const d = state.scr && state.scr.detail;
       const sc = (d && d.script) || {};
@@ -15064,6 +15097,7 @@ const app = createApp({
               sbSeriesOvRename, sbSeriesOvRenameSave, sbSeriesOvDel,
               sbSeriesOvNewEp, sbSeriesPct, sbEpOpen, sbEpOrch,
               sbSeriesMerge, sbSeriesVideoCount, scrToStoryboard,
+              scrToSeriesOpen, scrToSeriesGo,
               sbSeriesOrchStart, sbSeriesOrchStop, sbSeriesOrchPoll,
               sbSeriesExportStart, sbSeriesExportPoll, sbSeriesExportOpenPath,
               sbSiblingsLoad, sbSiblingGo, sbSiblingMove,

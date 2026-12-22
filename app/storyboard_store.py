@@ -1396,6 +1396,38 @@ class StoryboardStore:
             ).fetchall()
             return [dict(r) for r in rows]
 
+    def create_series_from_episodes(self, name: str, episodes: list,
+                                     style: str = '', script_id: int = 0,
+                                     profile_id: int = 0) -> dict:
+        """把一个剧本的各集建成一部剧(第三十批: 剧集 + 每集一个分镜作品)。
+
+        「一个剧本 → 一整部剧」的最后一环。竞品只能一集一集「转分镜」,
+        12 集要点 12 次; 这里一次建齐, 接着就能一键跑完整部剧。
+        episodes: [{episode_no, title, content}]
+        """
+        eps = list(episodes or [])
+        if not eps:
+            return {'ok': False, 'msg': '没有集可以建'}
+        nm = str(name or '').strip()[:MAX_TITLE_LEN] or '一部剧'
+        series_id = self.create_series(nm)
+        pids = []
+        for i, ep in enumerate(eps, 1):
+            try:
+                no = int(ep.get('episode_no') or i)
+            except Exception:   # noqa: BLE001 集号不是数字就按顺序排
+                no = i
+            etitle = str(ep.get('title') or '').strip()
+            content = str(ep.get('content') or '')
+            title = ('第%d集 %s' % (no, etitle)) if etitle else ('第%d集' % no)
+            pid = self.create_project(title, content, str(style or ''), '9:16', False,
+                                      int(script_id or 0), series_id=series_id)
+            pids.append(pid)
+        if int(profile_id or 0):
+            self.apply_prompt_profile_series(series_id, int(profile_id))
+        return {'ok': True, 'msg': '已建成剧集「%s」· %d 集' % (nm, len(pids)),
+                'data': {'series_id': series_id, 'series_name': nm,
+                         'projects': pids, 'episodes': len(pids)}}
+
     def get_series(self, series_id) -> dict:
         with self._conn() as c:
             row = c.execute('SELECT * FROM sb_series WHERE id=?',

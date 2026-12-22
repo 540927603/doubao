@@ -1743,6 +1743,9 @@
                     <div class="vpanel-t"><x-ico n="layers" :s="14"></x-ico>分集列表
                       <span class="right" style="display:flex;gap:10px;align-items:center">
                         <button class="btn sm primary" :disabled="scr.busy" @click="scrBatchSubmit">批量提交未完成</button>
+                        <button class="btn sm" @click="scrToSeriesOpen"
+                                title="把这个剧本整本建成一部剧: 剧集 + 每集一个分镜作品(剧本正文与角色卡定妆照都带过去), 接着就能一键跑完整部剧">
+                          <x-ico n="layers" :s="13"></x-ico>整本转成一部剧</button>
                         <button class="btn sm" :disabled="scr.busy" @click="scrMerge">合并成片</button>
                       </span></div>
                     <div class="scr-eps" style="margin-top:8px">
@@ -2897,6 +2900,26 @@
             <template #footer>
               <button class="btn" @click="scr.editDlg=false">取消</button>
               <button class="btn primary" :disabled="scr.busy" @click="scrEditEpSave">保存</button>
+            </template>
+          </x-modal>
+          <!-- ── 弹窗: 剧本整本转成一部剧(第三十批) ──
+               「一个剧本 → 一整部剧」的最后一环: 一次建好剧集 + 每一集的分镜作品,
+               接着到剧集工作台点「一键跑完整部剧」就一路走到整剧成片。 -->
+          <x-modal v-model="scr.seriesDlg" title="整本转成一部剧" width="560px">
+            <div class="vhint">把「<b>{{ ((scr.detail || {}).script || {}).title || '' }}</b>」的
+              <b>{{ ((scr.detail || {}).episodes || []).length }}</b> 集一次性建成
+              <b>一个剧集 + 每集一个分镜作品</b>(剧本正文与角色卡定妆照都带过去)。<br>
+              建好之后去「剧集工作台」点「一键跑完整部剧」, 就从剧本一路走到整剧成片。</div>
+            <label class="field mt12"><span class="lb hud">剧集名 <i class="opt">一部剧 = 一个剧集</i></span>
+              <input class="inp" v-model="scr.seriesForm.name" maxlength="60"
+                     placeholder="如: 都市甜宠 · 第一季"></label>
+            <label class="field mt12"><span class="lb hud">题材 <i class="opt">可选 · 整套套上: 画面风格 + 角色/场景/道具基准图模板 + 首帧/视频提示词前后缀</i></span>
+              <x-select v-model="scr.seriesForm.profile_id" :options="sbThemeOpts"
+                        placeholder="不指定(后面在剧集工作台再定)"></x-select></label>
+            <template #footer>
+              <button class="btn ghost" @click="scr.seriesDlg=false">取消</button>
+              <button class="btn primary" :disabled="scr.seriesSaving" @click="scrToSeriesGo">
+                <span v-if="scr.seriesSaving" class="spin"></span>{{ scr.seriesSaving ? '建集中…' : '建集并建齐每一集' }}</button>
             </template>
           </x-modal>
           <x-modal v-model="scr.metaDlg" title="剧本信息" width="600px">
