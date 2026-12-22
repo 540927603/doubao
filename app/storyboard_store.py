@@ -565,6 +565,97 @@ def _match_asset_prefix(name: str, assets: dict):
     return a, name[len(aname):]
 
 
+# ── 分镜正文导入 / 全篇编辑(2026-12-23 第二十九批) ──
+# 竞品同款「导入分镜」: 客户拿一份写好的分镜脚本(txt) → 拆段 → 落成分镜表。
+# 认三种段标记(竞品主要用第一种):
+#   ### 第1段 [00:00-00:10]   ← 带空格的 '### ' + 行首(竞品口径)
+#   ### S01                   ← 产物命名式段号
+#   第1段                     ← 没有 '### ' 时的回退
+# 一段 = 一镜: 段正文 → 画面描述 + 视觉提示词; 「台词: xxx」行 → 台词栏;
+# 方括号里的时间区间 → 单镜时长; 正文里出现的景别/运镜词 → 景别/运镜。
+SEG_HEAD_RE = re.compile(r'(?m)^###[ \t]+(.*)$')
+SEG_FALLBACK_RE = re.compile(r'(?m)^(?=第\s*\d+\s*段)')
+SEG_TIME_RE = re.compile(r'[\[\(（]?(\d{1,2}):(\d{2})\s*[-–—~至]\s*(\d{1,2}):(\d{2})')
+SEG_DIALOG_RE = re.compile(r'^(?:台词|对白|旁白|独白|内心)\s*[:：]\s*(.+)$')
+SEG_SIZE_KEYS = ('特写', '近景', '中景', '全景', '远景', '空镜')
+SEG_CAM_KEYS = ('固定', '推镜', '拉镜', '摇镜', '移镜', '跟拍', '手持')
+
+
+def split_storyboard_segments(text) -> list:
+    """把一份分镜正文拆成段列表。
+
+    返回 [{no, shot_no, head, body, duration, size, camera, dialogue}]。
+    解析不出来(没有段标记)就返回空列表 —— 调用方据此提示用户改格式。
+    """
+    t = str(text or '').replace('\r\n', '\n').replace('\r', '\n')
+    if not t.strip():
+        return []
+    chunks = []
+    if SEG_HEAD_RE.search(t):
+        pieces = SEG_HEAD_RE.split(t)
+        # pieces = [前言, 标题1, 正文1, 标题2, 正文2, ...](标题是捕获组)
+        for i in range(1, len(pieces) - 1, 2):
+            chunks.append((pieces[i].strip(), pieces[i + 1].strip()))
+    else:
+        # 没有 '### ' 时才回退到行首「第X段」; 连它都没有 → 根本不是分镜正文
+        if not SEG_FALLBACK_RE.search(t):
+            return []
+        for p in SEG_FALLBACK_RE.split(t):
+            p = p.strip()
+            if not p:
+                continue
+            lines = p.split('\n')
+            head = lines[0].strip()
+            if not re.match(r'^第\s*\d+\s*段', head):
+                continue      # 段标记之前那段引子, 丢掉
+            chunks.append((head, '\n'.join(lines[1:]).strip()))
+    out = []
+    idx = 0
+    for head, body in chunks:
+        if not head and not body:
+            continue
+        idx += 1
+        no = idx
+        m = re.search(r'第\s*(\d+)\s*段', head)
+        if m:
+            no = int(m.group(1))
+        else:
+            m = re.search(r'[Ss]\s*0*(\d+)', head)
+            if m:
+                no = int(m.group(1))
+        dur = 0.0
+        mt = SEG_TIME_RE.search(head)
+        if mt:
+            s = int(mt.group(1)) * 60 + int(mt.group(2))
+            e = int(mt.group(3)) * 60 + int(mt.group(4))
+            if e > s:
+                dur = float(e - s)
+        probe = (head + '\n' + body[:200])
+        size = ''
+        for k in SEG_SIZE_KEYS:
+            if k in probe:
+                size = k
+                break
+        cam = ''
+        for k in SEG_CAM_KEYS:
+            if k in probe:
+                cam = k
+                break
+        dlg = ''
+        keep = []
+        for line in body.split('\n'):
+            md = SEG_DIALOG_RE.match(line.strip())
+            if md:
+                if not dlg:
+                    dlg = md.group(1).strip()
+                continue
+            keep.append(line)
+        body2 = '\n'.join(keep).strip() or head
+        out.append({'no': no, 'shot_no': 'S%d' % no, 'head': head, 'body': body2,
+                    'duration': dur, 'size': size, 'camera': cam, 'dialogue': dlg})
+    return out
+
+
 class StoryboardStore:
     """分镜工作台本地存储。sqlite 连接每次现开(与队列/剧本存储同范式)。"""
 
@@ -1864,6 +1955,63 @@ class StoryboardStore:
             return [dict(r) for r in c.execute(
                 'SELECT * FROM sb_shots WHERE project_id=? ORDER BY id',
                 (project_id,)).fetchall()]
+
+    # ══════════ 分镜正文导入 / 全篇编辑(第二十九批) ══════════
+    def import_shots_from_text(self, project_id, text, mode: str = 'replace') -> dict:
+        """把一份分镜正文导入成分镜表(客户自带分镜脚本 → 一部剧的第一集)。"""
+        pid = int(project_id or 0)
+        segs = split_storyboard_segments(text)
+        if not segs:
+            return {'ok': False,
+                    'msg': '没识别到分段标记(用 ### 第X段 / ### S01 / 第X段 任意一种)'}
+        old = self.list_shots(pid)
+        replace = str(mode or 'replace') == 'replace'
+        keep = 0 if replace else len(old)
+        if keep + len(segs) > MAX_SHOTS:
+            return {'ok': False,
+                    'msg': '导入 %d 段会超过单作品 %d 镜上限(%d 镜 + %d 段)'
+                           % (len(segs), MAX_SHOTS, keep, len(segs))}
+        if replace:
+            done = [s for s in old if str(s.get('video_path') or '').strip()]
+            if done:
+                return {'ok': False,
+                        'msg': '这一集已有 %d 镜出过片, 整体覆盖会把成片弄丢; '
+                               '请先删掉这些镜再导入' % len(done)}
+            with self._conn() as c:
+                c.execute('DELETE FROM sb_shots WHERE project_id=?', (pid,))
+        added = 0
+        for s in segs:
+            body = str(s.get('body') or '')
+            desc = ' '.join(body.split())[:MAX_SHOT_DESC]
+            self.add_shot(pid, {
+                'shotNo': str(s.get('shot_no') or ('S%d' % (added + 1))),
+                'size': str(s.get('size') or '中景'),
+                'duration': float(s.get('duration') or DEFAULT_SHOT_SECONDS),
+                'camera': str(s.get('camera') or '固定'),
+                'description': desc,
+                'visualPrompt': body[:MAX_SHOT_PROMPT],
+                'dialogue': str(s.get('dialogue') or '')[:MAX_DIALOGUE],
+            })
+            added += 1
+        return {'ok': True, 'msg': '已导入 %d 镜' % added,
+                'data': {'added': added, 'segments': len(segs),
+                         'replaced': len(old) if replace else 0}}
+
+    def shots_to_text(self, project_id) -> str:
+        """当前分镜导出成分镜正文(全篇编辑用; 与导入同一套格式, 能原样导回去)。"""
+        out = []
+        for s in self.list_shots(project_id):
+            out.append(('### %s %s %s' % (str(s.get('shot_no') or ''),
+                                        str(s.get('size') or ''),
+                                        str(s.get('camera') or ''))).strip())
+            dlg = str(s.get('dialogue') or '').strip()
+            if dlg:
+                out.append('台词: ' + dlg)
+            body = str(s.get('visual_prompt') or s.get('description') or '').strip()
+            if body:
+                out.append(body)
+            out.append('')
+        return '\n'.join(out)
 
     def add_shot(self, project_id, row: dict) -> int:
         with self._conn() as c:

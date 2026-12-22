@@ -4781,6 +4781,28 @@ class Bridge:
             return self._series_export.status(int(series_id or 0))
         return self._call(run)
 
+    def sb_import_shots_text(self, project_id, text, mode: str = 'replace') -> dict:
+        """导入分镜正文(txt)成逐镜分镜(第二十九批)。
+
+        客户自带一份写好的分镜脚本 → 拆段 → 落成分镜表, 后面照常出片。
+        已经出过片的镜不会被覆盖(覆盖会把成片弄丢)。
+        """
+        def run():
+            r = self._sb.import_shots_from_text(int(project_id or 0),
+                                                str(text or ''),
+                                                str(mode or 'replace'))
+            if not r.get('ok'):
+                return {'ok': False, 'msg': r.get('msg') or '导入失败'}
+            return r
+        return self._call(run)
+
+    def sb_shots_to_text(self, project_id) -> dict:
+        """当前分镜导出成分镜正文(全篇编辑用; 与导入同一套格式)。"""
+        def run():
+            return self._script_exec(
+                lambda: {'text': self._sb.shots_to_text(int(project_id or 0))})
+        return self._call(run)
+
     def sb_series_orch_start(self, series_id, engine: str = 'doubao',
                              account_key: str = '', auto_jy: bool = True,
                              auto_merge: bool = True, gen_assets: bool = True,

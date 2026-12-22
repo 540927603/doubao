@@ -4398,6 +4398,12 @@
                       <x-ico n="image" :s="13"></x-ico>{{ sb.ffBusy ? '出图中…' : '一键首帧' }}
                       <span v-if="sbFfTodo()" class="btn-fee fee-dou lg">免费 · 占豆包额度</span></button>
                     <button class="btn sm" @click="sbShotOpen()"><x-ico n="plus" :s="13"></x-ico>添加分镜</button>
+                    <button class="btn sm" @click="sbSegOpen('import')"
+                            title="把一份写好的分镜脚本(txt)导入成逐镜分镜: 认 ### 第X段 / ### S01 / 第X段 三种段标记">
+                      <x-ico n="download" :s="13"></x-ico>导入分镜</button>
+                    <button class="btn sm" @click="sbSegOpen('edit')"
+                            title="把这一集的分镜导出成整篇文本, 在一个框里改完再导回去">
+                      <x-ico n="pen" :s="13"></x-ico>全篇编辑</button>
                     <button class="btn sm" @click="sbReverseOpen" :disabled="sb.reverseBusy"
                             title="看片拆解出镜头描述, 落成分镜表(按次计费, 失败自动退款)">
                       <x-ico n="film" :s="13"></x-ico>{{ sb.reverseBusy ? '拆解中…' : '视频反推剧本' }}<span v-if="!sb.reverseBusy" class="btn-fee fee-pow lg">{{ shortFee('remake') }}</span></button>
@@ -5047,6 +5053,34 @@
               <button class="btn primary" :disabled="!sb.prCurrent"
                       @click="sb.prCurrent && sbPromptApply(sb.prCurrent)"
                       title="把这套方案的 slot 应用到当前作品">应用到本作品</button>
+            </template>
+          </x-modal>
+
+          <!-- ── 弹窗: 分镜正文导入 / 全篇编辑(第二十九批) ──
+               客户自带一份写好的分镜脚本 → 拆段 → 落成分镜表; 或者把现有分镜
+               导出成整篇文本, 在一个框里改完再导回去。 -->
+          <x-modal v-model="sb.segDlg" title="分镜正文导入 / 全篇编辑" width="780px">
+            <div class="sb-seg">
+            <div class="vhint">认三种段标记, 认到就拆镜:
+              <b>### 第1段 [00:00-00:10]</b>(推荐, 与竞品同款) · <b>### S01</b> · <b>第1段</b>。<br>
+              段正文 → 画面描述 + 视觉提示词; <b>台词: xxx</b> 行 → 台词栏;
+              方括号里的时间区间 → 单镜时长(4~15 秒); 正文里的景别/运镜词 → 景别/运镜。<br>
+              已经出过片的镜不会被删 —— 删了成片就丢了。</div>
+            <textarea class="inp mt8" rows="14" v-model="sb.segText" spellcheck="false"
+                      @input="sbSegPreview()"
+                      placeholder="### 第1段 [00:00-00:15]&#10;她推开门, 手里攥着一枚旧怀表。&#10;台词: 这是谁的手表?&#10;&#10;### 第2段 [00:15-00:30]&#10;特写: 怀表在掌心跳动。"></textarea>
+            <div class="vrow mt8">
+              <span class="chip" v-if="sb.segCount">识别到 {{ sb.segCount }} 段</span>
+              <span class="chip" v-if="sb.segText && !sb.segCount" style="color:var(--bad-t)">没识别到分段标记</span>
+              <span class="spacer"></span>
+              <button class="btn sm" @click="sbSegPickFile"><x-ico n="file" :s="13"></x-ico>选文件</button>
+              <button class="btn sm ghost" @click="sbSegLoadCurrent">载入当前分镜</button>
+            </div>
+            </div>
+            <template #footer>
+              <button class="btn ghost" @click="sb.segDlg=false">关闭</button>
+              <button class="btn" :disabled="!sb.segCount" @click="sbSegImport('append')">追加到末尾</button>
+              <button class="btn primary" :disabled="!sb.segCount" @click="sbSegImport('replace')">导入(覆盖现有分镜)</button>
             </template>
           </x-modal>
 

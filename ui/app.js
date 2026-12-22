@@ -677,6 +677,8 @@ const app = createApp({
                  image_path: '', identity_ref: '' },
         vImgBusy: {},
         sDlg: false, sSaving: false,
+        // 第二十九批: 分镜正文导入 / 全篇编辑
+        segDlg: false, segText: '', segCount: 0, segMode: 'import',
         sForm: { id: 0, shot_no: '', size: '中景', duration: 15, camera: '固定',
                  description: '', visual_prompt: '', dialogue: '', refs: [] },
         sRefField: 'visual_prompt',   // @引用芯片插入的目标字段(画面描述/视觉提示词)
@@ -10399,6 +10401,56 @@ const app = createApp({
       await sbSeriesOvLoad();
       await sbSeriesLoad();
     }
+    // ── 分镜正文导入 / 全篇编辑(第二十九批) ──
+    function sbSegOpen(mode) {
+      const sb = state.sb;
+      if (!sb.id) return toast('先打开一个作品', 'warn');
+      sb.segDlg = true;
+      sb.segMode = mode || 'import';
+      if (mode === 'edit') sbSegLoadCurrent();
+      else sbSegPreview();
+    }
+    function sbSegPreview() {
+      const sb = state.sb;
+      const txt = sb.segText || '';
+      const a = txt.match(/^###[ \t]+/gm);
+      const b = txt.match(/^第\s*\d+\s*段/gm);
+      sb.segCount = (a && a.length) ? a.length : ((b && b.length) ? b.length : 0);
+    }
+    async function sbSegPickFile() {
+      const r = await callApi('pick_text_file');
+      if (!r.ok) return;
+      const txt = r.data && (r.data.text || r.data.content || '');
+      if (!txt) return toast('文件是空的', 'warn');
+      state.sb.segText = txt;
+      sbSegPreview();
+      toast('已读入文件, 核对段数后点导入', 'success');
+    }
+    async function sbSegLoadCurrent() {
+      const sb = state.sb;
+      const r = await callApi('sb_shots_to_text', sb.id);
+      if (!r.ok) return toast(r.msg || '读取失败', 'error');
+      sb.segText = (r.data && r.data.text) || '';
+      sbSegPreview();
+    }
+    async function sbSegImport(mode) {
+      const sb = state.sb;
+      if (!sb.segCount) return toast('没识别到分段标记', 'warn');
+      const yes = await askConfirm({
+        title: mode === 'replace' ? '覆盖导入' : '追加导入', okText: '导入',
+        message: (mode === 'replace'
+                  ? '这一集现有的分镜会被这份正文替换。'
+                  : '这份正文会追加到现有分镜后面。')
+                 + '\n识别到 ' + sb.segCount + ' 段。\n'
+                 + '已经出过片的镜不会被删(删了成片就丢了)。'
+      });
+      if (!yes) return;
+      const r = await callApi('sb_import_shots_text', sb.id, sb.segText, mode);
+      if (!r.ok) return toast(r.msg || '导入失败', 'error');
+      toast(r.msg || '已导入', 'success');
+      sb.segDlg = false;
+      await sbLoadDetail(sb.id);
+    }
     // 整剧交付包导出(第二十八批): 成片/镜头信息/资产图/剧本 打一个 zip
     async function sbSeriesExportStart() {
       const ov = state.sb.seriesOv;
@@ -15025,6 +15077,7 @@ const app = createApp({
              sbLoadProfiles, sbPromptGroup, sbPromptRows, sbPromptBuiltin, sbPromptCommonName,
              sbPromptCopy, sbPromptApplySeries, sbSeriesCtxId,
              sbSeriesThemeOpen, sbThemeGroups, sbThemeApplied, sbSeriesThemeApply, sbThemeOpts,
+             sbSegOpen, sbSegPreview, sbSegPickFile, sbSegLoadCurrent, sbSegImport,
              sbVariantOpen, sbVariantNew, sbVariantSave, sbVariantEdit, sbVariantDel,
              sbVariantGenImg, sbVariantPickImg, sbVariantLockIdentity, sbVariantRange,
               sbThumb, sbVThumb, sbShotRefsOf, sbNextNo, sbShotAssets, sbViewModeSet,
