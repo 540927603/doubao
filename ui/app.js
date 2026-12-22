@@ -198,6 +198,11 @@ const SB_CAM_OPTS = SB_CAMERAS.map(v => ({ value: v, label: v }));
 const SB_PREV_FRAME = '@上一镜头尾帧';   // 尾帧引用令牌(storyboard_store.PREV_FRAME_TOKEN 同款)
 // 作品比例只开竖/横两档(与剪映草稿 1080x1920 / 1920x1080、store 白名单同口径)
 const SB_RATIO_OPTS = [{ value: '9:16', label: '9:16 竖屏' }, { value: '16:9', label: '16:9 横屏' }];
+// 2026-12-22(第十二批): 画布级"全片比例" —— 分镜画布以前没有比例设置,
+//   逐镜发布直接沿用通用豆包视频页表单的当前比例(默认 16:9 横屏), 于是同一个客户
+//   在「剧本分镜」出的是 9:16 竖屏、在「分镜画布」出的是 16:9 横屏, 全片比例对不上。
+//   现在画布自己有一个比例, 预览发起 / 逐镜批量发布都用它 → 全片统一。
+const CV_RATIO_OPTS = [{ value: '9:16', label: '9:16 竖屏' }, { value: '16:9', label: '16:9 横屏' }];
 
 // ── 分镜工作台增强(2026-11-26, 映刻 story-workbench 同款思路移植) ──
 // 画面风格预设(datalist 联想, 不替换自由输入; 点输入框可见候选)
@@ -763,6 +768,7 @@ const app = createApp({
         title: '',               // 画布名称(列表区分用)
         global: '',              // 全局提示词(风格/主题/氛围)
         style: '',               // 全局画面风格(2026-11-06 P1-2, 服务端拼进全片提示词)
+        ratio: '9:16',           // 2026-12-22(第十二批): 全片比例(本机设置, 每一镜都按它生成)
         nodes: [],               // 镜头节点(数组顺序 = 分镜顺序, x/y 只是画布摆放)
         chars: [],               // 角色卡 [{id,type,name,desc,img}]
         view: { x: 40, y: 20, z: 1 },   // 画布视口(平移+缩放)
@@ -5866,6 +5872,7 @@ const app = createApp({
         cvBatchPublish();
       };
       return { no: no, total: FLOW_MAIN.length, title: title, tip: tip, fee: fee, feeKind: feeKind,
+               ratio: (cv.ratio || '9:16'),
                state: no >= 4 ? 'doing' : 'todo', stateText: stateText,
                actText: actText, act: act };
     }
@@ -6366,8 +6373,10 @@ const app = createApp({
     // 下载成本机文件 → 按本机路径挂参考图(豆包传站端临时直链, H3 传服务端临时文件名)
     function cvApplyToVideoForm(d) {
       engSelOpen({
-        title: '分镜画布',
+        title: '分镜画布 · 全片 ' + ((state.cv && state.cv.ratio) || '9:16'),
         prompt: d.prompt || '',
+        // 2026-12-22(第十二批): 比例跟着画布走, 不再沿用通用视频页表单的当前比例
+        ratio: (state.cv && state.cv.ratio) || '9:16',
         go: () => cvApplyPick('doubao', d),
         goH3: () => cvApplyPick('h3', d),
         goH3s: () => cvApplyPick('h3s', d),      // 云端Seedance 2.0 fast(2026-11-27)
@@ -6384,6 +6393,8 @@ const app = createApp({
       const _cvNodes = (state.cv && state.cv.nodes) || [];
       const _cvIdx = (d && d.id != null) ? _cvNodes.findIndex(n => n.id === d.id) : -1;
       const shotLabel = (_cvIdx >= 0) ? ('第 ' + (_cvIdx + 1) + ' / ' + _cvNodes.length + ' 镜 ') : '';
+      // 2026-12-22(第十二批): 全片比例只有一个来源 = 画布的 ratio(默认 9:16 竖屏)
+      const _cvRatio = (state.cv && state.cv.ratio) || '9:16';
       let items = [];
       if ((d.images || []).length) {
         const r = await callApi('canvas_download_images', d.images);
@@ -6392,6 +6403,7 @@ const app = createApp({
       }
       if (engine === 'h3') {
         const f = state.typeForms.ai_h3;
+        f.ratio = _cvRatio;            // 2026-12-22(第十二批): 全片统一比例
         const kept = items.slice(0, 8);
         f.prompt = renumberAtImages(d.prompt || '', kept.map((_, i) => i + 1));
         f.refImages = kept.map(it => ({ path: it.local, name: '画布参考_' + it.name + '.png', url: '' }));
@@ -6404,6 +6416,7 @@ const app = createApp({
       if (engine === 'h3s') {
         // 云端Seedance 2.0 fast: 只收图(≤9), 比例多 1:1, 时长固定 15 秒
         const f = state.typeForms.ai_h3s;
+        f.ratio = _cvRatio;            // 2026-12-22(第十二批): 全片统一比例
         const kept = items.slice(0, 9);
         f.prompt = renumberAtImages(d.prompt || '', kept.map((_, i) => i + 1));
         f.refImages = kept.map(it => ({ path: it.local, name: '画布参考_' + it.name + '.png', url: '' }));
@@ -6417,6 +6430,7 @@ const app = createApp({
         // 云端模型族(2.5/2.6/HappyWan/PixVerse V7): 只收图, 比例多 1:1, 时长按各模型档位
         const c = LJ_ENG[engine];
         const f = state.typeForms[c.type];
+        f.ratio = _cvRatio;            // 2026-12-22(第十二批): 全片统一比例
         const kept = items.slice(0, c.maxImg);
         f.prompt = renumberAtImages(d.prompt || '', kept.map((_, i) => i + 1));
         f.refImages = kept.map(it => ({ path: it.local, name: '画布参考_' + it.name + '.png', url: '' }));
@@ -6427,6 +6441,7 @@ const app = createApp({
         return true;
       }
       const f = state.typeForms.video;
+      f.ratio = _cvRatio;              // 2026-12-22(第十二批): 全片统一比例(不再随视频页表单漂移)
       f.prompt = renumberAtImages(d.prompt || '', items.map((_, i) => i + 1));
       f.refImages = items.map(it => ({ path: it.local, name: '画布参考_' + it.name + '.png', url: '' }));
       for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
@@ -6458,7 +6473,7 @@ const app = createApp({
           prompt: '每镜一条独立任务(自包含提示词 + 本镜参考图), 队列串行生成, 出片自动下载到本机。'
                   + '选豆包=占账号额度可选清晰度; 选 H3=按次计费, 提交撞限流自动等待重试。',
           accountModes: true,                      // 豆包账号模式选择(多号轮换/单号排队)
-          ratio: (state.typeForms.video && state.typeForms.video.ratio) || '16:9',
+          ratio: (state.cv && state.cv.ratio) || '9:16',
           go: (res, acc) => cvBatchPublishGo(shots, 'doubao', res, acc),
           goH3: () => cvBatchPublishGo(shots, 'h3', '', null),
           goH3s: () => cvBatchPublishGo(shots, 'h3s', '', null),
@@ -6499,11 +6514,10 @@ const app = createApp({
         if (!yes) return;
       }
       const ljc2 = LJ_ENG[engine] || null;
-      const form = ljc2 ? state.typeForms[ljc2.type]
-                 : engine === 'h3s25' ? state.typeForms.ai_h3s25
-                 : engine === 'h3s' ? state.typeForms.ai_h3s
-                 : engine === 'h3' ? state.typeForms.ai_h3 : state.typeForms.video;
-      const ratio = (form && form.ratio) || '16:9';
+      // 2026-12-22(第十二批): 比例只有一个来源 = 画布的"全片比例"(默认 9:16 竖屏)。
+      //   原来读通用豆包视频页表单的当前比例(默认 16:9 横屏) → 同一客户在剧本分镜出竖屏、
+      //   在画布出横屏, 全片比例对不上。
+      const ratio = (state.cv && state.cv.ratio) || '9:16';
       const account = (engine === 'h3' || engine === 'h3s' || ljIs(engine)) ? '' : engAccKeyOf(acc, '');
       const duration = ljc2 ? ljDur(engine)
                       : engine === 'h3s25' ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
@@ -9955,12 +9969,36 @@ const app = createApp({
           sbList();
         });
     }
+    // 2026-12-22(第十二批): 作品比例"全片锁定" ——
+    //   客户反馈"三个分镜生成的视频, 有竖屏有横屏"。根因: 作品头的比例随时能改,
+    //   改完只影响**之后**新发起的镜, 已经出片的镜保持旧比例 → 同一个作品出现两种比例。
+    //   现在只要有镜已经出片 / 在队列里, 比例就锁死: 界面改成只读, 保存也拦一道。
+    function sbRatioLocked() {
+      const shots = (state.sb && state.sb.shots) || [];
+      return shots.filter(s => s.status === 'done' || s.status === 'queued'
+                            || s.status === 'processing').length;
+    }
+    function sbRatioCn() {
+      const r = ((state.sb && state.sb.proj && state.sb.proj.ratio)
+                 || (state.sb && state.sb.form && state.sb.form.ratio) || '9:16');
+      return r === '16:9' ? '16:9 横屏' : '9:16 竖屏';
+    }
+    function sbRatioLockTip() {
+      const n = sbRatioLocked();
+      if (!n) return '全片统一这个比例, 每一镜都按它生成';
+      return ('已有 ' + n + ' 镜按 ' + sbRatioCn() + ' 生成, 改比例会造成全片不一致; 如需换比例请新建作品');
+    }
     // 工作台头部保存(标题/风格/比例/黑屏起手, 剧本正文弹窗也走这里)
     async function sbProjSaveHead() {
       const sb = state.sb;
       const f = sb.form;
       const title = (f.title || '').trim();
       if (!title) return toast('作品名称不能为空', 'warn');
+      // 2026-12-22(第十二批): 已出片的作品不许改比例(防同一作品出现两种比例)
+      const curRatio = (sb.proj && sb.proj.ratio) || '';
+      if (curRatio && f.ratio && f.ratio !== curRatio && sbRatioLocked() > 0) {
+        return toast(sbRatioLockTip(), 'warn');
+      }
       if ((f.style || '').length > 200) return toast('画面风格最长 200 字', 'warn');
       if ((f.script_text || '').length > 10000) return toast('剧本文案最长 10000 字', 'warn');
       sb.saving = true;
@@ -10936,7 +10974,7 @@ const app = createApp({
     //    均由 bridge 直接入队并保持分镜行关联, 终态统一回写) ──
     async function sbShotVideo(s) {
       engSelOpen({
-        title: '分镜 ' + (s.shot_no || '') + ' · 发起视频',
+        title: '分镜 ' + (s.shot_no || '') + ' · 发起视频(全片 ' + sbRatioCn() + ')',
         prompt: (s.visual_prompt || s.description || '').trim(),
         ratio: (state.sb.proj && state.sb.proj.ratio) || '',
         go: (res) => sbShotVideoGo(s, 'doubao', res),
@@ -10968,7 +11006,7 @@ const app = createApp({
                                : ('按次计费 ' + unit + ' 算力/次');
           const yes = await askConfirm({ title: '发起视频(' + nm + ')', okText: '发起',
             message: '把分镜发到 ' + nm + '视频队列, ' + billText
-                   + ', 不占豆包账号额度。确认发起?' });
+                   + ', 不占豆包账号额度。\n本作品全片统一 ' + sbRatioCn() + ', 每一镜都按它生成。确认发起?' });
           if (!yes) return;
         }
         const duration = ljc ? ljDur(engine)
@@ -10986,7 +11024,7 @@ const app = createApp({
       if (!n) return toast('没有可发起的分镜(草稿/失败状态)', 'warn');
       // 发起前全量体检(免费): 有问题先弹体检报告, 通过后再选引擎
       sbCheckGate(() => engSelOpen({
-        title: '批量发起 ' + n + ' 镜视频',
+        title: '批量发起 ' + n + ' 镜视频(全片 ' + sbRatioCn() + ')',
         prompt: '',
         accountModes: true,                        // 豆包账号模式选择(多号轮换/单号排队)
         ratio: (sb.proj && sb.proj.ratio) || '',
@@ -11014,6 +11052,7 @@ const app = createApp({
       const accText = (engine === 'h3' || engine === 'h3s' || ljc) ? '' : engAccModeText(acc, n);
       askConfirm({ title: '批量发起视频', okText: '发起 ' + n + ' 镜',
         message: '把 ' + n + ' 个草稿/失败分镜逐镜发到' + engName + '视频队列?' + accText
+                 + '\\n本作品全片统一 ' + sbRatioCn() + ', 每一镜都按它生成(不会出现一镜竖屏一镜横屏)'
                  + '\n队列串行生成, 每镜一条任务'
                  + ((engine === 'h3' || engine === 'h3s' || ljc)
                     ? (ljc
@@ -11761,20 +11800,33 @@ const app = createApp({
       //     3) 收费角标统一三档: 免费 / 用豆包额度 / 扣算力;
       //     4) 跨页步骤标明"在左侧菜单「短剧/漫剧制作 → 剧本分镜」里操作"。
       //   状态全部来自真实数据(小说 / 大纲 / 章节 / 作品 / 分镜), 不写死。
-      const stages = [
-        { key: 'write', no: '阶段①', title: '写剧本',
+      // 2026-12-22(第十二批): 流程面板**按页签分开** ——
+      //   原来 7 步面板在「写小说 / 漫剧作品 / 剧本资产库」三个页签上一直显示,
+      //   客户在「剧本资产库」里看到的却是「第 1/7 步 写小说设定」, 跟当前操作完全对不上。
+      //   现在: 写小说页签只显示写剧本 3 步, 漫剧作品页签只显示做分镜成片 4 步,
+      //   剧本资产库不是流程中的一步 → 不显示流程面板(改成一句定位说明)。
+      const renum = (arr) => arr.map((s, i) => Object.assign({}, s, { no: i + 1 }));
+      const ALL_STAGES = [
+        { key: 'write', no: '阶段①', title: '写剧本', tab: 'novel',
           hint: '写设定 / 排大纲 / 写正文 —— 编辑全免费, AI 生成花你自己豆包号的额度(不扣服务器算力)',
-          steps: S.slice(0, 3) },
-        { key: 'make', no: '阶段②', title: '做分镜成片',
+          steps: renum(S.slice(0, 3)) },
+        { key: 'make', no: '阶段②', title: '做分镜成片', tab: 'works',
           hint: '拆镜免费, AI 分镜扣算力, 逐镜视频走豆包号额度 —— 后面 3 步都在「剧本分镜」工作台里做',
-          steps: S.slice(3) }
+          steps: renum(S.slice(3)) }
       ];
-      // 「现在该做什么」: 取第一个没做完的步骤(正在做的排在最前)
+      const stages = ALL_STAGES.filter(x => x.tab === (mg.tab || 'novel'));
+      const stageSteps = stages.length ? stages[0].steps : [];
+      // 「现在该做什么」: 取当前页签里第一个没做完的步骤
       let cur = null;
-      for (const s of S) { if (s.state !== 'done') { cur = s; break; } }
-      if (!cur) cur = S[S.length - 1];
+      for (const s of stageSteps) { if (s.state !== 'done') { cur = s; break; } }
+      if (!cur && stageSteps.length) cur = stageSteps[stageSteps.length - 1];
+      if (!cur) {
+        return { stages: [], cur: { no: 0, total: 0, title: '剧本资产库', tip: '', state: 'todo',
+                                    stateText: '', where: '', phase: 0, phaseName: '',
+                                    actText: '', act: null, act2Text: '', act2: null } };
+      }
       const c = {
-        no: cur.no, total: S.length, title: cur.title, tip: cur.desc,
+        no: cur.no, total: stageSteps.length, title: cur.title, tip: cur.desc,
         state: cur.state, stateText: cur.stateText, where: cur.where || '',
         phase: cur.phase || 0, phaseName: cur.phase ? flowPhaseName(cur.phase) : '',
         actText: cur.actText || '', act: cur.act,
@@ -13782,6 +13834,8 @@ const app = createApp({
              sbStepNow, sbGoPrev, sbSplitCount,
              // 2026-12-22(第十一批): 全站统一的流程条 / 跨页接力
              cvNow, setHandoff, handoffClose, flowPhaseName, flowFee, FLOW_MAIN,
+             // 2026-12-22(第十二批): 比例统一(画布级全片比例 / 作品级比例锁定)
+             cvRatioOpts: CV_RATIO_OPTS, sbRatioLocked, sbRatioCn, sbRatioLockTip,
              rbCanvasSubmit, rbCanvasTick, rbOptRun, loadRbTasks,
              loadPowerSummary, loadPowerLogs, powerLogReset, powerBizText, powerAiText, powerPrice,
              // 2026-12-20: 云端视频模型族(时长档位下拉/统一取值)

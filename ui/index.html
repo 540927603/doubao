@@ -179,6 +179,24 @@
   .sb-step.on { border-color: rgba(0, 229, 192, .58); background: rgba(0, 229, 192, .10); }
   .sb-step.on .no { background: linear-gradient(140deg, #2ee6a8, #22b8ff); }
   html[data-theme="light"] .sb-step.on { border-color: rgba(124, 92, 240, .5); background: #f5f0ff; }
+  /* ═══ 2026-12-22 第十二批: 比例统一 / 短剧漫剧与带货探店两页深度整理 ═══ */
+  /* 画布工具栏多一列「全片比例」(原来只有 名称 / 全局提示词 / 操作 三列) */
+  .cv-toolbar { grid-template-columns: 220px 132px 1fr auto; }
+  @media (max-width: 1180px) { .cv-toolbar { grid-template-columns: 1fr 1fr; } }
+  /* 带货/探店向导: 什么时候该走这里(定位说明) */
+  .dsd-where { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin: 0 0 12px; padding: 10px 13px; border-radius: 12px;
+    border: 1px solid rgba(56, 189, 248, .28); background: rgba(56, 189, 248, .06); }
+  .dsd-where .dw-tag { font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+    color: #06202c; background: #22b8ff; white-space: nowrap; }
+  .dsd-where .dw-txt { font-size: 12px; color: var(--text); }
+  .dsd-where .dw-sub { font-size: 11.5px; color: var(--muted); }
+  html[data-theme="light"] .dsd-where { border-color: rgba(12, 116, 159, .28); background: #eaf6ff; }
+  /* 剧本资产库页签的定位说明(它不是成片流程里的一步) */
+  .mn-lib-note { margin: 12px 0; padding: 12px 14px; border-radius: 12px;
+    border: 1px dashed var(--line-soft); background: rgba(255, 255, 255, .025);
+    font-size: 12px; line-height: 1.8; color: var(--muted); }
+  .mn-lib-note b { color: var(--text); }
   /* 表单标签里的浅注(如「选填」) */
   .field .opt { font-style: normal; text-transform: none; letter-spacing: 0; color: var(--muted2); font-weight: 500; }
   /* 角色定妆照候选版本条(2026-11-26): 锁定形象不动, 新图进候选池手动挑图
@@ -3349,6 +3367,7 @@
           <div class="sb-now">
             <span class="sb-now-no">第 {{ cvNow().no }} / {{ cvNow().total }} 步</span>
             <span class="sb-now-tt">{{ cvNow().title }}</span>
+            <span class="chip ok"><span class="d"></span>全片 {{ cvNow().ratio }}</span>
             <span class="sb-now-tip">{{ cvNow().tip }}</span>
             <span class="fee-chip" :class="'fee-' + cvNow().feeKind">{{ flowFee(cvNow().feeKind) }}</span>
             <span class="sb-now-fee">本步: {{ cvNow().fee }}</span>
@@ -3383,6 +3402,11 @@
                 <input class="inp" v-model="cv.title" maxlength="60" placeholder="先点「新建画布」创建"
                        :disabled="!cvReady()" @input="cvTouch('改画布名')">
               </label>
+              <!-- 2026-12-22(第十二批): 画布以前没有比例设置, 逐镜发布直接沿用通用视频页
+                   表单的当前比例(默认 16:9 横屏) → 同一客户在剧本分镜出竖屏、在画布出横屏。
+                   现在画布自己一个比例, 预览发起 / 逐镜批量发布都用它 → 全片统一。 -->
+              <label class="field cv-f-ratio"><span class="lb">全片比例 <i class="opt">每一镜都按它</i></span>
+                <x-select v-model="cv.ratio" :options="cvRatioOpts"></x-select></label>
               <label class="field cv-f-global"><span class="lb">全局提示词 <i class="opt">风格 / 主题 / 氛围, 对全片生效</i></span>
                 <input class="inp" v-model="cv.global" maxlength="3000"
                        placeholder="如: 真实街拍质感, 自然光, 时尚杂志调色, 画面干净无文字"
@@ -3772,7 +3796,7 @@
                   <div><div class="tt">配素材<span class="fee free">免费</span></div><div class="dd">角色 / 场景 / 道具统一形象, 在资产库 @引用</div></div></div>
                 <span class="sb-arrow">→</span>
                 <div class="sb-step"><span class="no">4</span>
-                  <div><div class="tt">逐镜出片<span class="fee dou">用豆包额度</span></div><div class="dd">本机豆包串行生成, 不经服务器</div></div></div>
+                  <div><div class="tt">逐镜出片<span class="fee dou">用豆包额度</span></div><div class="dd">本机豆包串行生成, 不经服务器 · 全片按作品比例统一</div></div></div>
                 <span class="sb-arrow">→</span>
                 <div class="sb-step"><span class="no">5</span>
                   <div><div class="tt">导出成片<span class="fee free">免费</span></div><div class="dd">直写本地剪映草稿, 打开剪映即见</div></div></div>
@@ -3886,8 +3910,16 @@
                   </div>
                 </div>
                 <div class="sb-launch">
-                  <div class="field sb-f-ratio"><span class="lb">画面比例</span>
-                    <x-select v-model="sb.form.ratio" :options="sbRatioOpts"></x-select></div>
+                  <!-- 2026-12-22(第十二批): 比例是**全片级**的 —— 已出片的镜不能再改,
+                       否则同一个作品里会出现"一镜竖屏一镜横屏"(客户 2026-12-22 反馈)。
+                       已出片/在队列的镜 > 0 → 比例锁死, 只读显示 + 说清原因。 -->
+                  <div class="field sb-f-ratio">
+                    <span class="lb">画面比例 <i class="opt">全片统一 · 每一镜都按它生成</i></span>
+                    <span class="chip ok" v-if="sbRatioLocked() > 0"><span class="d"></span>{{ sbRatioCn() }}</span>
+                    <x-select v-else v-model="sb.form.ratio" :options="sbRatioOpts"></x-select>
+                    <span class="vhint" v-if="sbRatioLocked() > 0"
+                          style="display:block;margin-top:5px;color:#fcd34d">{{ sbRatioLockTip() }}</span>
+                  </div>
                   <div class="field"><span class="lb">片头</span>
                     <x-seg :model-value="sb.form.black_first ? '1' : '0'"
                            @update:model-value="sb.form.black_first = ($event === '1')"
@@ -4422,8 +4454,9 @@
               <input class="inp" v-model="sb.form.style" maxlength="200" list="sbStyleList"
                      placeholder="如: 真实街拍质感, 自然光, 画面干净无文字"></label>
             <div class="vrow mt12">
-              <div class="vf"><span class="lb">画面比例</span>
-                <x-select v-model="sb.form.ratio" :options="sbRatioOpts"></x-select></div>
+              <div class="vf"><span class="lb">画面比例 <i class="opt">全片统一</i></span>
+                <span class="chip ok" v-if="sbRatioLocked() > 0"><span class="d"></span>{{ sbRatioCn() }}</span>
+                <x-select v-else v-model="sb.form.ratio" :options="sbRatioOpts"></x-select></div>
               <div class="vf wide"><span class="lb">片头</span>
                 <x-seg :model-value="sb.form.black_first ? '1' : '0'"
                        @update:model-value="sb.form.black_first = ($event === '1')"
@@ -4816,7 +4849,7 @@
             </div>
             <!-- 「现在该做什么」(2026-12-21 第八批): 原来 7 张卡横排在页首, 份量比任何实际按钮都重,
                  客户得自己扫一遍判断下一步该点哪。这里直接给结论 + 一个直达按钮。 -->
-            <div class="mn-cur" :class="'st-' + mnFlowSteps().cur.state">
+            <div class="mn-cur" v-if="manga.tab!=='lib'" :class="'st-' + mnFlowSteps().cur.state">
               <div class="mn-cur-hd">
                 <span class="mn-cur-tag">现在该做</span>
                 <span class="mn-cur-no">第 {{ mnFlowSteps().cur.no }} / {{ mnFlowSteps().cur.total }} 步</span>
@@ -4835,7 +4868,7 @@
             <!-- 两个阶段面板(替代原来 7 张横排卡): 阶段①写剧本 3 步 / 阶段②做分镜成片 4 步。
                  每步一行: 这步干嘛 / 收不收钱 / 现在到哪 / 点了去哪。
                  状态全部来自真实数据(小说/大纲/章节/作品/分镜), 不写死。 -->
-            <div class="mn-flow">
+            <div class="mn-flow" v-if="manga.tab!=='lib'">
               <div class="mn-stage" v-for="st in mnFlowSteps().stages" :key="st.key">
                 <div class="mn-stage-hd">
                   <span class="mn-stage-no">{{ st.no }}</span>
@@ -4861,7 +4894,11 @@
                 </div>
               </div>
             </div>
-            <div class="vhint mt8" style="line-height:1.8">
+            <div class="mn-lib-note" v-else>
+              <b>这里是「剧本资产库」</b> —— 存角色 / 场景 / 道具, 跨作品复用(同一个角色可以在多条片子里用同一张形象图)。<br>
+              它不是成片流程里的一步, 所以这里不显示流程条: 什么时候需要设形象, 什么时候来这里取。
+            </div>
+            <div class="vhint mt8" style="line-height:1.8" v-if="manga.tab!=='lib'">
               <b>怎么收费：</b>标着<b>免费</b>的完全不扣任何额度；标着<b>用豆包额度</b>的花你自己豆包号的额度（不扣服务器算力）；
               只有标着<b>扣算力</b>的（AI 分镜 / AI 绘图）才扣服务器余额。
             </div>
@@ -5269,6 +5306,15 @@
             <button class="btn primary sm" v-if="handoff.actText && handoff.act" @click="handoff.act()">{{ handoff.actText }}</button>
             <button class="btn sm ghost" @click="handoffClose()">知道了</button>
           </div>
+          <!-- 2026-12-22(第十二批): 定位说明 ——
+               这个向导是给"只有商品图/店铺图、还没写剧本"的人用的。
+               已经写好剧本的客户走「剧本分镜」更快更省(免费拆镜), 别被这个 3 步绕一圈。 -->
+          <div class="dsd-where">
+            <span class="dw-tag">什么时候用这里</span>
+            <span class="dw-txt">只有商品图 / 店铺图, 还没写剧本 —— 这里 3 步直接给你出分镜和成片。</span>
+            <span class="dw-sub">已经写好剧本了?</span>
+            <button class="lnk" @click="goPage('sb')">直接去「剧本分镜」(免费拆镜)</button>
+          </div>
           <!-- 2026-12-22(第十批 短剧向导页重整): 顶部改成「结论条 + 三步条」。
                原来副标题写 4 段、步骤条写 3 步, 互相矛盾; 第 1 步又摆 4 个功能重叠的入口。
                现在: 一句话说清现在该做什么 + 这步扣多少, 三步都能点回去, 每步标计费。 -->
@@ -5306,7 +5352,10 @@
               </div>
             </div>
             <div class="vhint" style="margin-top:8px">全站统一主线: <b>定内容 → 拆分镜 → 配素材 → 逐镜出片 → 导出成片</b>。本向导走完前三步, 后两步在「短剧/漫剧制作 → 剧本分镜」里接着做。</div>
-            <div class="vhint" style="margin-top:6px">点任意一步都能回那一步, <b>已经生成的分镜不会丢</b> —— 回第 2 步不用重新生成, 也就不会重复扣算力。</div>
+            <div class="vhint" style="margin-top:6px">
+              点任意一步都能回那一步, <b>已经生成的分镜不会丢</b> —— 回第 2 步不用重新生成, 也就不会重复扣算力。<br>
+              <b>全片比例统一 9:16 竖屏</b> —— 每一镜都按这个比例生成, 不会出现一镜竖屏一镜横屏; 落「剧本分镜」后也能在作品头看到同一个比例。
+            </div>
           </div>
 
           <!-- ═══ 第 1 步: 图片上传 + AI 识别卖点 ═══ -->
