@@ -976,7 +976,7 @@
             <input class="inp" v-model="loginForm.agent_code" placeholder="请向代理商索取, 如 AGAE3AVH" @keyup.enter="doLogin">
           </label>
           <div class="login-err">{{ loginErr }}</div>
-          <button class="btn primary lg block mt8" :disabled="busy" @click="doLogin">
+          <button title="正在处理中, 等一下" class="btn primary lg block mt8" :disabled="busy" @click="doLogin">
             <span v-if="busy" class="spin"></span>{{ busy ? '登录中…' : '登 录' }}
           </button>
           <div class="login-tip">没有账号? <span class="a" @click="view='register'; loginErr=''">立即注册</span>
@@ -999,7 +999,7 @@
             <input class="inp" v-model="regForm.agent_code" placeholder="请向代理商索取, 如 AGAE3AVH" @keyup.enter="doRegister">
           </label>
           <div class="login-err">{{ loginErr }}</div>
-          <button class="btn primary lg block mt8" :disabled="busy" @click="doRegister">
+          <button title="正在处理中, 等一下" class="btn primary lg block mt8" :disabled="busy" @click="doRegister">
             <span v-if="busy" class="spin"></span>{{ busy ? '注册中…' : '注 册' }}
           </button>
           <div class="login-tip">已有账号? <span class="a" @click="view='login'; loginErr=''">返回登录</span></div>
@@ -1195,7 +1195,7 @@
               <span class="sub">支持多账号轮换生成 · 单账号同时 1 个任务</span>
             </div>
             <div class="row">
-              <button class="btn primary" :disabled="qrLoading" @click="startQrLogin">
+              <button title="正在等扫码, 等一下" class="btn primary" :disabled="qrLoading" @click="startQrLogin">
                 <span v-if="qrLoading" class="spin"></span><x-ico v-else n="smartphone" :s="15"></x-ico>{{ qrLoading ? '等待扫码…' : '扫码登录' }}
               </button>
               <button class="btn" @click="cookieDlg=true"><x-ico n="cookie" :s="15"></x-ico>导入 Cookie</button>
@@ -1314,10 +1314,10 @@
                 <span class="refpick-at">T</span>提示词模板
               </button>
               <button class="lnk" style="margin-left:8px" @click="xcdhPromptFix()">本地拆六段式</button>
-              <button class="refpick-btn" type="button" style="margin-left:8px" :disabled="xcdhOptBusy" @click="xcdhOptRun()">
+              <button title="上一个操作还在进行中, 等它完成再点" class="refpick-btn" type="button" style="margin-left:8px" :disabled="xcdhOptBusy" @click="xcdhOptRun()">
                 <span class="refpick-at">AI</span>豆包改写成片级
               </button>
-              <button class="refpick-btn" type="button" style="margin-left:8px" :disabled="xcdhPolishBusy" @click="xcdhPolishRun()">
+              <button title="上一个操作还在进行中, 等它完成再点" class="refpick-btn" type="button" style="margin-left:8px" :disabled="xcdhPolishBusy" @click="xcdhPolishRun()">
                 <span class="refpick-at">AI</span>豆包细化画面
               </button>
               <button class="lnk" style="margin-left:8px" @click="xcdhLintRun()">提示词体检</button>
@@ -1542,7 +1542,7 @@
                   </div>
                   <div class="vhint">拆剧 → 角色归纳用豆包对话(占 1 次豆包号额度, 需先扫码登录); 定妆照走图片专区(占专区套餐额度, 不占豆包号, 最多 6 个角色各出 1 张); 逐集生成每集 = 1 条豆包视频(占 1 次账号额度), 30 集即 30 次, 请按当日额度选集数。</div>
                   <div class="right-align mt12">
-                    <button class="btn primary lg" style="min-width:180px" :disabled="scr.busy" @click="scrCreateAuto">
+                    <button title="上一个操作还在进行中, 等它完成再点" class="btn primary lg" style="min-width:180px" :disabled="scr.busy" @click="scrCreateAuto">
                       <span v-if="scr.busy" class="spin"></span>{{ scr.busy ? '创建中…' : '创建并发起拆剧' }}</button>
                   </div>
                 </div>
@@ -1557,7 +1557,7 @@
                     <span class="counter">{{ (scr.manualForm.bible || '').length }} / 2000</span></div>
                   <div class="vhint">创建后进详情逐集添加「画面描述」(集号自动排), 每集生成时自动带前情回顾, 保证剧情连贯; 也可先「角色归纳」出定妆照, 全集形象更统一。</div>
                   <div class="right-align mt12">
-                    <button class="btn primary lg" style="min-width:160px" :disabled="scr.busy" @click="scrCreateManual">
+                    <button title="上一个操作还在进行中, 等它完成再点" class="btn primary lg" style="min-width:160px" :disabled="scr.busy" @click="scrCreateManual">
                       <span v-if="scr.busy" class="spin"></span>{{ scr.busy ? '创建中…' : '创建剧本' }}</button>
                   </div>
                 </div>
@@ -1603,12 +1603,12 @@
                         <span class="dim" style="font-size:12px">{{ scrEpSummary(scr.detail) }}</span>
                         <button class="btn sm primary" v-if="scrTodoCount > 0" :disabled="scr.busy"
                                 @click="scrBatchSubmit" title="把所有没完成的集(待生成 + 失败)一次性提交进队列">批量提交({{ scrTodoCount }} 集未完成)</button>
-                        <button v-if="scr.detail.script.source==='auto' && (scr.detail.script.status==='draft' || scr.detail.script.status==='split_failed')"
+                        <button title="上一个操作还在进行中, 等它完成再点" v-if="scr.detail.script.source==='auto' && (scr.detail.script.status==='draft' || scr.detail.script.status==='split_failed')"
                                 class="btn sm" :disabled="scr.busy" @click="scrStartSplit(false)">开始拆剧</button>
-                        <button v-if="scr.detail.script.source==='auto' && scr.detail.script.status==='ready'"
+                        <button title="上一个操作还在进行中, 等它完成再点" v-if="scr.detail.script.source==='auto' && scr.detail.script.status==='ready'"
                                 class="btn sm" :disabled="scr.busy" @click="scrStartSplit(true)">重新拆剧</button>
-                        <button class="btn sm" :disabled="scr.busy" @click="scrMetaOpen">编辑信息</button>
-                        <button class="btn sm danger" :disabled="scr.busy" @click="scrDelete(scr.detail.script)">删除剧本</button>
+                        <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="scr.busy" @click="scrMetaOpen">编辑信息</button>
+                        <button title="上一个操作还在进行中, 等它完成再点" class="btn sm danger" :disabled="scr.busy" @click="scrDelete(scr.detail.script)">删除剧本</button>
                         <button class="btn sm" @click="scrCloseDetail">返回列表</button>
                       </span></div>
                     <div class="vhint" style="color:var(--bad-t)" v-if="scr.detail.script.error">{{ scr.detail.script.error }}</div>
@@ -1619,7 +1619,7 @@
                     <div class="vpanel-t"><x-ico n="avatar" :s="14"></x-ico>角色定妆照
                       <span class="right" style="display:flex;gap:10px;align-items:center">
                         <span class="dim" style="font-size:12px">{{ scrCsText(scr.detail.char_sheet) }}</span>
-                        <button v-if="!(scr.detail.char_sheet.characters || []).length" class="btn sm"
+                        <button title="正在提取角色, 等一下" v-if="!(scr.detail.char_sheet.characters || []).length" class="btn sm"
                                 :disabled="scr.busy || scr.detail.char_sheet.status==='extracting'"
                                 @click="scrStartCharSheet">角色归纳</button>
                       </span></div>
@@ -1654,7 +1654,7 @@
                   <!-- 生成设置(对本剧本全部集生效) -->
                   <div class="vpanel mt12">
                     <div class="vpanel-t"><x-ico n="captions" :s="14"></x-ico>生成设置
-                      <span class="right"><button class="btn sm primary" :disabled="scr.genBusy" @click="scrSaveGen">{{ scr.genBusy ? '保存中…' : '保存设置' }}</button></span></div>
+                      <span class="right"><button title="上一个操作还在进行中, 等它完成再点" class="btn sm primary" :disabled="scr.genBusy" @click="scrSaveGen">{{ scr.genBusy ? '保存中…' : '保存设置' }}</button></span></div>
                     <div class="vhint" v-if="scr.genForm && scr.genForm.engine==='dbguest'">豆包VIP通道: 不占豆包账号额度 · 固定 720P(不超分) · 每集 15 秒 · 提交间隔 ≥5 秒且逐集串行, 批量提交 30 集约需 8~10 分钟 · 失败不自动重试(需手动重发该集) · 定妆照会先转铅笔素描再上传。</div>
                     <div class="v-attr-row mt12">
                       <div class="vf"><span class="lb hud">生成引擎</span>
@@ -1742,11 +1742,11 @@
                   <div class="vpanel mt12">
                     <div class="vpanel-t"><x-ico n="layers" :s="14"></x-ico>分集列表
                       <span class="right" style="display:flex;gap:10px;align-items:center">
-                        <button class="btn sm primary" :disabled="scr.busy" @click="scrBatchSubmit">批量提交未完成</button>
+                        <button title="上一个操作还在进行中, 等它完成再点" class="btn sm primary" :disabled="scr.busy" @click="scrBatchSubmit">批量提交未完成</button>
                         <button class="btn sm" @click="scrToSeriesOpen"
                                 title="把这个剧本整本建成一部剧: 剧集 + 每集一个分镜作品(剧本正文与角色卡定妆照都带过去), 接着就能一键跑完整部剧">
                           <x-ico n="layers" :s="13"></x-ico>整本转成一部剧</button>
-                        <button class="btn sm" :disabled="scr.busy" @click="scrMerge">合并成片</button>
+                        <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="scr.busy" @click="scrMerge">合并成片</button>
                       </span></div>
                     <div class="scr-eps" style="margin-top:8px">
                       <div class="scr-ep" v-for="ep in scr.detail.episodes" :key="ep.id">
@@ -1776,7 +1776,7 @@
                       <input class="inp mt8" v-model="scr.epForm.summary" maxlength="120"
                              placeholder="本集摘要(可选 · 120 字内, 用于前情回顾)">
                       <div class="right-align mt8">
-                        <button class="btn primary" :disabled="scr.busy" @click="scrAddEpisode">添加一集</button>
+                        <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="scr.busy" @click="scrAddEpisode">添加一集</button>
                       </div>
                     </div>
                   </div>
@@ -2702,7 +2702,7 @@
             <div class="sticky-submit" v-show="!scrPanelOn">
               <div class="fee-hint">提交后进队列, 任务列表可看实时进度 · <b>重复提交会重复扣费</b>, 别连点</div>
               <span v-if="!typeAdding && typePageFee(page)" class="btn-fee fee-pow lg fee-out">{{ typePageFee(page) }}</span>
-              <button class="btn primary lg" style="min-width:160px" :disabled="typeAdding" @click="addTypeTask">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary lg" style="min-width:160px" :disabled="typeAdding" @click="addTypeTask">
                 <span v-if="typeAdding" class="spin"></span>{{ typeAdding ? '提交中…' : '提交' }}
               </button>
             </div>
@@ -2797,7 +2797,7 @@
             </div>
             <template #footer>
               <button class="btn" @click="xcdhSubDlg.show=false">取消</button>
-              <button class="btn primary" :disabled="!xcdhSubDlg.planId || xcdhSubDlg.buying" @click="xcdhSubBuy()">
+              <button title="先在上面选一个套餐" class="btn primary" :disabled="!xcdhSubDlg.planId || xcdhSubDlg.buying" @click="xcdhSubBuy()">
                 {{ xcdhSubDlg.buying ? '开通中…' : '确认开通' }}
               </button>
             </template>
@@ -2899,7 +2899,7 @@
                         placeholder="谁在哪做了什么, 关键动作与镜头"></textarea></div>
             <template #footer>
               <button class="btn" @click="scr.editDlg=false">取消</button>
-              <button class="btn primary" :disabled="scr.busy" @click="scrEditEpSave">保存</button>
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="scr.busy" @click="scrEditEpSave">保存</button>
             </template>
           </x-modal>
           <!-- ── 弹窗: 剧本整本转成一部剧(第三十批) ──
@@ -2918,21 +2918,21 @@
                         placeholder="不指定(后面在剧集工作台再定)"></x-select></label>
             <template #footer>
               <button class="btn ghost" @click="scr.seriesDlg=false">取消</button>
-              <button class="btn primary" :disabled="scr.seriesSaving" @click="scrToSeriesGo">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="scr.seriesSaving" @click="scrToSeriesGo">
                 <span v-if="scr.seriesSaving" class="spin"></span>{{ scr.seriesSaving ? '建集中…' : '建集并建齐每一集' }}</button>
             </template>
           </x-modal>
           <x-modal v-model="scr.metaDlg" title="剧本信息" width="600px">
             <div class="mt12" v-if="scr.metaForm"><span class="lb hud">剧名(最长 60 字)</span>
-              <input class="inp" v-model="scr.metaForm.title" maxlength="60"></div>
+              <input class="inp" v-model="scr.metaForm.title" maxlength="60" placeholder="剧名, 如: 都市甜宠 · 第一季"></div>
             <div class="mt12" v-if="scr.metaForm"><span class="lb hud">人物设定(最长 2000 字)</span>
-              <textarea class="inp" rows="3" v-model="scr.metaForm.char_bible"></textarea></div>
+              <textarea class="inp" rows="3" v-model="scr.metaForm.char_bible" placeholder="人物小传: 姓名 / 身份 / 性格 / 外貌, 一行一个"></textarea></div>
             <div class="mt12" v-if="scr.metaForm && scr.detail && scr.detail.script.source==='auto'">
               <span class="lb hud">剧本正文(最长 10000 字 · 改后可重新拆剧覆盖分集)</span>
-              <textarea class="inp" rows="8" v-model="scr.metaForm.script_text"></textarea></div>
+              <textarea class="inp" rows="8" v-model="scr.metaForm.script_text" placeholder="剧本正文, 直接粘贴或手写(支持按分集标题分段)"></textarea></div>
             <template #footer>
               <button class="btn" @click="scr.metaDlg=false">取消</button>
-              <button class="btn primary" :disabled="scr.busy" @click="scrMetaSave">保存</button>
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="scr.busy" @click="scrMetaSave">保存</button>
             </template>
           </x-modal>
           <x-modal v-model="scr.playDlg" :title="'第 ' + ((scr.playEp && scr.playEp.episode_no) || '') + ' 集 · 预览'" width="560px">
@@ -2951,7 +2951,7 @@
                   <span><x-ico n="film" :s="14"></x-ico> 豆包批量视频 <span class="chip info" style="margin-left:8px">复用豆包视频队列</span></span>
                   <span class="row" style="gap:8px">
                     <button class="btn sm" type="button" @click="bv.tutOpen=true"><x-ico n="book" :s="13"></x-ico> 使用教程</button>
-                    <button class="btn sm" type="button" :disabled="!bv.root && !bv.promptsDir" @click="bvOpenFolder">打开项目目录</button>
+                    <button title="先选项目根目录或提示词目录" class="btn sm" type="button" :disabled="!bv.root && !bv.promptsDir" @click="bvOpenFolder">打开项目目录</button>
                   </span>
                 </div>
                 <div class="vhint">1) 选择项目文件夹（默认读取 提示词/ 与 资产图/，自动按编号匹配参考图，原稿不改）→ 2) 点「开始准备」在下方生成分镜清单 → 3) 核对后选择「单独跑」或「批量全部跑」。成片自动保存到 项目/视频/第XX集/XX-XX_V1.mp4。</div>
@@ -2975,20 +2975,11 @@
                 <div class="vpanel-t"><x-ico n="grid" :s="14"></x-ico> 选取范围与参数</div>
                 <div class="v-attr-row">
                   <div class="vf"><span class="lb hud">集数</span>
-                    <select class="inp" v-model="bv.episode">
-                      <option value="">全部集数</option>
-                      <option v-for="ep in bv.episodes" :key="ep.ep" :value="String(ep.ep)">{{ ep.label }}（{{ ep.count }} 条）</option>
-                    </select></div>
+                    <x-select v-model="bv.episode" placeholder="全部集数" :options="[{value:'',label:'全部集数'}].concat((bv.episodes||[]).map(ep => ({value:String(ep.ep), label: ep.label + '（' + ep.count + ' 条）'})))"></x-select></div>
                   <div class="vf"><span class="lb hud">选取方式</span>
-                    <select class="inp" v-model="bv.mode">
-                      <option value="range">范围 / 补出编号</option>
-                      <option value="count">起始编号 + 片段数量</option>
-                    </select></div>
+                    <x-select v-model="bv.mode" placeholder="选取方式" :options="[{value:'range',label:'范围 / 补出编号'},{value:'count',label:'起始编号 + 片段数量'}]"></x-select></div>
                   <div class="vf"><span class="lb hud">视频比例</span>
-                    <select class="inp" v-model="bv.ratio">
-                      <option value="16:9">16:9 横屏</option>
-                      <option value="9:16">9:16 竖屏</option>
-                    </select></div>
+                    <x-select v-model="bv.ratio" placeholder="视频比例" :options="[{value:'16:9',label:'16:9 横屏'},{value:'9:16',label:'9:16 竖屏'}]"></x-select></div>
                 </div>
                 <template v-if="bv.mode==='range'">
                   <div class="mt12"><span class="lb hud">准备范围（可选，如：01-01 至 01-10，可跨集；留空=当前集数全选）</span>
@@ -3001,22 +2992,17 @@
                     <div class="vf"><span class="lb hud">起始编号</span>
                       <input class="inp" v-model="bv.startNo" placeholder="如 01-01"></div>
                     <div class="vf"><span class="lb hud">片段数量（1–500）</span>
-                      <input class="inp" type="number" min="1" max="500" v-model="bv.count"></div>
+                      <input class="inp" type="number" min="1" max="500" v-model="bv.count" placeholder="这次要生成多少条"></div>
                   </div>
                 </template>
                 <div class="v-attr-row mt12">
                   <div class="vf"><span class="lb hud">失败自动重试模式</span>
-                    <select class="inp" v-model="bv.retryMode">
-                      <option value="manual">无限循环，手动停止（默认）</option>
-                      <option value="until_quota">无限重试，额度不足停止</option>
-                      <option value="until_success">直到首条视频成功</option>
-                      <option value="limited">限定重试轮数</option>
-                    </select></div>
+                    <x-select v-model="bv.retryMode" placeholder="重试策略" :options="[{value:'manual',label:'无限循环，手动停止（默认）'},{value:'until_quota',label:'无限重试，额度不足停止'},{value:'until_success',label:'直到首条视频成功'},{value:'limited',label:'限定重试轮数'}]"></x-select></div>
                   <div class="vf" v-if="bv.retryMode==='limited'"><span class="lb hud">最多尝试轮数（含首次）</span>
-                    <input class="inp" type="number" min="1" max="100" v-model="bv.maxRounds"></div>
+                    <input class="inp" type="number" min="1" max="100" v-model="bv.maxRounds" placeholder="每条最多改写几轮"></div>
                 </div>
                 <div class="row" style="gap:8px;margin-top:12px;align-items:center">
-                  <button class="btn primary sm" type="button" :disabled="!!bv.busy || !bv.promptCount" @click="bvBuild">{{ bv.busy==='build' ? '生成中…' : '开始准备（生成分镜清单）' }}</button>
+                  <button title="还没有提示词, 先填提示词或选目录" class="btn primary sm" type="button" :disabled="!!bv.busy || !bv.promptCount" @click="bvBuild">{{ bv.busy==='build' ? '生成中…' : '开始准备（生成分镜清单）' }}</button>
                   <span class="vhint" style="margin:0">只读取本机文件并解析，不扣费、不提交生成</span>
                 </div>
                 <div class="vhint" v-if="bv.notice" style="color:var(--text2)">{{ bv.notice }}</div>
@@ -3027,9 +3013,9 @@
                   <span><x-ico n="layers" :s="14"></x-ico> 分镜清单
                     <span class="muted" style="font-weight:400;margin-left:6px">共 {{ bv.counts.total }} 张 · 待提交 {{ bv.counts.ready }} · 失败 {{ bv.counts.failed }} · 排队/生成中 {{ bv.counts.queued + bv.counts.running }} · 成功 {{ bv.counts.done }} · 准备失败 {{ bv.counts.error }}</span></span>
                   <span class="row" style="gap:8px;flex-wrap:wrap">
-                    <button class="btn primary sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvStart()">{{ bv.busy==='all' ? '提交中…' : '批量全部跑' }}</button>
-                    <button class="btn sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvStop">停止自动重试</button>
-                    <button class="btn sm" type="button" :disabled="!!bv.busy || !bv.counts.error" @click="bvRetryPrepare">重试准备失败卡</button>
+                    <button title="现在没有正在跑的批次" class="btn primary sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvStart()">{{ bv.busy==='all' ? '提交中…' : '批量全部跑' }}</button>
+                    <button title="现在没有正在跑的批次" class="btn sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvStop">停止自动重试</button>
+                    <button title="现在没有失败的任务可以重试" class="btn sm" type="button" :disabled="!!bv.busy || !bv.counts.error" @click="bvRetryPrepare">重试准备失败卡</button>
                   </span>
                 </div>
                 <div class="vhint">当前批次状态：<b>{{ bvBatchLabel(bv.batch) }}</b><span v-if="bv.batch.stop_reason">（{{ bv.batch.stop_reason }}）</span>
@@ -3045,7 +3031,7 @@
                     <span class="muted" style="font-size:12px" v-if="c.task_id">任务 #{{ c.task_id }}</span>
                     <span class="muted" style="font-size:12px" v-if="c.progress">· {{ c.progress }}</span>
                     <span style="flex:1"></span>
-                    <button class="btn sm" type="button"
+                    <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" type="button"
                             v-if="c.status==='ready' || c.status==='failed'"
                             :disabled="!!bv.busy" @click="bvStart(c.id)">{{ bv.busy===('one-'+c.id) ? '提交中…' : (c.status==='failed' ? '单独重跑' : '单独跑') }}</button>
                   </div>
@@ -3180,7 +3166,7 @@
                   <div class="sub">{{ (rkx.video.size / 1024 / 1024).toFixed(1) }} MB</div>
                 </div>
                 <span class="spacer"></span>
-                <button class="lnk" :disabled="rkxLoading" @click="rkxPickVideo">重新选择视频</button>
+                <button title="上一个操作还在进行中, 等它完成再点" class="lnk" :disabled="rkxLoading" @click="rkxPickVideo">重新选择视频</button>
               </div>
               <!-- 未选视频: 大投放区, 点击即选并自动开跑 -->
               <div class="rkx-drop mt12" :class="{busy: rkxLoading}" v-else @click="rkxPickVideo">
@@ -3206,11 +3192,11 @@
                     <input class="inp" v-model="rkx.batchTokens[i]" :disabled="rkx.batchParsing"
                            @paste="rkxTokenPaste(i, $event)"
                            :placeholder="'粘贴第 ' + (i + 1) + ' 条分享口令或链接, 带文案整段粘进来也行, 自动提取'">
-                    <button class="lnk danger" :disabled="rkx.batchParsing || rkx.batchTokens.length <= 1"
+                    <button title="至少要留 1 条, 不能全删光" class="lnk danger" :disabled="rkx.batchParsing || rkx.batchTokens.length <= 1"
                             @click="rkxTokenRemove(i)">删除</button>
                   </div>
                   <div class="rkx-token-acts">
-                    <button class="btn" :disabled="rkx.batchParsing || rkx.batchTokens.length >= 10"
+                    <button title="一次最多加 10 条, 先删掉几条再加" class="btn" :disabled="rkx.batchParsing || rkx.batchTokens.length >= 10"
                             @click="rkxTokenAdd">
                       <x-ico n="plus" :s="14"></x-ico>添加口令
                     </button>
@@ -3219,7 +3205,7 @@
                 </div>
               </div>
               <div class="rkx-batch-acts">
-                <button class="btn primary" :disabled="rkx.batchParsing || !rkxBatchHasInput"
+                <button title="先粘贴分享口令或选视频文件" class="btn primary" :disabled="rkx.batchParsing || !rkxBatchHasInput"
                         @click="rkxBatchParse">
                   <x-ico n="clipboard" :s="15"></x-ico>{{ rkx.batchParsing ? '解析中…' : '解析链接' }}
                 </button>
@@ -3258,12 +3244,12 @@
                   </div>
                 </div>
                 <div class="rkx-batch-go">
-                  <button class="btn primary" :disabled="!rkx.batchSel.length || rkxBatchRunning || rkx.batchStarting"
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="!rkx.batchSel.length || rkxBatchRunning || rkx.batchStarting"
                           @click="rkxBatchStart">
                     <x-ico n="wand" :s="15"></x-ico>开始批量复刻({{ rkx.batchSel.length }} 条)
                     <span v-if="rkx.batchSel.length" class="btn-fee fee-pow lg">{{ powerFee('remake', rkx.batchSel.length, rkx.batchSel.length + ' 条') }}</span>
                   </button>
-                  <button class="btn" :disabled="rkx.batchParsing" @click="rkxBatchClear">清空</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn" :disabled="rkx.batchParsing" @click="rkxBatchClear">清空</button>
                   <span class="hint" v-if="rkxBatchRunning">已有批量任务进行中, 结束或终止后才能发起新一批</span>
                   <span class="hint" v-else-if="rkx.batchSel.length">开始后自动逐条: 下载无水印视频 → 上传 → AI 拆解 → 截帧 → AI 重绘, 成功记录进下方「复刻记录」</span>
                 </div>
@@ -3377,10 +3363,10 @@
               </div>
             </div>
             <div class="tbl-foot" v-if="rkx.history.length > rkx.histSize">
-              <button class="btn sm" :disabled="rkx.histPage <= 1"
+              <button title="已经在第一页了" class="btn sm" :disabled="rkx.histPage <= 1"
                       @click="rkx.histPage > 1 && rkx.histPage--">上一页</button>
               <span class="n">{{ rkx.histPage }} / {{ rkxHistPages }} 页 · 共 {{ rkx.history.length }} 条</span>
-              <button class="btn sm" :disabled="rkx.histPage >= rkxHistPages"
+              <button title="已经是最后一页了" class="btn sm" :disabled="rkx.histPage >= rkxHistPages"
                       @click="rkx.histPage < rkxHistPages && rkx.histPage++">下一页</button>
             </div>
           </div>
@@ -3400,7 +3386,7 @@
                         placeholder="打开 App → 分享 → 复制链接, 多条一起粘贴进来。抖音/快手/小红书随意混合, 例如:&#10;7.86 复制打开抖音... https://v.douyin.com/xxxx/ ...&#10;https://www.kuaishou.com/short-video/xxxx&#10;http://xhslink.cn/xxxx"></textarea>
             </div>
             <div class="rkx-batch-acts">
-              <button class="btn primary" :disabled="svp.parsing || !svp.text.trim()" @click="svpParse">
+              <button title="先把抖音/快手/小红书的分享口令粘进来" class="btn primary" :disabled="svp.parsing || !svp.text.trim()" @click="svpParse">
                 <x-ico n="clipboard" :s="15"></x-ico>{{ svp.parsing ? '解析中…' : '解析链接' }}
               </button>
               <span class="hint" v-if="svp.parsing">解析在本机内置浏览器中进行, 请勿关闭窗口…</span>
@@ -3436,13 +3422,13 @@
                 </div>
               </div>
               <div class="rkx-batch-go">
-                <button class="btn primary" :disabled="!svp.sel.length || svp.dlRunning" @click="svpDownload">
+                <button title="先解析出结果再下载" class="btn primary" :disabled="!svp.sel.length || svp.dlRunning" @click="svpDownload">
                   <x-ico n="download" :s="15"></x-ico>下载到本机({{ svp.sel.length }} 条)
                 </button>
-                <button class="btn" :disabled="svp.parsing" @click="svpToggleAll">
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn" :disabled="svp.parsing" @click="svpToggleAll">
                   {{ svp.sel.length === svp.results.filter(r=>r&&r.ok).length && svp.sel.length ? '全不选' : '全选' }}
                 </button>
-                <button class="btn" :disabled="svp.parsing" @click="svpClear">清空</button>
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn" :disabled="svp.parsing" @click="svpClear">清空</button>
                 <span class="hint" v-if="svp.dlRunning">下载中 {{ svp.dlDone }}/{{ svp.dlTotal }} · 完成后自动保存, 可随时取消</span>
                 <span class="hint" v-else-if="svp.sel.length">视频存到本机 data/svparse/ 目录 · 图文笔记逐张保存 · 单条视频最大 200MB</span>
               </div>
@@ -3527,10 +3513,10 @@
               </div>
             </div>
             <div class="tbl-foot" v-if="svp.hist.pages > 1">
-              <button class="btn sm" :disabled="svp.hist.page <= 1"
+              <button title="已经在第一页了" class="btn sm" :disabled="svp.hist.page <= 1"
                       @click="svpHistGo(svp.hist.page - 1)">上一页</button>
               <span class="n">{{ svp.hist.page }} / {{ svp.hist.pages }} 页 · 共 {{ svp.hist.total }} 条</span>
-              <button class="btn sm" :disabled="svp.hist.page >= svp.hist.pages"
+              <button title="已经是最后一页了" class="btn sm" :disabled="svp.hist.page >= svp.hist.pages"
                       @click="svpHistGo(svp.hist.page + 1)">下一页</button>
             </div>
           </div>
@@ -3597,7 +3583,7 @@
               <div class="cv-acts">
                 <!-- 第十五批: 原来 10 个按钮一字排开, 主次倒置。改成"两个主行动 + 新镜头 + 更多"，
                      次要动作(AI 分镜/模板库/画面风格/我的画布/新建/撤销/重做)收进「⋯ 更多」。 -->
-                <button class="btn primary" :disabled="!cv.nodes.length" @click="cvPreview"><x-ico n="eye" :s="15"></x-ico>预览并发起</button>
+                <button title="画布上还没有节点, 先加内容" class="btn primary" :disabled="!cv.nodes.length" @click="cvPreview"><x-ico n="eye" :s="15"></x-ico>预览并发起</button>
                 <button class="btn ok" :disabled="!cv.nodes.length || cv.batchBusy || cv.pubBusy" @click="cvBatchPublish"
                         title="每镜一条独立任务, 选豆包或 Minimax-H3, 队列串行生成, 出片自动下载到本机">
                   <span v-if="cv.batchBusy" class="spin"></span><x-ico n="zap" :s="15"></x-ico>逐镜批量出片
@@ -3684,7 +3670,7 @@
                     <div class="cv-meta">
                       <span class="cv-durwrap">时长
                         <input type="number" class="cv-dur" min="4" max="15"
-                               :value="cvDurOf(n)" @change="cvSetDuration(n, $event.target.value, $event.target)"> 秒
+                               :value="cvDurOf(n)" @change="cvSetDuration(n, $event.target.value, $event.target)" placeholder="秒"> 秒
                       </span>
                       <button class="cv-mini" @click="cvSetDuration(n,5)">5s</button>
                       <button class="cv-mini" @click="cvSetDuration(n,8)">8s</button>
@@ -3692,18 +3678,9 @@
                       <span class="cv-total" :class="{over: cvTotal() > 15}">Σ {{ cvTotal() }}s</span>
                     </div>
                     <div class="cv-meta">
-                      <select class="cv-size" v-model="n.size" @change="cvMetaChange">
-                        <option value="">景别</option>
-                        <option v-for="s in ['特写','近景','中景','全景','远景']" :key="s" :value="s">{{ s }}</option>
-                      </select>
-                      <select class="cv-cam" v-model="n.camera" @change="cvMetaChange">
-                        <option value="">运镜</option>
-                        <option v-for="s in ['固定','推镜','拉镜','摇镜','移镜','跟拍','手持']" :key="s" :value="s">{{ s }}</option>
-                      </select>
-                      <select class="cv-tr" v-model="n.transition" @change="cvMetaChange">
-                        <option value="">转场</option>
-                        <option v-for="s in ['无','硬切','叠化','淡入淡出']" :key="s" :value="s">{{ s }}</option>
-                      </select>
+                      <x-select :model-value="n.size" style="width:74px" placeholder="景别" @update:model-value="n.size = $event; cvMetaChange()" :options="[{value:'',label:'景别'}].concat(['特写','近景','中景','全景','远景'].map(s => ({value:s,label:s})))"></x-select>
+                      <x-select :model-value="n.camera" style="width:74px" placeholder="运镜" @update:model-value="n.camera = $event; cvMetaChange()" :options="[{value:'',label:'运镜'}].concat(['固定','推镜','拉镜','摇镜','移镜','跟拍','手持'].map(s => ({value:s,label:s})))"></x-select>
+                      <x-select :model-value="n.transition" style="width:92px" placeholder="转场" @update:model-value="n.transition = $event; cvMetaChange()" :options="[{value:'',label:'转场'}].concat(['无','硬切','叠化','淡入淡出'].map(s => ({value:s,label:s})))"></x-select>
                     </div>
                     <div class="cv-nacts">
                       <button class="cv-mini ai" @click="cvShotImage(n)" :disabled="!!cv.genId"
@@ -3804,7 +3781,7 @@
                   <x-select v-model="cv.aiCount" :options="[3,4,5,6].map(v => ({value: v, label: v + ' 个镜头'}))"></x-select>
                 </label>
                 <span class="spacer"></span>
-                <button class="btn primary" :disabled="cv.aiBusy" @click="cvAiRun">
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="cv.aiBusy" @click="cvAiRun">
                   <span v-if="cv.aiBusy" class="spin"></span>{{ cv.aiBusy ? '生成中…' : '生成分镜' }}
                   <span v-if="!cv.aiBusy" class="btn-fee fee-pow lg">{{ cvAiFee() }}</span>
                 </button>
@@ -3893,7 +3870,7 @@
             <template #footer>
               <span class="spacer"></span>
               <button class="btn" @click="cv.newDlg=false">取消</button>
-              <button class="btn primary" :disabled="cv.saving" @click="cvCreateCanvas">创建并保存</button>
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="cv.saving" @click="cvCreateCanvas">创建并保存</button>
             </template>
           </x-modal>
 
@@ -3923,7 +3900,7 @@
               <button class="btn" @click="cvCopyPrompt"><x-ico n="copy" :s="14"></x-ico>复制提示词</button>
               <span class="spacer"></span>
               <button class="btn" @click="cv.prevDlg=false">取消</button>
-              <button class="btn ok" :disabled="cv.launching || cv.prevLoading" @click="cvLaunch">
+              <button title="正在准备, 等一下" class="btn ok" :disabled="cv.launching || cv.prevLoading" @click="cvLaunch">
                 <span v-if="cv.launching" class="spin"></span>去生成视频
               </button>
             </template>
@@ -3997,7 +3974,7 @@
               <div class="panel-hd">
                 <span class="t" v-if="!sb.seriesOv.renaming">{{ sb.seriesOv.cur.name || '未命名剧集' }}</span>
                 <input class="inp" style="max-width:260px" v-else v-model="sb.seriesOv.renameName"
-                       maxlength="60" @keyup.enter="sbSeriesOvRenameSave">
+                       maxlength="60" @keyup.enter="sbSeriesOvRenameSave" placeholder="新的剧集名">
                 <span class="sub">一部剧 = 一部剧集 · 每集 = 一份剧本 + 一组分镜 + 一条成片 · 资产在各集之间自动沿用</span>
                 <span class="right">
                   <button class="btn sm" v-if="sb.seriesOv.renaming" @click="sbSeriesOvRenameSave">保存</button>
@@ -4123,7 +4100,7 @@
               <div v-for="g in sbThemeGroups()" :key="g.name" class="sb-th-g">
                 <div class="sb-cfg-hd">{{ g.name }}</div>
                 <div class="sb-th-grid">
-                  <button v-for="p in g.items" :key="p.id" type="button" class="sb-th-card"
+                  <button title="上一个操作还在进行中, 等它完成再点" v-for="p in g.items" :key="p.id" type="button" class="sb-th-card"
                           :class="{on: sbThemeApplied(p)}" :disabled="sb.seriesThemeBusy"
                           @click="sbSeriesThemeApply(p)">
                     <span class="nm">{{ p.name }}</span>
@@ -4241,7 +4218,7 @@
                 <span class="sb-now-fee">本步: {{ sbStepNow().fee }}</span>
                 <span class="spacer"></span>
                 <button class="btn primary sm" v-if="sbStepNow().actText" @click="sbStepNow().act()">{{ sbStepNow().actText }}</button>
-                <button class="btn sm" @click="sbGoPrev" :disabled="sbStepNow().no <= 1">上一步</button>
+                <button title="已经是第一步了" class="btn sm" @click="sbGoPrev" :disabled="sbStepNow().no <= 1">上一步</button>
               </div>
               <!-- 2026-12-22(第十一批): 主流程 5 阶段(全站统一) —— 当前这一步高亮 -->
               <div class="sb-flow" style="margin:0 0 12px">
@@ -4269,7 +4246,7 @@
                            placeholder="如: 真实街拍质感, 自然光, 时尚杂志调色, 画面干净无文字">
                   </label>
                   <div class="cv-acts">
-                    <button class="btn" :disabled="sb.saving" @click="sbProjSaveHead">
+                    <button title="上一个操作还在进行中, 等它完成再点" class="btn" :disabled="sb.saving" @click="sbProjSaveHead">
                       <span v-if="sb.saving" class="spin"></span>{{ sb.saving ? '保存中…' : '保存' }}</button>
                     <button class="btn" @click="sbPromptOpen" title="提示词方案(进阶可选): 预置好画面风格 / 角色 / 场景 / 道具 / 首尾帧等 8 组提示词, 换题材时整套替换。不做这一步也能正常出片, 普通用法可以先忽略。">
                       <x-ico n="wand" :s="14"></x-ico>提示词方案</button>
@@ -4302,11 +4279,11 @@
                     <button class="btn ok" @click="sbSplitOpen"
                             title="免费拆镜(按标点拆): 用句末标点/换行把剧本正文切成一句一镜, 每镜 15 秒; 本机完成, 不调接口不扣算力">
                       <x-ico n="scissors" :s="14"></x-ico>免费拆镜<span class="btn-fee fee-free">免费</span></button>
-                    <button class="btn" :disabled="sb.orch.running" @click="sbAiOpen('generate')"><x-ico n="sparkles" :s="14"></x-ico>AI 分镜<span class="btn-fee fee-pow lg">{{ sbAiFee() }}</span></button>
+                    <button title="编排正在跑, 等它跑完" class="btn" :disabled="sb.orch.running" @click="sbAiOpen('generate')"><x-ico n="sparkles" :s="14"></x-ico>AI 分镜<span class="btn-fee fee-pow lg">{{ sbAiFee() }}</span></button>
                     <button class="btn primary" :disabled="!sb.shots.length || sb.orch.running" @click="sbShotsVideoAll"
                             title="把所有待生成分镜逐镜入队: 选豆包(可多号轮换或单号排队)或 Minimax-H3(按次计费)">
                       <x-ico n="film" :s="14"></x-ico>逐镜批量出片<span class="btn-fee fee-dou lg">{{ sbShotsTodoCount() }} 镜 · 按引擎计费</span></button>
-                    <button class="btn ok" :disabled="!sb.shots.length || sb.orch.running" @click="sbJyOpen">
+                    <button title="还没有分镜, 先把分镜做出来" class="btn ok" :disabled="!sb.shots.length || sb.orch.running" @click="sbJyOpen">
                       <x-ico n="download" :s="14"></x-ico>导出剪映草稿<span class="btn-fee fee-free">免费</span></button>
                     <span class="sb-act-sep"></span>
                     <button class="btn orch" :disabled="sb.orch.running" @click="sbOrchOpen"
@@ -4455,7 +4432,9 @@
                   <button class="btn sm" @click="sbSelAll">{{ sbSelCount() === sb.shots.length && sb.shots.length ? '取消全选' : '全选' }}</button>
                   <button class="btn sm primary" :disabled="!sbSelCount() || sb.ffBusy" @click="sbSelFf"
                           title="为勾选的镜批量出首帧图(图片队列, 不占豆包账号)">批量出首帧</button>
-                  <button class="btn sm danger" :disabled="!sbSelCount()" @click="sbSelDel">批量删除</button>
+                  <button class="btn sm" :disabled="!sbSelCount()" @click="sbPromptBatchOpen"
+                          title="给勾选的镜统一改视觉提示词(加前缀/加后缀/替换, 纯本地改字不扣算力)">批量改提示词</button>
+                  <button title="先勾选要操作的镜" class="btn sm danger" :disabled="!sbSelCount()" @click="sbSelDel">批量删除</button>
                   <button class="btn sm ghost" @click="sbSelClear">退出多选</button>
                 </div>
                 <div v-else-if="sb.viewMode==='table'" class="sb-ov">
@@ -4668,7 +4647,7 @@
                   <span class="counter">{{ (sb.form.script_text || '').length }} / 10000</span></label>
                 <template #footer>
                   <button class="btn ghost" @click="sb.scriptDlg=false">取消</button>
-                  <button class="btn primary" :disabled="sb.saving" @click="sbProjSaveHead">
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="sb.saving" @click="sbProjSaveHead">
                     <span v-if="sb.saving" class="spin"></span>保存</button>
                 </template>
               </x-modal>
@@ -4706,7 +4685,7 @@
                   </div></div>
                 <template #footer>
                   <button class="btn ghost" @click="sb.aDlg=false">取消</button>
-                  <button class="btn primary" :disabled="sb.aSaving" @click="sbAssetSave">
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="sb.aSaving" @click="sbAssetSave">
                     <span v-if="sb.aSaving" class="spin"></span>保存</button>
                 </template>
               </x-modal>
@@ -4772,7 +4751,7 @@
                   </div></div>
                 <template #footer>
                   <button class="btn ghost" @click="sb.sDlg=false">取消</button>
-                  <button class="btn primary" :disabled="sb.sSaving" @click="sbShotSave">
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="sb.sSaving" @click="sbShotSave">
                     <span v-if="sb.sSaving" class="spin"></span>保存</button>
                 </template>
               </x-modal>
@@ -4823,8 +4802,8 @@
 
                 <div class="sb-ai-cost"><x-ico n="coin" :s="14"></x-ico>AI 分镜按次计费 {{ powerPrice('sb_ai') }} 算力/次 · 失败自动退款 · 编辑 / 发起视频 / 导出剪映全部免费</div>
                 <template #footer>
-                  <button class="btn ghost" @click="sb.aiDlg=false" :disabled="sb.aiBusy">取消</button>
-                  <button class="btn primary" :disabled="sb.aiBusy" @click="sbAiRun">
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn ghost" @click="sb.aiDlg=false" :disabled="sb.aiBusy">取消</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="sb.aiBusy" @click="sbAiRun">
                     <span v-if="sb.aiBusy" class="spin"></span>{{ sb.aiBusy ? '处理中…' : (sb.aiAction==='chat' ? '发送' : (sb.aiAction.indexOf('_check')>0 ? '开始检测' : '开始生成')) }}</button>
                 </template>
               </x-modal>
@@ -4872,8 +4851,8 @@
                   <div class="sb-jy-err" v-if="sb.jyErr">{{ sb.jyErr }}</div>
                 </template>
                 <template #footer>
-                  <button class="btn ghost" @click="sb.jyDlg=false" :disabled="sb.jyBusy">关闭</button>
-                  <button class="btn primary" :disabled="sb.jyBusy || sb.jyChecking || !sb.jyCheck || !sb.jyCheck.root || !sb.jyCheck.ready" @click="sbJyExport">
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn ghost" @click="sb.jyDlg=false" :disabled="sb.jyBusy">关闭</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="sb.jyBusy || sb.jyChecking || !sb.jyCheck || !sb.jyCheck.root || !sb.jyCheck.ready" @click="sbJyExport">
                     <span v-if="sb.jyBusy" class="spin"></span><x-ico n="download" :s="14"></x-ico>导出草稿</button>
                 </template>
               </x-modal>
@@ -4925,7 +4904,7 @@
               <span class="vhint" v-if="sb.form.theme_id">题材会一起写回画面风格, 你可以再改成自己的。</span></label>
             <template #footer>
               <button class="btn ghost" @click="sb.dlg=false">取消</button>
-              <button class="btn primary" :disabled="sb.dlgSaving" @click="sbProjSave">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="sb.dlgSaving" @click="sbProjSave">
                 <span v-if="sb.dlgSaving" class="spin"></span>{{ sb.dlgSaving ? '保存中…' : (sb._projEditId ? '保存' : '创建并进工作台') }}</button>
             </template>
           </x-modal>
@@ -4959,7 +4938,7 @@
             </div>
             <template #footer>
               <button class="btn ghost" @click="sb.libDlg=false">取消</button>
-              <button class="btn primary" :disabled="!sbLibSelCount() || sb.libSaving" @click="sbLibImportGo">
+              <button title="先勾选要导入的资产" class="btn primary" :disabled="!sbLibSelCount() || sb.libSaving" @click="sbLibImportGo">
                 <span v-if="sb.libSaving" class="spin"></span>{{ sb.libSaving ? '导入中…' : '导入 ' + sbLibSelCount() + ' 条到本作品' }}</button>
             </template>
           </x-modal>
@@ -4998,10 +4977,10 @@
             <div class="vhint">
               拆完后可逐镜把时长在 <b>4~15 秒</b> 之间调整(豆包单镜低于 4 秒不产片)。</div>
             <template #footer>
-              <button class="btn ghost" @click="sb.splitDlg=false" :disabled="sb.splitBusy">取消</button>
-              <button class="btn primary" v-if="sb.splitOver" :disabled="sb.splitBusy" @click="sbSplitGo({mode:'first'})">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn ghost" @click="sb.splitDlg=false" :disabled="sb.splitBusy">取消</button>
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" v-if="sb.splitOver" :disabled="sb.splitBusy" @click="sbSplitGo({mode:'first'})">
                 <span v-if="sb.splitBusy" class="spin"></span>{{ sb.splitBusy ? '拆镜中…' : ('只拆前 ' + sb.splitOver.keep + ' 句') }}</button>
-              <button class="btn primary" v-else :disabled="sb.splitBusy" @click="sbSplitGo">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" v-else :disabled="sb.splitBusy" @click="sbSplitGo">
                 <span v-if="sb.splitBusy" class="spin"></span>{{ sb.splitBusy ? '拆镜中…' : '免费拆镜' }}</button>
             </template>
           </x-modal>
@@ -5018,6 +4997,32 @@
             <template #footer>
               <button class="btn ghost" @click="sb.chkDlg=false">返回修改</button>
               <button class="btn primary" @click="sbCheckGo">仍然发起</button>
+            </template>
+          </x-modal>
+
+          <!-- ── 弹窗: 批量改提示词(第三十一批) ── -->
+          <x-modal v-model="sb.pbDlg" title="批量改提示词" width="600px" :locked="sb.pbBusy">
+            <div class="dim" style="font-size:12px; line-height:1.7; margin-bottom:10px">
+              已勾选 <b>{{ sbSelCount() }}</b> 镜。改的是「视觉提示词」(发给视频模型的那段文字),
+              纯本地改字, <b>不调云端、不扣算力</b>。</div>
+            <x-seg :model-value="sb.pbMode" @update:model-value="sb.pbMode = $event"
+                   :options="[{value:'prefix',label:'加前缀'},{value:'suffix',label:'加后缀'},{value:'replace',label:'整体替换'},{value:'find',label:'查找替换'},{value:'clear',label:'清空'}]"></x-seg>
+            <template v-if="sb.pbMode!=='find' && sb.pbMode!=='clear'">
+              <label class="field mt12"><span class="lb">{{ sb.pbMode==='prefix' ? '前缀内容(加在这一段文字最前面)' : '后缀内容(加在这一段文字最后面)' }}</span>
+                <textarea class="inp" rows="3" v-model="sb.pbText"
+                          placeholder="如: 电影感胶片色调, 浅景深, 暖黄光"></textarea></label>
+            </template>
+            <template v-else-if="sb.pbMode==='find'">
+              <label class="field mt12"><span class="lb">查找</span>
+                <input class="inp" v-model="sb.pbFind" placeholder="要在提示词里找的字, 如: 赛博朋克"></label>
+              <label class="field mt12"><span class="lb">替换成</span>
+                <input class="inp" v-model="sb.pbText" placeholder="留空 = 把这段字删掉"></label>
+            </template>
+            <div class="vhint" v-else>清空 = 把勾选这些镜的视觉提示词整段清空(画面描述还在, 只清提示词)。</div>
+            <template #footer>
+              <button class="btn ghost" @click="sb.pbDlg=false">取消</button>
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="sb.pbBusy" @click="sbPromptBatchRun">
+                <span v-if="sb.pbBusy" class="spin"></span>{{ sb.pbBusy ? '改写中…' : '确定改' }}</button>
             </template>
           </x-modal>
 
@@ -5069,7 +5074,7 @@
               <button class="btn ghost" @click="sb.prDlg=false">关闭</button>
               <button class="btn ghost" @click="sbPromptExport"><x-ico n="download" :s="13"></x-ico>导出</button>
               <button class="btn" v-if="sbPromptBuiltin()" @click="sbPromptCopy">复制为我的方案</button>
-              <button class="btn" v-else :disabled="sb.prSaving" @click="sbPromptSave">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn" v-else :disabled="sb.prSaving" @click="sbPromptSave">
                 <span v-if="sb.prSaving" class="spin"></span>保存方案</button>
               <button class="btn ghost" v-if="sbSeriesCtxId() > 0" @click="sbPromptApplySeries"
                       title="把这套题材套到这个剧集的全部集">套用到整部剧</button>
@@ -5102,8 +5107,8 @@
             </div>
             <template #footer>
               <button class="btn ghost" @click="sb.segDlg=false">关闭</button>
-              <button class="btn" :disabled="!sb.segCount" @click="sbSegImport('append')">追加到末尾</button>
-              <button class="btn primary" :disabled="!sb.segCount" @click="sbSegImport('replace')">导入(覆盖现有分镜)</button>
+              <button title="先在上面填分镜正文, 有内容才能导入/追加" class="btn" :disabled="!sb.segCount" @click="sbSegImport('append')">追加到末尾</button>
+              <button title="先在上面填分镜正文, 有内容才能导入/追加" class="btn primary" :disabled="!sb.segCount" @click="sbSegImport('replace')">导入(覆盖现有分镜)</button>
             </template>
           </x-modal>
 
@@ -5168,7 +5173,7 @@
             <template #footer>
               <button class="btn ghost" @click="sb.vDlg=false">关闭</button>
               <button class="btn" @click="sbVariantNew"><x-ico n="plus" :s="13"></x-ico>新增形态</button>
-              <button class="btn primary" :disabled="sb.vSaving" @click="sbVariantSave">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="sb.vSaving" @click="sbVariantSave">
                 <span v-if="sb.vSaving" class="spin"></span>保存形态</button>
             </template>
           </x-modal>
@@ -5182,7 +5187,7 @@
             <div class="vhint">一个剧集 = 一部连续剧的 N 集; 每集是下面列表里的一个作品。</div>
             <template #footer>
               <button class="btn ghost" @click="sb.seriesDlg=false">取消</button>
-              <button class="btn primary" :disabled="sb.seriesDlgSaving" @click="sbSeriesSave">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="sb.seriesDlgSaving" @click="sbSeriesSave">
                 <span v-if="sb.seriesDlgSaving" class="spin"></span>{{ sb.seriesDlgSaving ? '保存中…' : '保存' }}</button>
             </template>
           </x-modal>
@@ -5304,7 +5309,7 @@
             </div>
             <template #footer>
               <button class="btn ghost" @click="sbOrchCfgClose">取消</button>
-              <button class="btn primary" :disabled="sb.orchStarting" @click="sbOrchCfgGo">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="sb.orchStarting" @click="sbOrchCfgGo">
                 <x-ico n="zap" :s="14"></x-ico>{{ sb.orchStarting ? '启动中…' : '开始执行' }}</button>
             </template>
           </x-modal>
@@ -5492,9 +5497,11 @@
                     <div class="vf"><span class="lb">规划章数</span>
                       <input class="inp" type="number" min="3" max="100" v-model.number="manga.planCount" style="width:110px"></div>
                     <span class="spacer"></span>
-                    <button class="btn primary" :disabled="manga.nvBusy || manga.proj.status==='blueprinting'" @click="mnBlueprint">
+                    <button title="大纲正在生成, 等一下" class="btn primary" :disabled="manga.nvBusy || manga.proj.status==='blueprinting'" @click="mnBlueprint">
                       <span v-if="manga.proj.status==='blueprinting'" class="spin"></span>{{ manga.proj.status==='blueprinting' ? '大纲生成中…' : '生成大纲' }}</button>
                     <button class="btn" @click="mnBpOpen"><x-ico n="pen" :s="14"></x-ico>编辑蓝图</button>
+                    <button class="btn" v-if="manga.proj.blueprint" @click="mnBpReparse"
+                            title="按当前留档的蓝图全文重新切分章节(已写好的正文会保留)">重新解析蓝图</button>
                   </div>
                 </div>
 
@@ -5521,7 +5528,7 @@
                       <span class="c dim">{{ c.content ? c.content.length : '—' }}</span>
                       <span class="c dim">{{ fmtTime(c.updated_at) }}</span>
                       <span class="c acts">
-                        <button class="lnk" v-if="c.status!=='done'" :disabled="c.status==='generating' || manga.chBusy" @click="mnChGen(c)">{{ c.status==='generating' ? '生成中…' : '生成正文' }}</button>
+                        <button title="这一章正在生成正文, 等一下" class="lnk" v-if="c.status!=='done'" :disabled="c.status==='generating' || manga.chBusy" @click="mnChGen(c)">{{ c.status==='generating' ? '生成中…' : '生成正文' }}</button>
                         <button class="lnk" v-else @click="mnChGen(c)">重新生成</button>
                         <button class="lnk" @click="mnChOpen(c)">编辑</button>
                         <button class="lnk danger" @click="mnChDel(c)">删除</button>
@@ -5535,9 +5542,11 @@
                     <span class="spacer"></span>
                     <!-- 2026-12-21(审查): 流程是"先写正文 → 再转漫剧", 之前两个都是主按钮, 客户分不清先后。
                          现在把「批量写正文」设成主按钮, 「一键转漫剧」降为次要, 「停止批量」用危险色。 -->
-                    <button class="btn primary" v-if="!manga.options.auto_next && manga.chapters.length" :disabled="manga.nvBusy" @click="mnStartAll">批量启动全部章节</button>
+                    <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" v-if="!manga.options.auto_next && manga.chapters.length" :disabled="manga.nvBusy" @click="mnStartAll">批量启动全部章节</button>
                     <button class="btn danger" v-if="manga.options.auto_next" @click="mnStopAuto">停止批量</button>
-                    <button class="btn ok" :disabled="manga.nvBusy" @click="mnExport"><x-ico n="download" :s="14"></x-ico>导出 Word</button>
+                    <button title="上一个操作还在进行中, 等它完成再点" class="btn ok" :disabled="manga.nvBusy" @click="mnExport"><x-ico n="download" :s="14"></x-ico>导出 Word</button>
+                    <button class="btn" :disabled="manga.nvBusy || !manga.chapters.length" @click="mnPreviewScript"
+                            title="把已完成章节的正文拼成一份剧本文案先看一眼(只预览, 不生成、不扣算力)">预览剧本文案</button>
                     <button class="btn" @click="mnMkOpen()"><x-ico n="film" :s="14"></x-ico>一键转漫剧</button>
                   </div>
                 </div>
@@ -5654,7 +5663,7 @@
               <textarea class="inp" rows="2" v-model="manga.nvForm.conflict" maxlength="500" placeholder="主线矛盾与目标, 如: 未婚妻退婚 → 逆袭打脸 → 查清灭门真相"></textarea></label>
             <template #footer>
               <button class="btn ghost" @click="manga.nvDlg=false">取消</button>
-              <button class="btn primary" :disabled="manga.nvSaving" @click="mnSave">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="manga.nvSaving" @click="mnSave">
                 <span v-if="manga.nvSaving" class="spin"></span>{{ manga.nvSaving ? '保存中…' : (manga.nvForm.id ? '保存' : '创建') }}</button>
             </template>
           </x-modal>
@@ -5666,8 +5675,20 @@
                         placeholder="【第1章】章节标题&#10;大纲: 本章剧情大纲……"></textarea></label>
             <template #footer>
               <button class="btn ghost" @click="manga.bpDlg=false">取消</button>
-              <button class="btn primary" :disabled="manga.bpSaving" @click="mnBpSave">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="manga.bpSaving" @click="mnBpSave">
                 <span v-if="manga.bpSaving" class="spin"></span>{{ manga.bpSaving ? '保存中…' : '保存并重建章节' }}</button>
+            </template>
+          </x-modal>
+
+          <!-- ── 弹窗: 预览剧本文案(第三十一批) ── -->
+          <x-modal v-model="manga.previewDlg" title="剧本文案预览" width="760px">
+            <div class="dim" style="font-size:12px; line-height:1.7; margin-bottom:8px">
+              拼了 <b>{{ manga.previewChapters }}</b> 章正文{{ manga.previewTruncated ? ' · 内容超长已截断(上限 10000 字)' : '' }} ·
+              这就是「一键转漫剧」时会用的那份文案, 先确认没问题再转。</div>
+            <textarea class="inp" rows="20" readonly :value="manga.previewText"
+                      style="font-size:12.5px; line-height:1.75"></textarea>
+            <template #footer>
+              <button class="btn ghost" @click="manga.previewDlg=false">关闭</button>
             </template>
           </x-modal>
 
@@ -5682,7 +5703,7 @@
               <span class="counter">{{ (manga.chForm.content || '').length }} 字</span></label>
             <template #footer>
               <button class="btn ghost" @click="manga.chDlg=false">取消</button>
-              <button class="btn primary" :disabled="manga.chSaving" @click="mnChSave">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="manga.chSaving" @click="mnChSave">
                 <span v-if="manga.chSaving" class="spin"></span>{{ manga.chSaving ? '保存中…' : '保存' }}</button>
             </template>
           </x-modal>
@@ -5707,7 +5728,7 @@
                         placeholder="如: 高饱和色彩, 夜景霓虹, 浅景深"></textarea></label>
             <template #footer>
               <button class="btn ghost" @click="manga.mkDlg=false">取消</button>
-              <button class="btn primary" :disabled="manga.mkSaving" @click="mnMkSave">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="manga.mkSaving" @click="mnMkSave">
                 <span v-if="manga.mkSaving" class="spin"></span>{{ manga.mkSaving ? '创建中…' : '创建漫剧作品' }}</button>
             </template>
           </x-modal>
@@ -5757,7 +5778,7 @@
               </div></div>
             <template #footer>
               <button class="btn ghost" @click="manga.libDlg=false">取消</button>
-              <button class="btn primary" :disabled="manga.libSaving" @click="mnLibSave">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="manga.libSaving" @click="mnLibSave">
                 <span v-if="manga.libSaving" class="spin"></span>{{ manga.libSaving ? '保存中…' : '保存' }}</button>
             </template>
           </x-modal>
@@ -5777,7 +5798,7 @@
             </label>
             <template #footer>
               <button class="btn ghost" @click="manga.libPullDlg=false">取消</button>
-              <button class="btn primary" :disabled="manga.libPullLoading || !manga.pullRows.length" @click="mnLibPull">收藏进素材库</button>
+              <button title="没有可收藏的素材" class="btn primary" :disabled="manga.libPullLoading || !manga.pullRows.length" @click="mnLibPull">收藏进素材库</button>
             </template>
           </x-modal>
 
@@ -5793,7 +5814,7 @@
             </label>
             <template #footer>
               <button class="btn ghost" @click="manga.libToProjDlg=false">取消</button>
-              <button class="btn primary" :disabled="manga.libToProjSaving || !manga.libToProjRows.length" @click="mnLibToProjGo">
+              <button title="先勾选要导入的素材" class="btn primary" :disabled="manga.libToProjSaving || !manga.libToProjRows.length" @click="mnLibToProjGo">
                 <span v-if="manga.libToProjSaving" class="spin"></span>{{ manga.libToProjSaving ? '导入中…' : '导入 ' + mnLibSelCount() + ' 条' }}</button>
             </template>
           </x-modal>
@@ -5871,7 +5892,7 @@
                     <div v-else class="ref-ph"><span class="spin"></span></div>
                     <button class="ref-x" @click="dsdRemoveImage(i)" title="移除">✕</button>
                   </div>
-                  <button class="ref-add" v-if="dsd.images.length < 5" :disabled="dsd.imgBusy" @click="dsdPickImages">
+                  <button title="上一个操作还在进行中, 等它完成再点" class="ref-add" v-if="dsd.images.length < 5" :disabled="dsd.imgBusy" @click="dsdPickImages">
                     <x-ico n="plus" :s="20"></x-ico>
                     <span class="plus-t">{{ dsd.imgBusy ? '上传中…' : '添加图片' }}</span>
                   </button>
@@ -5898,7 +5919,7 @@
                   <span class="lb">让 AI 读图自动提炼(约 10~60 秒)。识别卖点免费, 不扣算力。</span>
                 </div>
                 <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end; gap:8px">
-                  <button class="btn primary" :disabled="dsd.pointsBusy || !dsd.images.length" @click="dsdRecognize">
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="dsd.pointsBusy || !dsd.images.length" @click="dsdRecognize">
                     <span v-if="dsd.pointsBusy" class="spin"></span><x-ico v-else n="zap" :s="15"></x-ico>{{ dsd.pointsBusy ? '识别中…' : 'AI 识别卖点' }}
                     <span v-if="!dsd.pointsBusy" class="btn-fee fee-free lg">免费</span>
                   </button>
@@ -5921,7 +5942,7 @@
                     <span class="lb">上传图后点这里, 全自动跑完: AI 识别卖点 → 生成分镜 → 弹发布选择。</span>
                   </div>
                   <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end">
-                    <button class="btn orch" :disabled="dsd.autoBusy || dsd.pointsBusy || dsd.genBusy || !dsd.images.length"
+                    <button title="上一个操作还在进行中, 等它完成再点" class="btn orch" :disabled="dsd.autoBusy || dsd.pointsBusy || dsd.genBusy || !dsd.images.length"
                             @click="dsdOneShot">
                       <span v-if="dsd.autoBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.autoBusy ? '自动生成中…' : '一键直出' }}
                       <span v-if="!dsd.autoBusy" class="btn-fee fee-pow lg">{{ dsdOneShotFee() }}</span>
@@ -5999,7 +6020,7 @@
                         title="带轮换变化指令重新生成, 避免每次脚本雷同(重新生成会再扣一次算力)">
                   <x-ico n="redo" :s="14"></x-ico>换个创意
                 </button>
-                <button class="btn primary" :disabled="dsd.genBusy || !dsd.points.trim() || !dsd.mode" @click="dsdGenerate">
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="dsd.genBusy || !dsd.points.trim() || !dsd.mode" @click="dsdGenerate">
                   <span v-if="dsd.genBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.genBusy ? '生成中…(约 20-40 秒)' : 'AI 分镜' }}
                   <span v-if="!dsd.genBusy" class="btn-fee fee-pow lg">{{ dsdFeeBadge() }}</span>
                 </button>
@@ -6054,10 +6075,10 @@
                 <span class="sub">两种方式都不会改动你刚编辑的分镜内容</span>
               </div>
               <div class="vrow" style="margin-top:12px">
-                <button class="btn primary" :disabled="dsd.applyBusy || !dsd.shots.length" @click="dsdApplySb">
+                <button title="还没有分镜, 先生成分镜" class="btn primary" :disabled="dsd.applyBusy || !dsd.shots.length" @click="dsdApplySb">
                   <x-ico n="book" :s="15"></x-ico>保存到剧本分镜
                 </button>
-                <button class="btn orch" :disabled="dsd.applyBusy || !dsd.shots.length" @click="dsdPublish">
+                <button title="还没有分镜, 先生成分镜" class="btn orch" :disabled="dsd.applyBusy || !dsd.shots.length" @click="dsdPublish">
                   <x-ico n="film" :s="15"></x-ico>逐镜发布成视频(豆包 / H3 / 云端模型)
                 </button>
               </div>
@@ -6261,12 +6282,12 @@
           <div class="panel panel-pad">
             <div class="panel-hd"><span class="t">算力流水</span>
               <span class="right">
-                <x-select :model-value="powerLogQ.biz_type" @update:modelValue="powerLogQ.biz_type = $event; powerLogPage = 1; loadPowerLogs()"
+                <x-select :model-value="powerLogQ.biz_type" @update:model-value="powerLogQ.biz_type = $event; powerLogPage = 1; loadPowerLogs()"
                           style="width:140px" clearable placeholder="全部类型" :options="[
                             { value: 'agent_grant_user', label: '代理分配' },
                             { value: 'user_consume', label: '算力消费' },
                             { value: 'user_refund', label: '消费退款' }]"></x-select>
-                <x-select :model-value="powerLogQ.ai_type" @update:modelValue="powerLogQ.ai_type = $event; powerLogPage = 1; loadPowerLogs()"
+                <x-select :model-value="powerLogQ.ai_type" @update:model-value="powerLogQ.ai_type = $event; powerLogPage = 1; loadPowerLogs()"
                           style="width:140px" clearable placeholder="全部服务" :options="(power.types || []).map(t => ({ value: t.key, label: t.name }))"></x-select>
                 <button class="lnk" @click="powerLogReset">重置</button>
                 <button class="lnk" @click="loadPowerLogs"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
@@ -6290,9 +6311,9 @@
             </div>
             <div class="tbl-empty" v-else>{{ powerLogs.loading ? '加载中…' : '暂无流水记录' }}</div>
             <div class="tbl-foot" v-if="powerLogs.total > 0">
-              <button class="btn sm" :disabled="powerLogPage <= 1" @click="powerLogPage > 1 && (powerLogPage--, loadPowerLogs())">上一页</button>
+              <button title="已经在第一页了" class="btn sm" :disabled="powerLogPage <= 1" @click="powerLogPage > 1 && (powerLogPage--, loadPowerLogs())">上一页</button>
               <span class="n">{{ powerLogPage }} / {{ Math.max(1, Math.ceil(powerLogs.total / 10)) }} 页 · 共 {{ powerLogs.total }} 条</span>
-              <button class="btn sm" :disabled="powerLogPage >= Math.ceil(powerLogs.total / 10)" @click="powerLogPage < Math.ceil(powerLogs.total / 10) && (powerLogPage++, loadPowerLogs())">下一页</button>
+              <button title="已经是最后一页了" class="btn sm" :disabled="powerLogPage >= Math.ceil(powerLogs.total / 10)" @click="powerLogPage < Math.ceil(powerLogs.total / 10) && (powerLogPage++, loadPowerLogs())">下一页</button>
             </div>
           </div>
         </div>
@@ -6316,7 +6337,7 @@
             </div>
 
             <div class="mg-top">
-              <button class="btn primary" @click="mgPick" :disabled="!mg.tools || !mg.tools.ok">
+              <button title="本地引擎没就绪, 先检查引擎" class="btn primary" @click="mgPick" :disabled="!mg.tools || !mg.tools.ok">
                 <x-ico n="plus" :s="15"></x-ico>选择视频
               </button>
               <input class="inp mg-name" v-model="mg.name" maxlength="60"
@@ -6485,8 +6506,8 @@
             <div class="mg-foot" v-if="mg.picks.length">
               <span class="mg-stats">共 <b>{{ mg.picks.length }}</b> 段 · {{ mgTotalText() }}</span>
               <span class="spacer"></span>
-              <button class="lnk" @click="mgClear" :disabled="mg.starting">清空队列</button>
-              <button class="btn primary" :disabled="mg.starting || !mg.picks.length || mgHasRunning()" @click="mgStart">
+              <button title="上一个操作还在进行中, 等它完成再点" class="lnk" @click="mgClear" :disabled="mg.starting">清空队列</button>
+              <button title="先选要拼的视频片段" class="btn primary" :disabled="mg.starting || !mg.picks.length || mgHasRunning()" @click="mgStart">
                 <span v-if="mg.starting" class="spin"></span><x-ico v-else :n="mg.enh.on ? 'wand' : 'zap'" :s="15"></x-ico>
                 {{ mg.starting ? '解析片段中…' : (mg.enh.on ? '一键生成成片' : '开始拼接') }}
               </button>
@@ -6535,9 +6556,9 @@
             </div>
             <div class="tbl-empty" v-else>{{ mg.loading ? '加载中…' : '暂无拼接任务, 从上方「新建拼接」开始' }}</div>
             <div class="tbl-foot" v-if="mg.total > 0">
-              <button class="btn sm" :disabled="mg.page <= 1" @click="mgPageGo(mg.page - 1)">上一页</button>
+              <button title="已经在第一页了" class="btn sm" :disabled="mg.page <= 1" @click="mgPageGo(mg.page - 1)">上一页</button>
               <span class="n">{{ mg.page }} / {{ mg.pages }} 页 · 共 {{ mg.total }} 条</span>
-              <button class="btn sm" :disabled="mg.page >= mg.pages" @click="mgPageGo(mg.page + 1)">下一页</button>
+              <button title="已经是最后一页了" class="btn sm" :disabled="mg.page >= mg.pages" @click="mgPageGo(mg.page + 1)">下一页</button>
             </div>
           </div>
         </div>
@@ -6573,7 +6594,7 @@
             </div>
 
             <div class="ts-top">
-              <button class="btn primary" @click="tsPick" :disabled="ts.busy || (ts.status && !ts.status.ok)">
+              <button title="转码引擎没就绪, 先检查引擎" class="btn primary" @click="tsPick" :disabled="ts.busy || (ts.status && !ts.status.ok)">
                 <x-ico n="plus" :s="15"></x-ico>选择文件
               </button>
               <span class="hint">支持视频(MP4 / MOV / WEBM / MKV / AVI…)与音频(MP3 / WAV / M4A / AAC…)</span>
@@ -6590,7 +6611,7 @@
                 <div class="sz">{{ tsFmtSize(ts.file.size) }}<template v-if="tsIsAudio()"> · 音频文件</template></div>
                 <div class="path" :title="ts.file.path">{{ ts.file.path }}</div>
               </div>
-              <button class="lnk danger" @click="tsClearFile" :disabled="ts.busy">移除</button>
+              <button title="上一个操作还在进行中, 等它完成再点" class="lnk danger" @click="tsClearFile" :disabled="ts.busy">移除</button>
             </div>
             <div class="mg-empty" v-else style="margin-top:14px">
               <div class="ic"><x-ico n="captions" :s="26"></x-ico></div>
@@ -6634,7 +6655,7 @@
 
             <!-- 发起 -->
             <div class="right-align mt16" v-if="ts.file">
-              <button class="btn primary lg" style="min-width:160px" :disabled="ts.busy || tsHasRunning() || !ts.status || !ts.status.ok || !ts.status.asr_ok || !ts.status.model_ready" @click="tsStart">
+              <button title="上一个操作还在进行中, 等它完成再点" class="btn primary lg" style="min-width:160px" :disabled="ts.busy || tsHasRunning() || !ts.status || !ts.status.ok || !ts.status.asr_ok || !ts.status.model_ready" @click="tsStart">
                 <span v-if="ts.busy" class="spin"></span>
                 {{ ts.subMode==='subtitle' ? '开始生成字幕' : '开始提取文案' }}
               </button>
@@ -6680,9 +6701,9 @@
             </div>
             <div class="tbl-empty" v-else>{{ ts.loading ? '加载中…' : '暂无任务, 从上方「选择文件」开始' }}</div>
             <div class="tbl-foot" v-if="ts.total > 0">
-              <button class="btn sm" :disabled="ts.page <= 1" @click="tsPageGo(ts.page - 1)">上一页</button>
+              <button title="已经在第一页了" class="btn sm" :disabled="ts.page <= 1" @click="tsPageGo(ts.page - 1)">上一页</button>
               <span class="n">{{ ts.page }} / {{ ts.pages }} 页 · 共 {{ ts.total }} 条</span>
-              <button class="btn sm" :disabled="ts.page >= ts.pages" @click="tsPageGo(ts.page + 1)">下一页</button>
+              <button title="已经是最后一页了" class="btn sm" :disabled="ts.page >= ts.pages" @click="tsPageGo(ts.page + 1)">下一页</button>
             </div>
           </div>
         </div>
@@ -6703,7 +6724,7 @@
             </div>
 
             <div class="ts-top">
-              <button class="btn primary" @click="tsPick" :disabled="ts.busy || (ts.status && !ts.status.ok)">
+              <button title="转码引擎没就绪, 先检查引擎" class="btn primary" @click="tsPick" :disabled="ts.busy || (ts.status && !ts.status.ok)">
                 <x-ico n="plus" :s="15"></x-ico>选择视频
               </button>
               <span class="hint">仅支持视频文件 · MP4 / MOV / WEBM / MKV / AVI / M4V / TS / FLV</span>
@@ -6719,7 +6740,7 @@
                 <div class="sz">{{ tsFmtSize(ts.file.size) }}<template v-if="tsIsAudio()"> · 音频文件(切片不支持, 请选视频)</template></div>
                 <div class="path" :title="ts.file.path">{{ ts.file.path }}</div>
               </div>
-              <button class="lnk danger" @click="tsClearFile" :disabled="ts.busy">移除</button>
+              <button title="上一个操作还在进行中, 等它完成再点" class="lnk danger" @click="tsClearFile" :disabled="ts.busy">移除</button>
             </div>
             <div class="mg-empty" v-else style="margin-top:14px">
               <div class="ic"><x-ico n="scissors" :s="26"></x-ico></div>
@@ -6767,7 +6788,7 @@
             </div>
 
             <div class="right-align mt16" v-if="ts.file">
-              <button class="btn primary lg" style="min-width:160px" :disabled="ts.busy || tsHasRunning() || !ts.status || !ts.status.ok" @click="tsStart">
+              <button title="等当前切片任务跑完" class="btn primary lg" style="min-width:160px" :disabled="ts.busy || tsHasRunning() || !ts.status || !ts.status.ok" @click="tsStart">
                 <span v-if="ts.busy" class="spin"></span><x-ico v-else n="scissors" :s="15"></x-ico>
                 {{ ts.busy ? '解析视频中…' : '开始切片' }}
               </button>
@@ -6810,9 +6831,9 @@
             </div>
             <div class="tbl-empty" v-else>{{ ts.loading ? '加载中…' : '暂无切片任务, 从上方「选择视频」开始' }}</div>
             <div class="tbl-foot" v-if="ts.total > 0">
-              <button class="btn sm" :disabled="ts.page <= 1" @click="tsPageGo(ts.page - 1)">上一页</button>
+              <button title="已经在第一页了" class="btn sm" :disabled="ts.page <= 1" @click="tsPageGo(ts.page - 1)">上一页</button>
               <span class="n">{{ ts.page }} / {{ ts.pages }} 页 · 共 {{ ts.total }} 条</span>
-              <button class="btn sm" :disabled="ts.page >= ts.pages" @click="tsPageGo(ts.page + 1)">下一页</button>
+              <button title="已经是最后一页了" class="btn sm" :disabled="ts.page >= ts.pages" @click="tsPageGo(ts.page + 1)">下一页</button>
             </div>
           </div>
         </div>
@@ -6880,8 +6901,8 @@
               </div>
               <div class="sb-orch-err" v-if="dr.job.error">{{ dr.job.error }}</div>
               <div class="vrow mt12">
-                <button class="btn" @click="drAnalyze" :disabled="dr.busy || !dr.src">① 分析素材</button>
-                <button class="btn primary" @click="drRun" :disabled="dr.busy || !dr.items.length || !dr.analyzed">
+                <button title="先选一个素材文件" class="btn" @click="drAnalyze" :disabled="dr.busy || !dr.src">① 分析素材</button>
+                <button title="先完成第①步「分析素材」" class="btn primary" @click="drRun" :disabled="dr.busy || !dr.items.length || !dr.analyzed">
                   <x-ico n="zap" :s="14"></x-ico>② 选段并出片</button>
               </div>
               <div class="vhint" style="margin-top:6px" v-if="dr.recap && dr.recap.verdict !== 'none'">
@@ -6985,8 +7006,8 @@
               </div>
               <div class="vhint" style="margin-top:6px">{{ dr.fis.hint || '选好源视频后自动算可用取值' }}</div>
               <div class="vrow mt12">
-                <button class="btn" @click="drFisPlan" :disabled="!dr.fis.file">计算可用取值</button>
-                <button class="btn primary" @click="drFisRun" :disabled="dr.fis.busy || !dr.fis.cuts.length">
+                <button title="先选要裂变的视频文件" class="btn" @click="drFisPlan" :disabled="!dr.fis.file">计算可用取值</button>
+                <button title="还没有可用的切分片段" class="btn primary" @click="drFisRun" :disabled="dr.fis.busy || !dr.fis.cuts.length">
                   <x-ico n="zap" :s="14"></x-ico>开始裂变</button>
               </div>
               <div class="tbl-empty" v-if="dr.fis.items.length" style="margin-top:10px">
@@ -7020,7 +7041,7 @@
             </div>
 
             <div class="ts-top">
-              <button class="btn primary" @click="tsPick" :disabled="ts.busy || (ts.status && !ts.status.ok)">
+              <button title="转码引擎没就绪, 先检查引擎" class="btn primary" @click="tsPick" :disabled="ts.busy || (ts.status && !ts.status.ok)">
                 <x-ico n="plus" :s="15"></x-ico>选择文件
               </button>
               <span class="hint">音频提取支持音频文件; 其余功能需选视频文件</span>
@@ -7036,7 +7057,7 @@
                 <div class="sz">{{ tsFmtSize(ts.file.size) }}<template v-if="tsIsAudio()"> · 音频文件</template></div>
                 <div class="path" :title="ts.file.path">{{ ts.file.path }}</div>
               </div>
-              <button class="lnk danger" @click="tsClearFile" :disabled="ts.busy">移除</button>
+              <button title="上一个操作还在进行中, 等它完成再点" class="lnk danger" @click="tsClearFile" :disabled="ts.busy">移除</button>
             </div>
             <div class="mg-empty" v-else style="margin-top:14px">
               <div class="ic"><x-ico n="wrench" :s="26"></x-ico></div>
@@ -7141,7 +7162,7 @@
               </div>
 
               <div class="right-align mt16">
-                <button class="btn primary lg" style="min-width:160px" :disabled="ts.busy || tsHasRunning() || !ts.status || !ts.status.ok" @click="tsStart">
+                <button title="等当前切片任务跑完" class="btn primary lg" style="min-width:160px" :disabled="ts.busy || tsHasRunning() || !ts.status || !ts.status.ok" @click="tsStart">
                   <span v-if="ts.busy" class="spin"></span><x-ico v-else :n="(toolKinds.find(k => k.value===ts.tbTab) || {}).ico || 'zap'" :s="15"></x-ico>
                   {{ ts.busy ? '提交中…' : ('开始' + ((toolKinds.find(k => k.value===ts.tbTab) || {}).label || '处理')) }}
                 </button>
@@ -7187,9 +7208,9 @@
             </div>
             <div class="tbl-empty" v-else>{{ ts.loading ? '加载中…' : '暂无处理任务, 从上方「选择文件」开始' }}</div>
             <div class="tbl-foot" v-if="ts.total > 0">
-              <button class="btn sm" :disabled="ts.page <= 1" @click="tsPageGo(ts.page - 1)">上一页</button>
+              <button title="已经在第一页了" class="btn sm" :disabled="ts.page <= 1" @click="tsPageGo(ts.page - 1)">上一页</button>
               <span class="n">{{ ts.page }} / {{ ts.pages }} 页 · 共 {{ ts.total }} 条</span>
-              <button class="btn sm" :disabled="ts.page >= ts.pages" @click="tsPageGo(ts.page + 1)">下一页</button>
+              <button title="已经是最后一页了" class="btn sm" :disabled="ts.page >= ts.pages" @click="tsPageGo(ts.page + 1)">下一页</button>
             </div>
           </div>
         </div>
@@ -7205,7 +7226,7 @@
             </div>
             <!-- 通用动作条(声明式, 19 页共用) -->
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" v-if="fsgActs.length && !fsgCustomPage(page)">
-              <button v-for="(a,i) in fsgActs" :key="i" class="btn"
+              <button title="上一个操作还在进行中, 等它完成再点" v-for="(a,i) in fsgActs" :key="i" class="btn"
                       :class="{danger:a.danger, primary:!a.danger && i===0}"
                       :disabled="fsg.busy" @click="fsgAct(a)">{{ a.label }}</button>
             </div>
@@ -7214,13 +7235,8 @@
             <div v-if="fsgFields.length && !fsgCustomPage(page)" style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
               <label v-for="f in fsgFields" :key="f.k" style="display:flex;gap:8px;align-items:center">
                 <span style="width:120px;flex:0 0 120px;color:var(--text-secondary)">{{ f.label }}</span>
-                <select v-if="f.type==='select'" class="inp" style="flex:1" v-model="fsg.form[f.k]">
-                  <option v-for="o in f.opts" :key="o" :value="o">{{ o }}</option>
-                </select>
-                <select v-else-if="f.type==='account'" class="inp" style="flex:1" v-model.number="fsg.form[f.k]">
-                  <option :value="0">选账号</option>
-                  <option v-for="a in fsg.accounts" :key="a.id" :value="a.id">{{ a.nickname || ('账号#'+a.id) }}</option>
-                </select>
+                <x-select v-if="f.type==='select'" :model-value="fsg.form[f.k]" style="flex:1" placeholder="请选择" @update:model-value="fsg.form[f.k] = $event" :options="(f.opts||[]).map(o => ({value:o,label:o}))"></x-select>
+                <x-select v-else-if="f.type==='account'" :model-value="fsg.form[f.k]" style="flex:1" placeholder="选账号" @update:model-value="fsg.form[f.k] = $event" :options="[{value:0,label:'选账号'}].concat((fsg.accounts||[]).map(a => ({value:a.id,label:a.nickname || ('账号#'+a.id)})))"></x-select>
                 <textarea v-else-if="f.type==='textarea'" class="inp" rows="3" style="flex:1"
                           :placeholder="f.ph||''" v-model="fsg.form[f.k]"></textarea>
                 <input v-else class="inp" style="flex:1" :type="f.type==='number'?'number':'text'"
@@ -7273,13 +7289,13 @@
                     </div>
                   </div>
                   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                    <button class="btn primary" :disabled="fsg.busy"
+                    <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy"
                             @click="fsg.scanWaiting ? fsgWebCancel() : fsgWebLogin()">
                       <x-ico n="smartphone" :s="13"></x-ico>{{ fsg.scanWaiting ? '取消等待' : (fsg.scanKey ? '继续等待扫码' : '打开登录窗口') }}</button>
-                    <button class="btn ghost" v-if="fsg.scanKey && !fsg.scanWaiting" :disabled="fsg.busy" @click="fsgWebCancel()">
+                    <button title="上一个操作还在进行中, 等它完成再点" class="btn ghost" v-if="fsg.scanKey && !fsg.scanWaiting" :disabled="fsg.busy" @click="fsgWebCancel()">
                       <x-ico n="x" :s="13"></x-ico>关闭登录窗口</button>
                     <span class="sub" v-if="fsg.scanWaiting">等待扫码登录中…(最多 180 秒, 期间可用其它功能)</span>
-                    <button class="btn ghost" v-if="fsg.scanWaiting" :disabled="fsg.busy" @click="fsgBringFront()">
+                    <button title="上一个操作还在进行中, 等它完成再点" class="btn ghost" v-if="fsg.scanWaiting" :disabled="fsg.busy" @click="fsgBringFront()">
                       <x-ico n="refresh" :s="13"></x-ico>把窗口拉回来</button>
                     <span class="sub" v-else-if="fsg.scanKey">上次等待超时, 登录窗口仍在; 可继续等待扫码, 或直接关掉窗口</span>
                   </div>
@@ -7295,7 +7311,7 @@
                     <input class="inp" v-model="fsg.form.nickname" placeholder="备注名(可选)">
                     <textarea class="inp" rows="4" v-model="fsg.form.cookie"
                               placeholder="粘贴 Cookie(Cookie 头串 / JSON / storage_state 均可)"></textarea>
-                    <button class="btn primary" :disabled="fsgAdding()" @click="fsgImportAccount()">
+                    <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsgAdding()" @click="fsgImportAccount()">
                       <x-ico n="plus" :s="13"></x-ico>导入账号</button>
                   </div>
                 </div>
@@ -7306,8 +7322,8 @@
                 <span class="sub">{{ fsg.accounts.length }} 个账号</span>
                 <span class="right">
                   <span class="sub">校验 / 清冷却 / 删除在每行右侧</span>
-                  <button class="btn sm" :disabled="fsgAdding()" @click="fsgExportCookies()">导出全部 Cookie</button>
-                  <button class="btn sm" :disabled="fsg.busy" @click="fsgLoadAccounts()">
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsgAdding()" @click="fsgExportCookies()">导出全部 Cookie</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgLoadAccounts()">
                     <x-ico n="refresh" :s="13"></x-ico>刷新</button>
                 </span>
               </div>
@@ -7321,9 +7337,9 @@
                     <td>{{ a.office_capability === 'yes' ? '已开通' : '未知' }}</td>
                     <td>{{ a.used_today }} / {{ a.daily_quota }}</td>
                     <td>
-                      <button class="btn sm" :disabled="fsgAdding()" @click="fsgCheckAccount(a.id)">校验</button>
-                      <button class="btn sm" :disabled="fsgAdding()" @click="fsgDo('account.cooldown.clear', {id: a.id}, '冷却已清')">清冷却</button>
-                      <button class="btn sm danger" :disabled="fsgAdding()" @click="fsgDeleteAccount(a.id)">删除</button>
+                      <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsgAdding()" @click="fsgCheckAccount(a.id)">校验</button>
+                      <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsgAdding()" @click="fsgDo('account.cooldown.clear', {id: a.id}, '冷却已清')">清冷却</button>
+                      <button title="上一个操作还在进行中, 等它完成再点" class="btn sm danger" :disabled="fsgAdding()" @click="fsgDeleteAccount(a.id)">删除</button>
                     </td>
                   </tr>
                 </tbody>
@@ -7338,27 +7354,17 @@
                 <span class="sub">普通对话通道 · 4~15 秒整秒 · 参考图 ≤ 9 张 · 提交前走参数闸门</span>
               </div>
               <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
-                <select class="inp" v-model.number="fsg.form.account_id">
-                  <option :value="0">选账号</option>
-                  <option v-for="a in fsg.accounts" :key="a.id" :value="a.id">{{ a.nickname || ('账号#' + a.id) }}</option>
-                </select>
-                <select class="inp" v-model="fsg.form.model">
-                  <option value="seedance_2.0_fast">Seedance 2.0 Fast</option>
-                  <option value="seedance_2.0_mini">Seedance 2.0 Mini</option>
-                </select>
-                <select class="inp" v-model="fsg.form.ratio">
-                  <option value="9:16">9:16 竖屏</option>
-                  <option value="16:9">16:9 横屏</option>
-                  <option value="1:1">1:1 方形</option>
-                </select>
-                <input class="inp" type="number" style="width:110px" v-model.number="fsg.form.duration" min="4" max="15">
+                <x-select v-model="fsg.form.account_id" placeholder="选账号" :options="[{value:0,label:'选账号'}].concat((fsg.accounts||[]).map(a => ({value:a.id,label:a.nickname || ('账号#'+a.id)})))"></x-select>
+                <x-select v-model="fsg.form.model" placeholder="模型" :options="[{value:'seedance_2.0_fast',label:'Seedance 2.0 Fast'},{value:'seedance_2.0_mini',label:'Seedance 2.0 Mini'}]"></x-select>
+                <x-select v-model="fsg.form.ratio" placeholder="比例" :options="[{value:'9:16',label:'9:16 竖屏'},{value:'16:9',label:'16:9 横屏'},{value:'1:1',label:'1:1 方形'}]"></x-select>
+                <input class="inp" type="number" style="width:110px" v-model.number="fsg.form.duration" min="4" max="15" placeholder="秒">
               </div>
               <textarea class="inp" rows="6" style="width:100%" v-model="fsg.form.prompt"
                         placeholder="视频描述(可写「参考图1：主角」这样的引用)"></textarea>
               <div style="margin-top:10px;display:flex;gap:8px">
-                <button class="btn primary" :disabled="fsg.busy" @click="fsgSubmitVideo()">
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgSubmitVideo()">
                   <x-ico n="film" :s="13"></x-ico>提交生成</button>
-                <button class="btn ghost" :disabled="fsg.busy" @click="fsgLoadAccounts()">
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn ghost" :disabled="fsg.busy" @click="fsgLoadAccounts()">
                   <x-ico n="users" :s="13"></x-ico>刷新账号</button>
               </div>
               <div v-if="fsg.last" style="margin-top:10px" class="panel panel-pad">
@@ -7387,8 +7393,8 @@
                     <td><span class="chip st-chip" :class="fsgTaskStatus(t.status).c">{{ fsgTaskStatus(t.status).t }}</span></td>
                     <td style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.prompt }}</td>
                     <td style="white-space:nowrap" @click.stop>
-                      <button class="btn sm" :disabled="fsg.busy" @click="fsgTaskPoll(t.id)">查原对话</button>
-                      <button class="btn sm" :disabled="fsg.busy" @click="fsgTaskRescue(t.id)">原对话追问</button>
+                      <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgTaskPoll(t.id)">查原对话</button>
+                      <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgTaskRescue(t.id)">原对话追问</button>
                     </td>
                   </tr>
                 </tbody>
@@ -7405,7 +7411,7 @@
               <div class="panel-hd"><span class="t">1:1 自检</span>
                 <span class="sub">把本模块的每个模板与原版 AI.exe 逐字节比对</span>
                 <span class="right">
-                  <button class="btn primary" :disabled="fsg.busy" @click="fsgSelfCheck()">跑自检</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgSelfCheck()">跑自检</button>
                 </span>
               </div>
               <pre style="white-space:pre-wrap">{{ fsg.selfcheckMsg || '点右上角跑自检' }}</pre>
@@ -7451,17 +7457,12 @@
               <div class="panel-hd"><span class="t">发起图片生成</span>
                 <span class="sub">ability_type=1 · Seedream 5.5 / 5.0 Lite</span></div>
               <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
-                <select class="inp" v-model.number="fsg.form.account_id">
-                  <option :value="0">选账号</option>
-                  <option v-for="a in fsg.accounts" :key="a.id" :value="a.id">{{ a.nickname || ('账号#' + a.id) }}</option>
-                </select>
+                <x-select v-model="fsg.form.account_id" placeholder="选账号" :options="[{value:0,label:'选账号'}].concat((fsg.accounts||[]).map(a => ({value:a.id,label:a.nickname || ('账号#'+a.id)})))"></x-select>
                 <input class="inp" style="flex:1;min-width:220px" v-model="fsg.form.image_model" placeholder="模型(默认 doubao-seedream-4-0)">
-                <select class="inp" v-model="fsg.form.ratio">
-                  <option value="1:1">1:1</option><option value="9:16">9:16</option><option value="16:9">16:9</option>
-                </select>
+                <x-select v-model="fsg.form.ratio" placeholder="比例" :options="[{value:'1:1',label:'1:1'},{value:'9:16',label:'9:16'},{value:'16:9',label:'16:9'}]"></x-select>
               </div>
               <textarea class="inp" rows="5" style="width:100%" v-model="fsg.form.prompt" placeholder="图片描述"></textarea>
-              <div style="margin-top:10px"><button class="btn primary" :disabled="fsg.busy" @click="fsgSubmitImage()">
+              <div style="margin-top:10px"><button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgSubmitImage()">
                 <x-ico n="image" :s="13"></x-ico>提交生图</button></div>
             </div>
           </template>
@@ -7470,12 +7471,9 @@
           <template v-if="page === 'fsg_chat'">
             <div class="panel panel-pad mb12">
               <div class="panel-hd"><span class="t">会话</span>
-                <span class="right"><button class="btn sm" :disabled="fsg.busy" @click="fsgNewChat()">
+                <span class="right"><button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgNewChat()">
                   <x-ico n="plus" :s="13"></x-ico>新建</button></span></div>
-              <select class="inp" v-model.number="fsg.chatId" @change="fsgLoadChat()">
-                <option :value="0">选会话</option>
-                <option v-for="c in fsg.conversations" :key="c.id" :value="c.id">{{ c.title }}</option>
-              </select>
+              <x-select :model-value="fsg.chatId" placeholder="选会话" @update:model-value="fsg.chatId = Number($event); fsgLoadChat()" :options="[{value:0,label:'选会话'}].concat((fsg.conversations||[]).map(c => ({value:c.id,label:c.title})))"></x-select>
             </div>
             <div class="panel panel-pad mb12">
               <div class="panel-hd"><span class="t">消息</span>
@@ -7489,7 +7487,7 @@
               <div style="display:flex;gap:8px;margin-top:10px">
                 <input class="inp" style="flex:1" v-model="fsg.chatText" placeholder="发消息…"
                        @keydown.enter="fsgSendChat()">
-                <button class="btn primary" :disabled="fsg.busy" @click="fsgSendChat()">发送</button>
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgSendChat()">发送</button>
               </div>
             </div>
           </template>
@@ -7498,7 +7496,7 @@
           <template v-if="page === 'fsg_storyboard'">
             <div class="panel panel-pad mb12">
               <div class="panel-hd"><span class="t">故事项目</span>
-                <span class="right"><button class="btn sm" :disabled="fsg.busy" @click="fsgStoryCreate()">
+                <span class="right"><button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgStoryCreate()">
                   <x-ico n="plus" :s="13"></x-ico>新建项目</button></span></div>
               <div style="display:flex;gap:8px;margin-bottom:8px">
                 <input class="inp" style="flex:1" v-model="fsg.form.name" placeholder="项目名">
@@ -7506,8 +7504,8 @@
               </div>
               <textarea class="inp" rows="6" style="width:100%" v-model="fsg.form.script" placeholder="粘贴剧本(≤2400字)"></textarea>
               <div style="display:flex;gap:8px;margin-top:10px">
-                <button class="btn" :disabled="fsg.busy" @click="fsgStoryOrganize()">整理成分镜</button>
-                <button class="btn primary" :disabled="fsg.busy || !fsg.organized" @click="fsgStoryApply()">保存分镜</button>
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn" :disabled="fsg.busy" @click="fsgStoryOrganize()">整理成分镜</button>
+                <button title="先把分镜整理好" class="btn primary" :disabled="fsg.busy || !fsg.organized" @click="fsgStoryApply()">保存分镜</button>
               </div>
               <div style="margin-top:8px;display:flex;gap:8px">
                 <input class="inp" style="flex:2" v-model="fsg.llm.base_url" placeholder="文字模型 base_url(OpenAI 兼容)">
@@ -7527,15 +7525,10 @@
             <div class="panel panel-pad mb12">
               <div class="panel-hd"><span class="t">资产库(角色/场景/服装)</span>
                 <span class="sub">点表行选中 → 填草稿 → 保存资产 / 保存换装(需基础角色 base_id) / 生图 / 作变体</span>
-                <span class="right"><button class="btn sm" :disabled="fsg.busy" @click="fsgStudioExtract()">从剧本提取</button></span></div>
+                <span class="right"><button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgStudioExtract()">从剧本提取</button></span></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
                 <input class="inp" style="flex:1;min-width:100px" v-model="fsg.studioAsset.id" placeholder="资产ID(新资产留空)">
-                <select class="inp" style="flex:0 0 110px" v-model="fsg.studioAsset.kind">
-                  <option value="character">角色</option>
-                  <option value="scene">场景</option>
-                  <option value="prop">道具</option>
-                  <option value="outfit">服装</option>
-                </select>
+                <x-select v-model="fsg.studioAsset.kind" style="flex:0 0 110px" placeholder="类型" :options="[{value:'character',label:'角色'},{value:'scene',label:'场景'},{value:'prop',label:'道具'},{value:'outfit',label:'服装'}]"></x-select>
                 <input class="inp" style="flex:1;min-width:110px" v-model="fsg.studioAsset.name" placeholder="名称">
                 <input class="inp" style="flex:1;min-width:120px" v-model="fsg.studioAsset.base_id" placeholder="基础角色ID(换装必填)">
               </div>
@@ -7544,15 +7537,12 @@
                 <input class="inp" style="flex:1;min-width:110px" v-model="fsg.studioAsset.outfit" placeholder="服装描述">
                 <input class="inp" style="flex:1;min-width:110px" v-model="fsg.studioAsset.voice" placeholder="声音描述">
                 <input class="inp" style="flex:2;min-width:180px" v-model="fsg.studioAsset.prompt" placeholder="生图描述">
-                <select class="inp" style="flex:0 0 150px" v-model.number="fsg.form.account_id">
-                  <option :value="0">选账号</option>
-                  <option v-for="a in fsg.accounts" :key="a.id" :value="a.id">{{ a.nickname || ('账号#'+a.id) }}</option>
-                </select>
+                <x-select v-model="fsg.form.account_id" style="flex:0 0 150px" placeholder="选账号" :options="[{value:0,label:'选账号'}].concat((fsg.accounts||[]).map(a => ({value:a.id,label:a.nickname || ('账号#'+a.id)})))"></x-select>
               </div>
               <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
-                <button class="btn primary" :disabled="fsg.busy" @click="fsgStudioSaveAsset()">保存资产</button>
-                <button class="btn" :disabled="fsg.busy" @click="fsgAct({label:'保存换装',op:'studio.costume.save',args:()=>({id:fsg.storyId,asset:fsg.studioAsset}),after:'fsgLoadStudio'})">保存换装</button>
-                <button class="btn" :disabled="fsg.busy" @click="fsgAct({label:'生图',op:'studio.asset.generate',args:()=>({id:fsg.storyId,asset_id:fsg.studioAsset.id,prompt:fsg.studioAsset.prompt,account_id:fsg.form.account_id}),after:'fsgLoadStudio'})">给资产生图</button>
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgStudioSaveAsset()">保存资产</button>
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn" :disabled="fsg.busy" @click="fsgAct({label:'保存换装',op:'studio.costume.save',args:()=>({id:fsg.storyId,asset:fsg.studioAsset}),after:'fsgLoadStudio'})">保存换装</button>
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn" :disabled="fsg.busy" @click="fsgAct({label:'生图',op:'studio.asset.generate',args:()=>({id:fsg.storyId,asset_id:fsg.studioAsset.id,prompt:fsg.studioAsset.prompt,account_id:fsg.form.account_id}),after:'fsgLoadStudio'})">给资产生图</button>
               </div>
             </div>
             <div class="panel panel-pad" v-if="fsg.studioAssets.length">
@@ -7577,18 +7567,13 @@
               <div class="panel-hd"><span class="t">豆包画布</span>
                 <span class="sub">tool/exec · 双路提交(RPC 直连 / 浏览器内)</span></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
-                <select class="inp" v-model.number="fsg.form.account_id">
-                  <option :value="0">选账号</option>
-                  <option v-for="a in fsg.accounts" :key="a.id" :value="a.id">{{ a.nickname || ('账号#' + a.id) }}</option>
-                </select>
+                <x-select v-model="fsg.form.account_id" placeholder="选账号" :options="[{value:0,label:'选账号'}].concat((fsg.accounts||[]).map(a => ({value:a.id,label:a.nickname || ('账号#'+a.id)})))"></x-select>
                 <input class="inp" style="flex:1;min-width:220px" v-model="fsg.form.workspace_id" placeholder="canvas_workspace_id">
-                <select class="inp" v-model="fsg.form.ratio">
-                  <option value="9:16">9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option>
-                </select>
-                <input class="inp" type="number" style="width:100px" v-model.number="fsg.form.duration" min="4" max="15">
+                <x-select v-model="fsg.form.ratio" placeholder="比例" :options="[{value:'9:16',label:'9:16'},{value:'16:9',label:'16:9'},{value:'1:1',label:'1:1'}]"></x-select>
+                <input class="inp" type="number" style="width:100px" v-model.number="fsg.form.duration" min="4" max="15" placeholder="秒">
               </div>
               <textarea class="inp" rows="5" style="width:100%" v-model="fsg.form.prompt" placeholder="视频描述"></textarea>
-              <div style="margin-top:10px"><button class="btn primary" :disabled="fsg.busy" @click="fsgCanvasExec()">
+              <div style="margin-top:10px"><button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgCanvasExec()">
                 <x-ico n="frame" :s="13"></x-ico>提交画布任务</button></div>
               <pre v-if="fsg.last" style="white-space:pre-wrap;word-break:break-all">{{ fsg.last }}</pre>
             </div>
@@ -7596,9 +7581,9 @@
               <div class="panel-hd"><span class="t">无限画布(1:1 内嵌 infinite-canvas)</span>
                 <span class="sub">进页自动起本地服务 · 仅监听 127.0.0.1 · 端口 {{ fsg.cvPort || '—' }}</span>
                 <span class="right">
-                  <button class="btn primary" v-if="!fsg.cvUrl" :disabled="fsg.busy" @click="fsgCanvasServeStart()">
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" v-if="!fsg.cvUrl" :disabled="fsg.busy" @click="fsgCanvasServeStart()">
                     <x-ico n="play" :s="13"></x-ico>启动画布服务</button>
-                  <button class="btn ghost" v-else :disabled="fsg.busy" @click="fsgCanvasServeStop()">停止</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn ghost" v-else :disabled="fsg.busy" @click="fsgCanvasServeStop()">停止</button>
                 </span></div>
               <iframe v-if="fsg.cvUrl" :src="fsg.cvUrl" style="width:100%;height:78vh;border:1px solid var(--el-border-color,#333);border-radius:6px"
                       allow="clipboard-read; clipboard-write; fullscreen"></iframe>
@@ -7614,10 +7599,10 @@
               <div style="display:flex;gap:8px;margin-bottom:8px">
                 <input class="inp" style="flex:2" v-model="fsg.llm.base_url" placeholder="文字模型 base_url">
                 <input class="inp" style="flex:1" v-model="fsg.llm.api_key" placeholder="api_key">
-                <button class="btn sm" :disabled="fsg.busy" @click="fsgDo('script.new', { base_url: fsg.llm.base_url }, '已新建')">新建</button>
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgDo('script.new', { base_url: fsg.llm.base_url }, '已新建')">新建</button>
               </div>
               <textarea class="inp" rows="6" style="width:100%" v-model="fsg.scriptText" placeholder="粘贴剧本…"></textarea>
-              <div style="margin-top:10px"><button class="btn primary" :disabled="fsg.busy" @click="fsgScriptSend()">拆成分镜</button></div>
+              <div style="margin-top:10px"><button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgScriptSend()">拆成分镜</button></div>
             </div>
             <div class="panel panel-pad" v-if="fsg.scriptSession && fsg.scriptSession.messages">
               <div v-for="m in fsg.scriptSession.messages" :key="m.id" style="margin-bottom:10px">
@@ -7632,11 +7617,11 @@
             <div class="panel panel-pad mb12">
               <div class="panel-hd"><span class="t">快代理</span>
                 <span class="sub">dps.kdlapi.com · 出口 IP 频控 710022002 的唯一解法</span>
-                <span class="right"><button class="btn primary" :disabled="fsg.busy" @click="fsgProxyFetch()">取 IP</button></span></div>
+                <span class="right"><button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgProxyFetch()">取 IP</button></span></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <input class="inp" style="flex:1;min-width:200px" v-model="fsg.proxyCfg.secret_id" placeholder="secret_id">
                 <input class="inp" style="flex:1;min-width:200px" v-model="fsg.proxyCfg.signature" placeholder="signature">
-                <input class="inp" type="number" style="width:90px" v-model.number="fsg.proxyCfg.num">
+                <input class="inp" type="number" style="width:90px" v-model.number="fsg.proxyCfg.num" placeholder="取几条">
                 <input class="inp" style="width:120px" v-model="fsg.proxyCfg.area" placeholder="地区(可选)">
               </div>
               <div v-if="fsg.proxyCfg.balance" class="sub" style="margin-top:8px">余额: {{ fsg.proxyCfg.balance }}</div>
@@ -7646,7 +7631,7 @@
                 <tbody><tr v-for="p in fsg.proxies" :key="p.id">
                   <td>{{ p.id }}</td><td>{{ p.scheme }}://{{ p.host }}:{{ p.port }}</td>
                   <td>{{ p.region || '—' }}</td><td>{{ p.fail_count }}</td>
-                  <td><button class="btn sm danger" :disabled="fsg.busy"
+                  <td><button title="上一个操作还在进行中, 等它完成再点" class="btn sm danger" :disabled="fsg.busy"
                     @click="fsgDo('proxy.delete', {id: p.id}, '已删除').then(fsgLoadProxies)">删除</button></td>
                 </tr></tbody>
               </table>
@@ -7659,8 +7644,8 @@
               <div class="panel-hd"><span class="t">救援配置</span>
                 <span class="sub">3 次救援 + 1 次最终确认 · 回执认不出就只查原对话, 绝不重发</span>
                 <span class="right">
-                  <button class="btn sm" :disabled="fsg.busy" @click="fsgDo('rescue.reset', {}, '已重置')">重置</button>
-                  <button class="btn primary" :disabled="fsg.busy" @click="fsgRescueSave()">保存</button></span></div>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgDo('rescue.reset', {}, '已重置')">重置</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgRescueSave()">保存</button></span></div>
               <div style="display:flex;gap:10px;flex-wrap:wrap">
                 <label>最大救援次数 <input class="inp" type="number" style="width:80px" v-model.number="fsg.rescue.max_rescue"></label>
                 <label>最终确认次数 <input class="inp" type="number" style="width:80px" v-model.number="fsg.rescue.final_confirm"></label>
@@ -7677,14 +7662,14 @@
               <div class="panel-hd"><span class="t">批量队列</span>
                 <span class="sub">Excel 模板 · 间隔 180s · 并发 1 · 参考图快照</span>
                 <span class="right">
-                  <button class="btn sm" :disabled="fsg.busy" @click="fsgBatchTemplate()">生成 Excel 模板</button>
-                  <button class="btn sm" :disabled="fsg.busy" @click="fsgNewBatch()"><x-ico n="plus" :s="13"></x-ico>新建队列</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgBatchTemplate()">生成 Excel 模板</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgNewBatch()"><x-ico n="plus" :s="13"></x-ico>新建队列</button>
                 </span></div>
               <input class="inp" v-model="fsg.form.batch_name" placeholder="队列名">
               <div style="display:flex;gap:8px;margin-top:8px">
                 <input class="inp" style="flex:1" v-model="fsg.form.prompt" placeholder="提示词">
-                <input class="inp" type="number" style="width:100px" v-model.number="fsg.form.duration" min="4" max="15">
-                <button class="btn primary" :disabled="fsg.busy" @click="fsgBatchAppend()">加入队列</button>
+                <input class="inp" type="number" style="width:100px" v-model.number="fsg.form.duration" min="4" max="15" placeholder="秒">
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgBatchAppend()">加入队列</button>
               </div>
             </div>
             <div class="panel panel-pad mb12" v-if="fsg.batches.length">
@@ -7710,7 +7695,7 @@
             <div class="panel panel-pad mb12">
               <div class="panel-hd"><span class="t">角色声音</span>
                 <span class="sub">角色 %s 没有可用的参考声音，请在"配音与口型"设置角色声音</span>
-                <span class="right"><button class="btn primary" :disabled="fsg.busy" @click="fsgVoiceSaveRole()">保存角色</button></span></div>
+                <span class="right"><button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgVoiceSaveRole()">保存角色</button></span></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <input class="inp" style="flex:1;min-width:140px" v-model="fsg.voiceRole.id" placeholder="角色ID">
                 <input class="inp" style="flex:1;min-width:140px" v-model="fsg.voiceRole.name" placeholder="角色名">
@@ -7732,7 +7717,7 @@
             <div class="panel panel-pad mb12">
               <div class="panel-hd"><span class="t">素材库</span>
                 <span class="sub">名称不能为空且不超过 30 字</span>
-                <span class="right"><button class="btn primary" :disabled="fsg.busy" @click="fsgNewLibrary()">新建</button></span></div>
+                <span class="right"><button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgNewLibrary()">新建</button></span></div>
               <input class="inp" v-model="fsg.form.lib_name" placeholder="素材库名称">
             </div>
             <div class="panel panel-pad" v-if="fsg.libraries.length">
@@ -7749,10 +7734,10 @@
               <div class="panel-hd"><span class="t">办公(飞书)能力</span>
                 <span class="sub">账号绑定了飞书租户才有办公额度 · 从豆包回复里认办公交互块</span>
                 <span class="right">
-                  <button class="btn sm" :disabled="fsg.busy" @click="fsgOfficeDetect()">识别回复</button>
-                  <button class="btn sm" :disabled="fsg.busy" @click="fsgOfficeActionBar()">查办公通道</button>
-                  <button class="btn sm" :disabled="fsg.busy" @click="fsgOfficeSelectMode()">切工作(办公)通道</button>
-                  <button class="btn primary" :disabled="fsg.busy" @click="fsgOfficeConfirm()">网页确认并取原片</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgOfficeDetect()">识别回复</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgOfficeActionBar()">查办公通道</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="fsg.busy" @click="fsgOfficeSelectMode()">切工作(办公)通道</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="fsg.busy" @click="fsgOfficeConfirm()">网页确认并取原片</button>
                 </span></div>
               <textarea class="inp" rows="4" style="width:100%" v-model="fsg.form.reply" placeholder="粘贴豆包回复,识别办公痕迹与作品库链接"></textarea>
               <div class="sub" style="margin-top:8px" v-if="fsg.officeDetect">
@@ -7760,7 +7745,7 @@
                 作品库链接: {{ fsg.officeDetect.video_link || '—' }} ·
                 短链: {{ fsg.officeDetect.short_link ? '是' : '否' }}
                 <span v-if="fsg.officeDetect.ask_block"> · 含交互确认块(可提交授权确认)</span>
-                <button class="btn sm" style="margin-left:8px" :disabled="fsg.busy"
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" style="margin-left:8px" :disabled="fsg.busy"
                         v-if="fsg.officeDetect.ask_block" @click="fsgMaterialConfirm()">确认授权</button>
               </div>
               <div class="sub" style="margin-top:6px" v-if="fsg.officeActionBar">
@@ -7834,16 +7819,16 @@
                 <template v-if="rbNeedsPaste(rb.platform)">
                   <input class="inp" style="flex:1;min-width:200px" v-model="rb.account" placeholder="账号 / 邮箱">
                   <input class="inp" style="flex:1;min-width:200px" type="password" v-model="rb.password" placeholder="token / JWT / Cookie">
-                  <button class="btn primary" :disabled="rb.busy" @click="rbLogin"><x-ico n="key" :s="14"></x-ico>{{ rb.busy ? '登录中…' : '登录 / 检测' }}</button>
+                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="rb.busy" @click="rbLogin"><x-ico n="key" :s="14"></x-ico>{{ rb.busy ? '登录中…' : '登录 / 检测' }}</button>
                 </template>
-                <button class="btn primary" v-if="rbHasBrowser(rb.platform)" :disabled="rb.busy" @click="rbBrowserLogin"><x-ico n="eye" :s="14"></x-ico>{{ rb.busy ? '登录中…' : '浏览器登录' }}</button>
-                <button class="btn" :disabled="rb.loading" @click="rbPoolStatus">
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" v-if="rbHasBrowser(rb.platform)" :disabled="rb.busy" @click="rbBrowserLogin"><x-ico n="eye" :s="14"></x-ico>{{ rb.busy ? '登录中…' : '浏览器登录' }}</button>
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn" :disabled="rb.loading" @click="rbPoolStatus">
                   <x-ico n="coin" :s="14"></x-ico>{{ rb.loading ? '刷新中…' : '刷新额度' }}
                 </button>
-                <button class="btn" :disabled="rb.health.loading" @click="rbHealthCheck">
+                <button title="正在体检, 等一下" class="btn" :disabled="rb.health.loading" @click="rbHealthCheck">
                   <x-ico n="key" :s="14"></x-ico>{{ rb.health.loading ? '体检中…' : '账号体检' }}
                 </button>
-                <button class="btn" :disabled="rb.claiming" @click="rbClaimAllGifts">
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn" :disabled="rb.claiming" @click="rbClaimAllGifts">
                   <x-ico n="zap" :s="14"></x-ico>{{ rb.claiming ? '领取中…' : '一键领积分' }}
                 </button>
               </div>
@@ -7881,7 +7866,7 @@
                     <button class="lnk" v-if="rbHealthOf(a.account_name) && rbHealthOf(a.account_name).health==='expired'"
                             @click="rbRelogin(a)">重新登录</button>
                     <button class="lnk" @click="rbClaimGift(a)">领积分</button>
-                    <button class="lnk" :disabled="rb.loading" @click="rbSyncAcc(a)">{{ rb.loading ? '刷新中…' : '刷新' }}</button>
+                    <button title="上一个操作还在进行中, 等它完成再点" class="lnk" :disabled="rb.loading" @click="rbSyncAcc(a)">{{ rb.loading ? '刷新中…' : '刷新' }}</button>
                     <button class="lnk danger" @click="rbRemoveAcc(a)">删除</button>
                   </span>
                 </div>
@@ -7952,7 +7937,7 @@
                      跟整套界面完全不搭, 而且在弹窗里会被右邻列挡住。统一换成自绘 x-select。 -->
                 <x-select :model-value="rb.form.preset" style="width:200px" placeholder="选择档位"
                           :options="rbFormPresets().map(p => ({value: p.key, label: p.label || p.name}))"
-                          @update:modelValue="rb.form.preset = $event; rbFormSyncPreset()"></x-select>
+                          @update:model-value="rb.form.preset = $event; rbFormSyncPreset()"></x-select>
                 <x-select v-model="rb.form.ratio" style="width:150px" placeholder="画幅" v-if="rbFormHasAspect()"
                           :options="RB_RATIOS"></x-select>
                 <x-select v-model="rb.form.resolution" style="width:110px" placeholder="分辨率" v-if="(rbPreset() || {}).kind !== 'image'"
@@ -7970,7 +7955,7 @@
                         v-model="rb.form.prompt"
                         placeholder="提示词(建议按 H3 六段式: 主体定义 / 概述 / 保留分析 / 详细描述 / 声音 / 音乐)"></textarea>
               <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
-                <button class="btn sm" :disabled="rb.form.smarting || !!rb.form.smartTask" @click="rbFormSmartPrompt" v-if="rbFormHasPrompt()">
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="rb.form.smarting || !!rb.form.smartTask" @click="rbFormSmartPrompt" v-if="rbFormHasPrompt()">
                   <x-ico n="zap" :s="13"></x-ico>{{ (rb.form.smarting || rb.form.smartTask) ? '豆包写提示词中…' : '智能写提示词' }}
                 </button>
                 <button class="btn sm" @click="rbFormTemplate" v-if="rbFormHasPrompt()">
@@ -7978,8 +7963,8 @@
                 </button>
                 <!-- 2026-12-19: 从视频专区-H3 搬来的提示词工具(素材编号统一 H3 标准写法) -->
                 <button class="btn sm" @click="rbPromptFix" v-if="rbFormHasPrompt()">本地拆六段式</button>
-                <button class="btn sm" :disabled="rb.optBusy" @click="rbPromptOptRun" v-if="rbFormHasPrompt()">豆包改写成片级</button>
-                <button class="btn sm" :disabled="rb.polishBusy" @click="rbPromptPolishRun" v-if="rbFormHasPrompt()">豆包细化画面</button>
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="rb.optBusy" @click="rbPromptOptRun" v-if="rbFormHasPrompt()">豆包改写成片级</button>
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="rb.polishBusy" @click="rbPromptPolishRun" v-if="rbFormHasPrompt()">豆包细化画面</button>
                 <button class="btn sm" @click="rbPromptLintRun" v-if="rbFormHasPrompt()">提示词体检</button>
                 <span class="vhint">{{ rbFormMaterialHint() }}</span>
               </div>
@@ -8020,7 +8005,7 @@
               </div>
 
               <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap">
-                <button class="btn primary" style="height:38px;font-weight:700" :disabled="rb.form.busy"
+                <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" style="height:38px;font-weight:700" :disabled="rb.form.busy"
                         @click="rbFormSubmit"><x-ico n="film" :s="16"></x-ico>{{ rb.form.busy ? '提交中…' : ((rbPreset() || {}).kind === 'image' ? '生成图片' : '生成视频') }}</button>
                 
                 <span class="vhint">提交后走 RunningHub 网页通道: 工作流自动存到你的 RH 账号并建单,
@@ -8228,7 +8213,7 @@
     <div class="vhint mt8">支持 1天 / 30天 / 90天 / 180天 / 自定义天数卡密</div>
     <template #footer>
       <button class="btn" @click="redeemDlg=false">取消</button>
-      <button class="btn primary" :disabled="busy" @click="doRedeem">{{ busy ? '激活中…' : '激 活' }}</button>
+      <button title="正在处理中, 等一下" class="btn primary" :disabled="busy" @click="doRedeem">{{ busy ? '激活中…' : '激 活' }}</button>
     </template>
   </x-modal>
 
@@ -8239,7 +8224,7 @@
     <input class="inp mt12" type="password" v-model="pwdForm.n2" placeholder="确认新密码">
     <template #footer>
       <button class="btn" @click="pwdDlg=false">取消</button>
-      <button class="btn primary" :disabled="busy" @click="doChangePwd">{{ busy ? '保存中…' : '保 存' }}</button>
+      <button title="正在处理中, 等一下" class="btn primary" :disabled="busy" @click="doChangePwd">{{ busy ? '保存中…' : '保 存' }}</button>
     </template>
   </x-modal>
 
@@ -8406,7 +8391,7 @@
     <div class="vhint mt8">代理后台「豆包号 → 复制ck」直接粘贴即可; 或在已登录豆包的浏览器 F12 → Network → 复制请求 Cookie(仅限本人账号)。</div>
     <template #footer>
       <button class="btn" @click="cookieDlg=false">取消</button>
-      <button class="btn primary" :disabled="busy" @click="importCookie">{{ busy ? '导入中…' : '导 入' }}</button>
+      <button title="正在处理中, 等一下" class="btn primary" :disabled="busy" @click="importCookie">{{ busy ? '导入中…' : '导 入' }}</button>
     </template>
   </x-modal>
 
@@ -8415,7 +8400,7 @@
     <div class="pre-text">{{ chatViewText }}</div>
     <template #footer>
       <button class="btn" @click="chatDlg=false">关闭</button>
-      <button class="btn primary" :disabled="copying" @click="copyChatView">{{ copying ? '复制中…' : '一键复制全文' }}</button>
+      <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="copying" @click="copyChatView">{{ copying ? '复制中…' : '一键复制全文' }}</button>
     </template>
   </x-modal>
 
@@ -8663,7 +8648,7 @@
     </template>
     <template #footer>
       <button class="btn" @click="failDlg=false">关闭</button>
-      <button class="btn primary" :disabled="failCopying" @click="copyFailDetail">{{ failCopying ? '复制中…' : '复制失败报告' }}</button>
+      <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="failCopying" @click="copyFailDetail">{{ failCopying ? '复制中…' : '复制失败报告' }}</button>
     </template>
   </x-modal>
 
@@ -8823,12 +8808,7 @@
 
     <div class="asset-pop-body" v-else-if="assetPick.tab==='lib'">
       <div class="asset-lib-bar">
-        <select class="inp" v-model="assetPick.libKind" @change="assetLibLoad()">
-          <option value="">全部</option>
-          <option value="role">角色</option>
-          <option value="scene">场景</option>
-          <option value="prop">道具</option>
-        </select>
+        <x-select :model-value="assetPick.libKind" placeholder="全部" @update:model-value="assetPick.libKind = $event; assetLibLoad()" :options="[{value:'',label:'全部'},{value:'role',label:'角色'},{value:'scene',label:'场景'},{value:'prop',label:'道具'}]"></x-select>
         <input class="inp" v-model="assetPick.libSearch" placeholder="搜索名称/描述" @keyup.enter="assetLibLoad()">
         <button class="btn sm" @mousedown.prevent="assetLibLoad()">搜</button>
       </div>
@@ -8836,7 +8816,7 @@
       <div class="asset-empty" v-else-if="!assetLibFiltered().length">
         素材库里还没有这类素材 —— 到「短剧/漫剧制作 → 剧本资产库」添加后再来引入
       </div>
-      <button class="asset-item" type="button" v-for="a in assetLibFiltered()" :key="a.id"
+      <button title="正在选图, 等一下" class="asset-item" type="button" v-for="a in assetLibFiltered()" :key="a.id"
               @mousedown.prevent="assetPickLib(a)" :disabled="assetPick.busy">
         <img v-if="a.image_path && sb.thumbs[a.image_path]" :src="sb.thumbs[a.image_path]" alt="">
         <div v-else class="asset-ph">@</div>
@@ -8848,7 +8828,7 @@
     </div>
 
     <div class="asset-pop-body" v-else-if="assetPick.tab==='local'">
-      <button class="asset-local-btn" type="button" @mousedown.prevent="assetPickLocal()" :disabled="assetPick.busy">
+      <button title="正在选图, 等一下" class="asset-local-btn" type="button" @mousedown.prevent="assetPickLocal()" :disabled="assetPick.busy">
         <span v-if="assetPick.busy" class="spin"></span>
         <span v-else>＋</span> 选本机图片 → 挂到参考图并插入 {{ assetPick.ctx ? (assetPick.ctx.tagExample || '@编号') : '@编号' }}
       </button>

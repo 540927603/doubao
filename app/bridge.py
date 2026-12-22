@@ -5960,6 +5960,54 @@ class Bridge:
             return {'ok': True, 'msg': '已保存'}
         return self._call(run)
 
+    def sb_shots_prompt_batch(self, project_id, shot_ids, mode: str = 'prefix',
+                              text: str = '', find: str = '') -> dict:
+        """批量改视觉提示词(2026-12-23 第三十一批)。
+
+        纯本地改字, 不调云端、不扣算力。多选几镜统一加前缀/加后缀/整体替换/
+        查找替换/清空 —— 竞品没有这个能力, 客户改风格全靠一镜一镜手改。
+        """
+        def run():
+            ids = []
+            for x in (shot_ids or []):
+                try:
+                    ids.append(int(x))
+                except Exception:   # noqa: BLE001 脏 id 直接跳过
+                    continue
+            if not ids:
+                return {'ok': False, 'msg': '没有勾选分镜'}
+            m = str(mode or 'prefix')
+            t = str(text or '')
+            f = str(find or '')
+            changed = 0
+            for sid in ids:
+                try:
+                    row = self._sb.get_shot(sid)
+                except Exception:   # noqa: BLE001 单镜取不到不影响其它镜
+                    continue
+                if not row:
+                    continue
+                cur = str(row.get('visual_prompt') or '')
+                if m == 'replace':
+                    new = t
+                elif m == 'clear':
+                    new = ''
+                elif m == 'suffix':
+                    new = (cur + t) if cur else t
+                elif m == 'find':
+                    if not f:
+                        continue
+                    new = cur.replace(f, t)
+                else:
+                    new = (t + cur) if cur else t
+                if new == cur:
+                    continue
+                self._sb.update_shot(sid, visual_prompt=new)
+                changed += 1
+            return {'ok': True, 'msg': '已改 %d 镜的视觉提示词' % changed,
+                    'data': {'changed': changed, 'total': len(ids)}}
+        return self._call(run)
+
     def sb_shot_assets_set(self, shot_id, names) -> dict:
         """设置某镜挂接的资产(2026-12-22 第二十三批·资产↔分镜结构化挂接)。
 

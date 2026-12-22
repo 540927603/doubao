@@ -704,6 +704,7 @@ const app = createApp({
         grids: [],               // 第二十四批: 本集的四宫格图(总览表「宫格图」列)
         reverseBusy: false,      // 视频反推剧本进行中
         multi: false,            // 分镜多选模式开关(右键菜单进入)
+        pbDlg: false, pbBusy: false, pbMode: 'prefix', pbText: '', pbFind: '', // 批量改提示词(第三十一批)
         selIds: {},              // 分镜多选: 勾选 id→true(批量出首帧/批量删除)
         orch: { stage: '', stage_cn: '', running: false, canceling: false,
                 done: 0, total: 0, failed: 0, error: '' },   // 一键成片编排状态(2026-11-24)
@@ -759,6 +760,7 @@ const app = createApp({
         id: 0,                   // 当前打开的小说(0 = 列表视图)
         proj: null, chapters: [], stats: null, options: {},
         bpDlg: false, bpSaving: false, bpText: '',        // 蓝图编辑弹窗
+        previewDlg: false, previewText: '', previewChapters: 0, previewTruncated: false, // 剧本文案预览(第三十一批)
         chDlg: false, chSaving: false,
         chBusy: false,          // 2026-12-22(第十三批): 生成正文在途锁(双击会重复排豆包任务)
         chForm: { id: 0, title: '', outline: '', content: '' },
@@ -4654,6 +4656,7 @@ const app = createApp({
       if (d) f.last = d;
     }
     async function fsgProxyFetch() {
+      const f = state.fsg;
       const d = await fsgDo('proxy.fetch', {
         secret_id: f.proxyCfg.secret_id, signature: f.proxyCfg.signature,
         num: Number(f.proxyCfg.num) || 10, area: f.proxyCfg.area,
@@ -4661,6 +4664,7 @@ const app = createApp({
       if (d) { await fsgLoadProxies(); f.proxyCfg.balance = (await fsgCall('proxy.balance', f.proxyCfg).catch(()=>({}))).balance; }
     }
     async function fsgRescueSave() {
+      const f = state.fsg;
       await fsgDo('rescue.set', { config: f.rescue }, '救援配置已保存');
     }
     async function fsgStoryCreate() {
@@ -4707,6 +4711,7 @@ const app = createApp({
       if (d) { f.batch = d; f.batchId = id; }
     }
     async function fsgBatchTemplate() {
+      const f = state.fsg;
       const d = await fsgDo('batch.template', {}, '模板已生成');
       if (d) f.notice = '模板: ' + d.path;
     }
@@ -4899,57 +4904,57 @@ const app = createApp({
 
     const FSG_ACTIONS = {
       fsg_accounts: [
-        {label: '导入账号', op: 'account.import', args: () => ({cookie: fsg.form.cookie, nickname: fsg.form.nickname}), ok: '账号已导入', after: 'fsgLoadAccounts'},
-        {label: '校验账号', op: 'account.check', args: () => ({id: fsg.selId}), ok: '校验通过', after: 'fsgLoadAccounts'},
+        {label: '导入账号', op: 'account.import', args: () => ({cookie: state.fsg.form.cookie, nickname: state.fsg.form.nickname}), ok: '账号已导入', after: 'fsgLoadAccounts'},
+        {label: '校验账号', op: 'account.check', args: () => ({id: state.fsg.selId}), ok: '校验通过', after: 'fsgLoadAccounts'},
         {label: '导出 Cookie', op: 'account.export_cookie', args: () => ({}), ok: '已导出'},
-        {label: '删除账号', op: 'account.delete', args: () => ({id: fsg.selId}), danger: true, after: 'fsgLoadAccounts'},
+        {label: '删除账号', op: 'account.delete', args: () => ({id: state.fsg.selId}), danger: true, after: 'fsgLoadAccounts'},
       ],
       fsg_generate: [
-        {label: '提交生成', op: 'video.submit', args: () => ({account_id: fsg.form.account_id, prompt: fsg.form.prompt, model: fsg.form.model, ratio: fsg.form.ratio, duration: Number(fsg.form.duration) || 5}), ok: '已提交'},
+        {label: '提交生成', op: 'video.submit', args: () => ({account_id: state.fsg.form.account_id, prompt: state.fsg.form.prompt, model: state.fsg.form.model, ratio: state.fsg.form.ratio, duration: Number(state.fsg.form.duration) || 5}), ok: '已提交'},
         {label: '刷新任务', op: 'task.list', args: () => ({}), after: 'fsgLoadTasks'},
       ],
       fsg_generate_image: [
-        {label: '提交生图', op: 'image.submit', args: () => ({account_id: fsg.form.account_id, prompt: fsg.form.prompt, model: fsg.form.model, ratio: fsg.form.ratio}), ok: '已提交'},
+        {label: '提交生图', op: 'image.submit', args: () => ({account_id: state.fsg.form.account_id, prompt: state.fsg.form.prompt, model: state.fsg.form.model, ratio: state.fsg.form.ratio}), ok: '已提交'},
       ],
       fsg_tasks: [
-        {label: '停止任务', op: 'task.stop', args: () => ({id: fsg.selId}), danger: true, after: 'fsgLoadTasks'},
-        {label: '重试任务', op: 'task.retry', args: () => ({id: fsg.selId}), after: 'fsgLoadTasks'},
-        {label: '重新查询', op: 'task.refetch', args: () => ({id: fsg.selId}), after: 'fsgLoadTasks'},
-        {label: '查看回执', op: 'task.get', args: () => ({id: fsg.selId})},
+        {label: '停止任务', op: 'task.stop', args: () => ({id: state.fsg.selId}), danger: true, after: 'fsgLoadTasks'},
+        {label: '重试任务', op: 'task.retry', args: () => ({id: state.fsg.selId}), after: 'fsgLoadTasks'},
+        {label: '重新查询', op: 'task.refetch', args: () => ({id: state.fsg.selId}), after: 'fsgLoadTasks'},
+        {label: '查看回执', op: 'task.get', args: () => ({id: state.fsg.selId})},
       ],
       fsg_chat: [
-        {label: '新建会话', op: 'chat.new', args: () => ({account_id: fsg.form.account_id}), after: 'fsgLoadChat'},
-        {label: '发送消息', op: 'chat.send', args: () => ({id: fsg.chatId, account_id: fsg.form.account_id, text: fsg.form.text}), after: 'fsgLoadChat'},
-        {label: '停止生成', op: 'chat.stop', args: () => ({id: fsg.chatId}), after: 'fsgLoadChat'},
+        {label: '新建会话', op: 'chat.new', args: () => ({account_id: state.fsg.form.account_id}), after: 'fsgLoadChat'},
+        {label: '发送消息', op: 'chat.send', args: () => ({id: state.fsg.chatId, account_id: state.fsg.form.account_id, text: state.fsg.form.text}), after: 'fsgLoadChat'},
+        {label: '停止生成', op: 'chat.stop', args: () => ({id: state.fsg.chatId}), after: 'fsgLoadChat'},
       ],
       fsg_storyboard: [
-        {label: '新建项目', op: 'story.create', args: () => ({name: fsg.form.name, source_text: fsg.form.script}), after: 'fsgLoadStory'},
-        {label: '保存资产', op: 'studio.asset.save', args: () => ({id: fsg.storyId, asset: fsg.studioAsset}), after: 'fsgLoadStudio'},
-        {label: '保存换装(需基础角色)', op: 'studio.costume.save', args: () => ({id: fsg.storyId, asset: fsg.studioAsset}), after: 'fsgLoadStudio'},
-        {label: '给资产生图', op: 'studio.asset.generate', args: () => ({id: fsg.storyId, asset_id: fsg.studioAsset.id, prompt: fsg.studioAsset.prompt, account_id: fsg.form.account_id}), after: 'fsgLoadStudio'},
-        {label: '加场景变体', op: 'studio.scene_variant', args: () => ({id: fsg.storyId, scene_id: fsg.sceneId, base_asset_id: fsg.studioAsset.base_id || fsg.studioAsset.id, change: fsg.form.change, name: fsg.form.variant_name}), after: 'fsgLoadStudio'},
-        {label: '换装一致性校验', op: 'studio.outfit_check', args: () => ({scene_no: fsg.sceneId, shot: {asset_ids: String(fsg.form.shot_ids || '').split(/[,\s]+/).filter(Boolean)}, assets: fsg.studioAssets})},
-        {label: '整理成分镜', op: 'story.generate_storyboard', args: () => ({id: fsg.storyId, base_url: fsg.llm.base_url, api_key: fsg.llm.api_key, text: fsg.form.script, style: fsg.form.style}), after: 'fsgLoadStory'},
-        {label: '合成整片', op: 'story.compose', args: () => ({id: fsg.storyId})},
-        {label: '导出交付包', op: 'story.studio.export_package', args: () => ({id: fsg.storyId})},
+        {label: '新建项目', op: 'story.create', args: () => ({name: state.fsg.form.name, source_text: state.fsg.form.script}), after: 'fsgLoadStory'},
+        {label: '保存资产', op: 'studio.asset.save', args: () => ({id: state.fsg.storyId, asset: state.fsg.studioAsset}), after: 'fsgLoadStudio'},
+        {label: '保存换装(需基础角色)', op: 'studio.costume.save', args: () => ({id: state.fsg.storyId, asset: state.fsg.studioAsset}), after: 'fsgLoadStudio'},
+        {label: '给资产生图', op: 'studio.asset.generate', args: () => ({id: state.fsg.storyId, asset_id: state.fsg.studioAsset.id, prompt: state.fsg.studioAsset.prompt, account_id: state.fsg.form.account_id}), after: 'fsgLoadStudio'},
+        {label: '加场景变体', op: 'studio.scene_variant', args: () => ({id: state.fsg.storyId, scene_id: state.fsg.sceneId, base_asset_id: state.fsg.studioAsset.base_id || state.fsg.studioAsset.id, change: state.fsg.form.change, name: state.fsg.form.variant_name}), after: 'fsgLoadStudio'},
+        {label: '换装一致性校验', op: 'studio.outfit_check', args: () => ({scene_no: state.fsg.sceneId, shot: {asset_ids: String(state.fsg.form.shot_ids || '').split(/[,\s]+/).filter(Boolean)}, assets: state.fsg.studioAssets})},
+        {label: '整理成分镜', op: 'story.generate_storyboard', args: () => ({id: state.fsg.storyId, base_url: state.fsg.llm.base_url, api_key: state.fsg.llm.api_key, text: state.fsg.form.script, style: state.fsg.form.style}), after: 'fsgLoadStory'},
+        {label: '合成整片', op: 'story.compose', args: () => ({id: state.fsg.storyId})},
+        {label: '导出交付包', op: 'story.studio.export_package', args: () => ({id: state.fsg.storyId})},
       ],
       fsg_canvas: [
         {label: '启动画布服务', op: 'cv.serve_start', args: () => ({}), ok: '画布服务已启动'},
         {label: '停止画布服务', op: 'cv.serve_stop', args: () => ({}), ok: '已停止'},
-        {label: '提交画布任务', op: 'canvas.exec', args: () => ({account_id: fsg.form.account_id, workspace_id: fsg.form.workspace_id, prompt: fsg.form.prompt, ratio: fsg.form.ratio, duration: Number(fsg.form.duration) || 5}), ok: '已提交'},
-        {label: '本地 4K 超分', op: 'canvas.upscale_saved', args: () => ({path: fsg.selPath}), ok: '超分完成'},
+        {label: '提交画布任务', op: 'canvas.exec', args: () => ({account_id: state.fsg.form.account_id, workspace_id: state.fsg.form.workspace_id, prompt: state.fsg.form.prompt, ratio: state.fsg.form.ratio, duration: Number(state.fsg.form.duration) || 5}), ok: '已提交'},
+        {label: '本地 4K 超分', op: 'canvas.upscale_saved', args: () => ({path: state.fsg.selPath}), ok: '超分完成'},
       ],
       fsg_script_chat: [
-        {label: '新建剧本会话', op: 'script.new', args: () => ({base_url: fsg.form.base_url}), after: 'fsgLoadScript'},
-        {label: '拆成分镜', op: 'script.send', args: () => ({id: fsg.scriptId, text: fsg.form.text, base_url: fsg.form.base_url, api_key: fsg.form.api_key})},
+        {label: '新建剧本会话', op: 'script.new', args: () => ({base_url: state.fsg.form.base_url}), after: 'fsgLoadScript'},
+        {label: '拆成分镜', op: 'script.send', args: () => ({id: state.fsg.scriptId, text: state.fsg.form.text, base_url: state.fsg.form.base_url, api_key: state.fsg.form.api_key})},
       ],
       fsg_proxy: [
-        {label: '取 IP', op: 'proxy.fetch', args: () => ({secret_id: fsg.form.secret_id, signature: fsg.form.signature, num: Number(fsg.form.num) || 10, area: fsg.form.area}), ok: '已取回', after: 'fsgLoadProxies'},
-        {label: '查余额', op: 'proxy.balance', args: () => ({secret_id: fsg.form.secret_id, signature: fsg.form.signature})},
+        {label: '取 IP', op: 'proxy.fetch', args: () => ({secret_id: state.fsg.form.secret_id, signature: state.fsg.form.signature, num: Number(state.fsg.form.num) || 10, area: state.fsg.form.area}), ok: '已取回', after: 'fsgLoadProxies'},
+        {label: '查余额', op: 'proxy.balance', args: () => ({secret_id: state.fsg.form.secret_id, signature: state.fsg.form.signature})},
         {label: '刷新', op: 'proxy.list', args: () => ({}), after: 'fsgLoadProxies'},
       ],
       fsg_rescue: [
-        {label: '保存配置', op: 'rescue.set', args: () => ({config: {max_rescue: Number(fsg.form.max_rescue) || 3, final_confirm: Number(fsg.form.final_confirm) || 1, weekly_quota: Number(fsg.form.weekly_quota) || 0}}), ok: '已保存', after: 'fsgLoadRescue'},
+        {label: '保存配置', op: 'rescue.set', args: () => ({config: {max_rescue: Number(state.fsg.form.max_rescue) || 3, final_confirm: Number(state.fsg.form.final_confirm) || 1, weekly_quota: Number(state.fsg.form.weekly_quota) || 0}}), ok: '已保存', after: 'fsgLoadRescue'},
         {label: '重置', op: 'rescue.reset', args: () => ({}), ok: '已重置', after: 'fsgLoadRescue'},
       ],
       fsg_transcript: [
@@ -4959,39 +4964,49 @@ const app = createApp({
         {label: '跑 1:1 自检', op: 'selfcheck', args: () => ({}), ok: '自检完成'},
       ],
       fsg_batch: [
-        {label: '新建队列', op: 'batch.create', args: () => ({name: fsg.form.name}), ok: '队列已创建', after: 'fsgLoadBatch'},
-        {label: '加入一条', op: 'batch.append', args: () => ({queue_id: fsg.batchId, prompt: fsg.form.prompt, duration: Number(fsg.form.duration) || 5}), after: 'fsgLoadBatch'},
+        {label: '新建队列', op: 'batch.create', args: () => ({name: state.fsg.form.name}), ok: '队列已创建', after: 'fsgLoadBatch'},
+        {label: '加入一条', op: 'batch.append', args: () => ({queue_id: state.fsg.batchId, prompt: state.fsg.form.prompt, duration: Number(state.fsg.form.duration) || 5}), after: 'fsgLoadBatch'},
         {label: '生成 Excel 模板', op: 'batch.template', args: () => ({}), ok: '模板已生成'},
-        {label: '暂停', op: 'batch.pause', args: () => ({id: fsg.batchId}), after: 'fsgLoadBatch'},
-        {label: '继续', op: 'batch.resume', args: () => ({id: fsg.batchId}), after: 'fsgLoadBatch'},
-        {label: '放弃队列', op: 'batch.abort', args: () => ({id: fsg.batchId}), danger: true, after: 'fsgLoadBatch'},
+        {label: '暂停', op: 'batch.pause', args: () => ({id: state.fsg.batchId}), after: 'fsgLoadBatch'},
+        {label: '继续', op: 'batch.resume', args: () => ({id: state.fsg.batchId}), after: 'fsgLoadBatch'},
+        {label: '放弃队列', op: 'batch.abort', args: () => ({id: state.fsg.batchId}), danger: true, after: 'fsgLoadBatch'},
       ],
       fsg_voice: [
-        {label: '保存角色声音', op: 'voice.role.save', args: () => ({rid: fsg.form.role_id || 'r_' + Date.now(), name: fsg.form.name, reference_audio: fsg.form.reference_audio, reference_text: fsg.form.reference_text, voice_id: fsg.form.voice_id}), ok: '已保存', after: 'fsgLoadVoice'},
-        {label: '生成配音', op: 'voice.generate', args: () => ({overrides: fsg.comfyOverrides || {}}), after: 'fsgVoiceGenerated'},
-        {label: '轮询配音产物', op: 'voice.poll', args: () => ({prompt_id: fsg.promptId})},
-        {label: '保存ComfyUI配置', op: 'comfy.config', args: () => ({save: true, config: {baseURL: fsg.form.comfy_url, apiKey: fsg.form.comfy_key}}), ok: '已保存'},
+        {label: '保存角色声音', op: 'voice.role.save', args: () => ({rid: state.fsg.form.role_id || 'r_' + Date.now(), name: state.fsg.form.name, reference_audio: state.fsg.form.reference_audio, reference_text: state.fsg.form.reference_text, voice_id: state.fsg.form.voice_id}), ok: '已保存', after: 'fsgLoadVoice'},
+        {label: '生成配音', op: 'voice.generate', args: () => ({overrides: state.fsg.comfyOverrides || {}}), after: 'fsgVoiceGenerated'},
+        {label: '轮询配音产物', op: 'voice.poll', args: () => ({prompt_id: state.fsg.promptId})},
+        {label: '保存ComfyUI配置', op: 'comfy.config', args: () => ({save: true, config: {baseURL: state.fsg.form.comfy_url, apiKey: state.fsg.form.comfy_key}}), ok: '已保存'},
         {label: '探测ComfyUI', op: 'comfy.check', args: () => ({}), ok: '服务可用'},
         {label: '查组件', op: 'wm.helper_path', args: () => ({})},
-        {label: '本地去水印', op: 'wm.local_repair', args: () => ({path: fsg.selPath}), ok: '去水印完成'},
+        {label: '本地去水印', op: 'wm.local_repair', args: () => ({path: state.fsg.selPath}), ok: '去水印完成'},
       ],
       fsg_library: [
-        {label: '新建素材库', op: 'library.create', args: () => ({name: fsg.form.name}), ok: '已创建', after: 'fsgLoadLibrary'},
-        {label: '加入任务', op: 'library.add_task', args: () => ({lib_id: fsg.selId, task_id: Number(fsg.form.taskId) || 0}), after: 'fsgLoadLibrary'},
-        {label: '移出任务', op: 'library.remove_task', args: () => ({lib_id: fsg.selId, task_id: Number(fsg.form.taskId) || 0}), after: 'fsgLoadLibrary'},
-        {label: '查看任务', op: 'library.tasks', args: () => ({lib_id: fsg.selId})},
-        {label: '重命名', op: 'library.rename', args: () => ({lib_id: fsg.selId, name: fsg.form.name}), after: 'fsgLoadLibrary'},
-        {label: '删除', op: 'library.delete', args: () => ({lib_id: fsg.selId}), danger: true, after: 'fsgLoadLibrary'},
+        {label: '新建素材库', op: 'library.create', args: () => ({name: state.fsg.form.name}), ok: '已创建', after: 'fsgLoadLibrary'},
+        {label: '加入任务', op: 'library.add_task', args: () => ({lib_id: state.fsg.selId, task_id: Number(state.fsg.form.taskId) || 0}), after: 'fsgLoadLibrary'},
+        {label: '移出任务', op: 'library.remove_task', args: () => ({lib_id: state.fsg.selId, task_id: Number(state.fsg.form.taskId) || 0}), after: 'fsgLoadLibrary'},
+        {label: '查看任务', op: 'library.tasks', args: () => ({lib_id: state.fsg.selId})},
+        {label: '重命名', op: 'library.rename', args: () => ({lib_id: state.fsg.selId, name: state.fsg.form.name}), after: 'fsgLoadLibrary'},
+        {label: '删除', op: 'library.delete', args: () => ({lib_id: state.fsg.selId}), danger: true, after: 'fsgLoadLibrary'},
       ],
       fsg_office: [
-        {label: '识别办公痕迹', op: 'office.detect', args: () => ({reply: fsg.form.reply})},
-        {label: '查看回执', op: 'office.receipts', args: () => ({account_id: fsg.form.account_id}), after: 'fsgLoadOffice'},
-        {label: '下载作品库原片', op: 'office.download', args: () => ({link: fsg.selLink, out_path: fsg.selPath}), ok: '已下载'},
+        {label: '识别办公痕迹', op: 'office.detect', args: () => ({reply: state.fsg.form.reply})},
+        {label: '查看回执', op: 'office.receipts', args: () => ({account_id: state.fsg.form.account_id}), after: 'fsgLoadOffice'},
+        {label: '下载作品库原片', op: 'office.download', args: () => ({link: state.fsg.selLink, out_path: state.fsg.selPath}), ok: '已下载'},
       ],
       fsg_tutorial: [],
       fsg_dashboard: [
         {label: '刷新', op: 'dashboard.summary', args: () => ({}), after: 'fsgLoadDashboard'},
       ],
+    };
+
+    // fsg 动作表的 after 钩子(2026-12-23 第三十一批):
+    // 原来写的是 typeof fsg[a.after] —— fsg 不是 setup 里的变量(状态在 state.fsg),
+    //  typeof 走的是属性访问, 会直接抛 ReferenceError: fsg is not defined,
+    //  所有带 after 的动作(校验账号/停止任务/新建会话/暂停队列…)点一下就炸, 钩子也从来没跑过。
+    const FSG_AFTER = {
+      fsgLoadAccounts, fsgLoadTasks, fsgLoadChat, fsgLoadStory, fsgLoadStudio,
+      fsgLoadScript, fsgLoadDashboard, fsgLoadBatch, fsgLoadLibrary, fsgLoadOffice,
+      fsgLoadProxies, fsgLoadRescue, fsgLoadTranscript, fsgLoadVoice, fsgVoiceGenerated,
     };
 
     async function fsgAct(a) {
@@ -5006,7 +5021,7 @@ const app = createApp({
         const r = await fsgCall(a.op, args);
         if (a.ok) f.notice = a.ok;
         f.last = r;
-        if (a.after && typeof fsg[a.after] === 'function') await fsg[a.after]();
+        if (a.after && typeof FSG_AFTER[a.after] === 'function') await FSG_AFTER[a.after]();
       } catch (e) {
         f.err = e && e.message ? e.message : String(e);
       } finally { f.busy = false; }
@@ -5062,7 +5077,7 @@ const app = createApp({
       if (d) await fsgLoadAccounts();
     }
     async function fsgDeleteAccount(id) {
-      const a = (fsg.accounts || []).find(x => x.id === id) || {};
+      const a = (state.fsg.accounts || []).find(x => x.id === id) || {};
       const yes = await askConfirm({ title: '删除账号', danger: true, okText: '删除',
         message: '删除账号「' + (a.nickname || ('账号#' + id)) + '」? 只删本机登录记录, '
                + '删了要用这个号生成视频得重新扫码登录。' });
@@ -5072,7 +5087,7 @@ const app = createApp({
     }
     // 导出全部 Cookie = 把所有账号的登录凭据明文写文件, 必须先确认
     async function fsgExportCookies() {
-      const n = (fsg.accounts || []).length;
+      const n = (state.fsg.accounts || []).length;
       const yes = await askConfirm({ title: '导出 Cookie', danger: true, okText: '导出',
         message: '会把 ' + n + ' 个账号的 Cookie 明文导出到文件, 给别人就等于把登录权也给了。确定导出?' });
       if (!yes) return;
@@ -5217,6 +5232,7 @@ const app = createApp({
       if (d) { f.last = d; await fsgLoadTasks(); }
     }
     async function fsgSelfCheck() {
+      const f = state.fsg;
       const d = await fsgDo('selfcheck', {}, '');
       if (d) {
         f.selfcheckMsg = (d.pass ? '1:1 自检通过: ' : '自检有偏差: ') +
@@ -11967,6 +11983,33 @@ const app = createApp({
       toast('已为 ' + ok + ' 镜入队首帧图(图片队列不占豆包账号)', ok ? 'success' : 'warn');
       sbTickSoon();
     }
+    // ── 批量改提示词(2026-12-23 第三十一批) ──────────────────────────
+    // 竞品没有这个能力。多选几镜 → 统一加前缀/加后缀/整体替换/查找替换/清空,
+    // 改的是「视觉提示词」(发给视频模型的那段文字), 纯本地改字, 不调云端、不扣算力。
+    function sbPromptBatchOpen() {
+      const sb = state.sb;
+      if (!sbSelCount()) return toast('先勾选要改的镜', 'warn');
+      sb.pbMode = 'prefix';
+      sb.pbText = '';
+      sb.pbFind = '';
+      sb.pbDlg = true;
+    }
+    async function sbPromptBatchRun() {
+      const sb = state.sb;
+      const ids = Object.keys(sb.selIds || {}).filter(k => sb.selIds[k]).map(Number).filter(Boolean);
+      if (!ids.length) return toast('先勾选要改的镜', 'warn');
+      const t = String(sb.pbText || '');
+      if (sb.pbMode === 'find' && !String(sb.pbFind || '').trim()) return toast('填一下要找的字', 'warn');
+      if (sb.pbMode !== 'clear' && sb.pbMode !== 'find' && !t.trim()) return toast('填一下要写的内容', 'warn');
+      sb.pbBusy = true;
+      const r = await callApi('sb_shots_prompt_batch', sb.id, ids, sb.pbMode, t, String(sb.pbFind || ''));
+      sb.pbBusy = false;
+      if (!r.ok) return toast(r.msg || '批量改提示词失败', 'error');
+      const n = (r.data && r.data.changed) || 0;
+      toast(n ? ('已改 ' + n + ' 镜的视觉提示词') : '内容没变化, 没改任何镜', n ? 'success' : 'warn');
+      sb.pbDlg = false;
+      await sbLoadDetail(sb.id);
+    }
     function sbSelDel() {
       const sb = state.sb;
       const n = sbSelCount();
@@ -12610,6 +12653,38 @@ const app = createApp({
       mg.bpDlg = false;
       toast('蓝图已保存并重建章节列表', 'success');
       mnDetail();
+    }
+    // ── 重新解析蓝图(2026-12-23 第三十一批) ──────────────────────────
+    // 面板副标题一直写着「可手编后重新解析」, 但界面上没有这个按钮,
+    // 桥层的 nv_reparse_blueprint 从上线到现在一次都没被调过 —— 功能是有的, 只是够不着。
+    async function mnBpReparse() {
+      const mg = state.manga;
+      if (!mg.id) return;
+      const yes = await askConfirm({ title: '重新解析蓝图', okText: '重新解析',
+        message: '按当前留档的蓝图全文重新切分章节(已经写好的正文会保留)。确定重新解析吗?' });
+      if (!yes) return;
+      mg.nvBusy = true;
+      const r = await callApi('nv_reparse_blueprint', mg.id);
+      mg.nvBusy = false;
+      if (!r.ok) return toast(r.msg || '重新解析失败', 'error');
+      toast(r.msg || '蓝图已重新解析', 'success');
+      mnDetail();
+    }
+    // ── 预览剧本文案(2026-12-23 第三十一批) ──────────────────────────
+    // 转漫剧之前先看一眼「正文拼起来到底长什么样」, 原来只能盲转, 转完才发现文案不对。
+    async function mnPreviewScript() {
+      const mg = state.manga;
+      if (!mg.id) return;
+      mg.nvBusy = true;
+      const r = await callApi('nv_compose_script', mg.id, null);
+      mg.nvBusy = false;
+      if (!r.ok) return toast(r.msg || '读取失败', 'error');
+      const txt = String(r.script_text || '');
+      if (!txt) return toast('还没有已完成的章节正文', 'warn');
+      mg.previewText = txt;
+      mg.previewChapters = Number(r.chapters) || 0;
+      mg.previewTruncated = !!r.truncated;
+      mg.previewDlg = true;
     }
     // ── 章节 ──
     function mnChOpen(c) {
@@ -15123,6 +15198,7 @@ const app = createApp({
              sbFirstFrame, sbFfRedo, sbFfClear, sbFfPick, sbFirstFrameAll,
              sbCmItems, sbCmOpen, sbCmDo, sbCmClose,
              sbSelToggle, sbSelCount, sbSelAll, sbSelClear, sbSelFf, sbSelDel,
+             sbPromptBatchOpen, sbPromptBatchRun,
              sbLibImportOpen, sbLibFiltered, sbLibToggle, sbLibSelCount, sbLibAll, sbLibImportGo,
              sbAiOpen, sbAiRun, sbAiPick,
              sbShotVideo, sbShotsVideoAll, sbShotPlay, sbRevealShot, sbRevealDraft, sbShotVidLabel,
@@ -15136,7 +15212,7 @@ const app = createApp({
              mnKindMap: MN_KIND_CN, mnPresets: MN_PRESET_OPTS,
              mnEnter, mnNovels, mnNewOpen, mnEditOpen, mnSave,
              mnOpen, mnBack, mnDetail, mnDel,
-             mnBlueprint, mnBpOpen, mnBpSave,
+             mnBlueprint, mnBpOpen, mnBpSave, mnBpReparse, mnPreviewScript,
              mnChOpen, mnChSave, mnChDel, mnChGen,
              mnStartAll, mnStopAuto, mnExport, mnMkOpen, mnMkSave,
              mnNextSplit, mnNextAi, mnNextClose,
