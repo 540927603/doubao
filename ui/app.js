@@ -1694,14 +1694,23 @@ const app = createApp({
       const n = (qty === undefined || qty === null || qty === '') ? 1 : (Number(qty) || 0);
       return Math.round(p * n * 100) / 100;
     }
-    // 角标文案。⚠ 单价没拿到时绝不显示"扣 0 算力"误导客户, 回退成"扣算力"
+    // 角标文案。⚠ 涉及钱, 两条硬规矩:
+    //   ①服务端价还没到(刚进程序/接口失败) → 只写"扣算力", 绝不写兜底金额 ——
+    //     代理自定义价可能高于总后台基准价, 兜底价(基准价)会比实扣低, 写出来就是在骗客户。
+    //   ②服务端价到了但确实是 0 → 写"免费", 绝不写"扣 0 算力"。
     function powerFee(key, qty, note) {
       const t = (state.power.types || []).find(x => x.key === key);
-      const p = Number(powerPrice(key)) || 0;
-      if (!p) return t ? '免费' : '扣算力';
+      if (!t) return '扣算力';
+      const p = Number(t.price) || 0;
+      if (!p) return '免费';
       let s = '本次扣 ' + powerCost(key, qty) + ' 算力';
       if (note) s += ' · ' + note;
       return s;
+    }
+    // 服务端价是否已下达到这个类型(用于"价没到就不写金额"的两处判断)
+    function powerPriceKnown(key) {
+      const t = (state.power.types || []).find(x => x.key === key);
+      return !!(t && isFinite(parseFloat(t.price)));
     }
     // ── 各入口"本次消耗"换算(按页给, 页内按用户当前参数实时算)────────
     // 通用生成页(云端/豆包 10 个页共用一个提交按钮)
@@ -1723,9 +1732,9 @@ const app = createApp({
       }
       if (p === 'ai_music') return powerFee('ai_music', 1, '1 次 · 出 2 首');
       if (p === 'ai_dh') {
-        // 数字人按音频时长结算, 客户端拿不到音频时长 → 只报单价, 不假装能算出总额
-        const pd = Number(powerPrice('ai_dh')) || 0;
-        return pd ? (pd + ' 算力/秒 · 按音频时长结算') : '扣算力';
+        // 数字人已下架, 服务端 power_summary 也不下发这个类型 → 不写死金额,
+        // 只写清按音频时长结算(真上架那天再按服务端价显示)
+        return '扣算力 · 按音频时长结算';
       }
       return '';
     }
@@ -1761,8 +1770,9 @@ const app = createApp({
       //   已有分镜时 AI 分镜那一步会跳过(不收这 1 次); 概念图按「还差几张资产没图」算, 不按镜数猜。
       const hasShots = (sb.shots || []).length > 0;
       const nImg = sbOrchImgTodo();
+      // 服务端价没到 → 不写金额(同 powerFee 的规矩)
+      if (!powerPriceKnown('sb_ai') || !powerPriceKnown('ai_image_t2i')) return '扣算力';
       const tot = Math.round((powerCost('sb_ai', hasShots ? 0 : 1) + powerCost('ai_image_t2i', nImg)) * 100) / 100;
-      if (!powerPrice('sb_ai') && !powerPrice('ai_image_t2i')) return '扣算力';
       if (!tot) return '本次不扣算力 · 视频按引擎计费';
       return '本次扣 ' + tot + ' 算力 · 视频按引擎计费';
     }
@@ -1775,9 +1785,12 @@ const app = createApp({
     function cvAiFee() { return powerFee('canvas', 1, '1 次'); }
     function cvImgFee() { return powerFee('ai_image_t2i', 1, '1 张'); }
     // 小按钮用的短版角标(只报金额, 免得撑破按钮)
+    //   同样守规矩: 服务端价没到 → 只写"扣算力"; 价到了是 0 → 写"免费"
     function shortFee(key, qty) {
-      const p = Number(powerPrice(key)) || 0;
-      if (!p) return '扣算力';
+      const t = (state.power.types || []).find(x => x.key === key);
+      if (!t) return '扣算力';
+      const p = Number(t.price) || 0;
+      if (!p) return '免费';
       const n = (qty === undefined || qty === null) ? 1 : (Number(qty) || 0);
       return '扣 ' + (Math.round(p * n * 100) / 100) + ' 算力';
     }
@@ -14213,7 +14226,7 @@ const app = createApp({
              // 2026-12-22(第十一批): 全站统一的流程条 / 跨页接力
              cvNow, setHandoff, handoffClose, flowPhaseName, flowFee, FLOW_MAIN, pageMain, mainGo,
              // 2026-12-22(第十七批): 算力消耗标识(按钮上写明"本次一共扣多少算力")
-             powerUnit, powerCost, powerFee, typePageFee, shortFee,
+             powerUnit, powerCost, powerFee, powerPriceKnown, typePageFee, shortFee,
              sbAiFee, sbImgFee, sbOrchFee, sbShotsTodoCount, sbAssetImgTodo, sbOrchImgTodo, sbFfTodo,
              cvAiFee, cvImgFee, cvImgFeeShort, dsdFeeBadge, dsdOneShotFee, remakeFeeBadge, engSelCost,
              // 2026-12-22(第十二批): 比例统一(画布级全片比例 / 作品级比例锁定)
