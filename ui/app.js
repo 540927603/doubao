@@ -11052,7 +11052,7 @@ const app = createApp({
       const accText = (engine === 'h3' || engine === 'h3s' || ljc) ? '' : engAccModeText(acc, n);
       askConfirm({ title: '批量发起视频', okText: '发起 ' + n + ' 镜',
         message: '把 ' + n + ' 个草稿/失败分镜逐镜发到' + engName + '视频队列?' + accText
-                 + '\\n本作品全片统一 ' + sbRatioCn() + ', 每一镜都按它生成(不会出现一镜竖屏一镜横屏)'
+                 + '\n本作品全片统一 ' + sbRatioCn() + ', 每一镜都按它生成(不会出现一镜竖屏一镜横屏)'
                  + '\n队列串行生成, 每镜一条任务'
                  + ((engine === 'h3' || engine === 'h3s' || ljc)
                     ? (ljc
