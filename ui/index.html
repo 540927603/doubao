@@ -162,6 +162,26 @@
      transitionend, 弹窗就永远留在屏幕上, 整个页面点不动。
      淡入效果 Vue 的 .v-enter-active 已经做了(同样是 opacity .18s), 这里去掉重复动画。 */
   .modal-mask { animation: none; }
+  /* 算力消耗角标(第十七批): 提交按钮上要"一眼看清这次扣多少算力" —— 比普通角标更大更醒目 */
+  .btn-fee.lg { font-size: 11.5px; font-weight: 850; padding: 2px 9px; margin-left: 7px; letter-spacing: .2px; }
+  .btn-fee.fee-pow.lg { color: #ffd166; background: rgba(245, 158, 11, .22); border-color: rgba(245, 158, 11, .55); }
+  .btn-fee.fee-dou.lg { font-size: 11px; }
+  html[data-theme="light"] .btn-fee.fee-pow.lg { color: #92400e; background: rgba(245, 158, 11, .18); border-color: rgba(245, 158, 11, .45); }
+  /* 主按钮(渐变底)上的算力角标: 换成实心琥珀小药丸 + 深棕字, 深浅两套主题都一眼看清 */
+  .btn.primary .btn-fee.lg, .btn.orch .btn-fee.lg {
+    color: #7c2d12; background: #fcd34d; border-color: rgba(124, 45, 18, .28); text-shadow: none;
+  }
+  html[data-theme="light"] .btn.primary .btn-fee.lg,
+  html[data-theme="light"] .btn.orch .btn-fee.lg { color: #7c2d12; background: #fcd34d; }
+  /* 提交按钮旁边的算力角标(不塞进按钮里, 免得把主按钮撑宽) */
+  .fee-out { margin-left: 0; margin-right: -4px; flex: 0 0 auto; }
+  /* 选引擎弹窗: 每张引擎卡上写明"这次一共扣多少算力" */
+  .eo-fee { display: inline-block; margin-top: 5px; padding: 2px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 850; color: #ffd166; background: rgba(245, 158, 11, .18);
+    border: 1px solid rgba(245, 158, 11, .45); }
+  .eo-fee.free { color: #6ee7b7; background: rgba(16, 185, 129, .14); border-color: rgba(16, 185, 129, .32); }
+  html[data-theme="light"] .eo-fee { color: #b45309; }
+  html[data-theme="light"] .eo-fee.free { color: #0e8a54; }
   .cv-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 200; min-width: 158px;
     display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: 12px;
     background: var(--panel-hi); border: 1px solid var(--line); box-shadow: var(--glow-v); }
@@ -2569,6 +2589,7 @@
                  改成吸底(sticky), 随页面滚动一直可见; 顺带把"提 交"统一成"提交"。 -->
             <div class="sticky-submit" v-show="!scrPanelOn">
               <div class="fee-hint">提交后进队列, 任务列表可看实时进度 · <b>重复提交会重复扣费</b>, 别连点</div>
+              <span v-if="!typeAdding && typePageFee(page)" class="btn-fee fee-pow lg fee-out">{{ typePageFee(page) }}</span>
               <button class="btn primary lg" style="min-width:160px" :disabled="typeAdding" @click="addTypeTask">
                 <span v-if="typeAdding" class="spin"></span>{{ typeAdding ? '提交中…' : '提交' }}
               </button>
@@ -3033,7 +3054,7 @@
               <div class="rkx-drop mt12" :class="{busy: rkxLoading}" v-else @click="rkxPickVideo">
                 <span class="di"><x-ico n="film" :s="30"></x-ico></span>
                 <div class="dt">点击选择爆品视频</div>
-                <div class="dd">选完自动执行: 上传 → AI 拆解镜头 → 截取关键帧 → AI 重绘参考图 → 存入下方列表</div>
+                <div class="dd">选完自动执行: 上传 → AI 拆解镜头 → 截取关键帧 → AI 重绘参考图 → 存入下方列表<span class="btn-fee fee-pow lg">{{ remakeFeeBadge() }}</span></div>
               </div>
             </template>
             <!-- ══ 批量复刻(2026-11-16, 2026-11-19 多平台化): 三平台口令逐条添加 →
@@ -3108,6 +3129,7 @@
                   <button class="btn primary" :disabled="!rkx.batchSel.length || rkxBatchRunning || rkx.batchStarting"
                           @click="rkxBatchStart">
                     <x-ico n="wand" :s="15"></x-ico>开始批量复刻({{ rkx.batchSel.length }} 条)
+                    <span v-if="rkx.batchSel.length" class="btn-fee fee-pow lg">{{ powerFee('remake', rkx.batchSel.length, rkx.batchSel.length + ' 条') }}</span>
                   </button>
                   <button class="btn" :disabled="rkx.batchParsing" @click="rkxBatchClear">清空</button>
                   <span class="hint" v-if="rkxBatchRunning">已有批量任务进行中, 结束或终止后才能发起新一批</span>
@@ -3556,6 +3578,7 @@
                               :title="n.prompt ? ('生成这一镜的 AI 概念图(按张扣算力' + (cv.cfg && cv.cfg.price_t2i !== undefined ? ' ' + cv.cfg.price_t2i + ' 算力/张' : '') + ', 仅预览, 不占参考图预算)') : '先写画面描述再生成概念图'">
                         <span v-if="cv.genId===n.id" class="spin"></span>
                         {{ cv.genId===n.id ? '生成中…' : (n.preview ? '重出概念图' : 'AI 概念图') }}
+                        <span v-if="cv.genId!==n.id" class="btn-fee fee-pow lg">{{ cvImgFeeShort() }}</span>
                       </button>
                       <button class="cv-mini try" @click="cvTryShot(n)" :disabled="!!cv.trying"
                               title="只带这一镜去豆包视频试拍(不扣费)">
@@ -3651,6 +3674,7 @@
                 <span class="spacer"></span>
                 <button class="btn primary" :disabled="cv.aiBusy" @click="cvAiRun">
                   <span v-if="cv.aiBusy" class="spin"></span>{{ cv.aiBusy ? '生成中…' : '生成分镜' }}
+                  <span v-if="!cv.aiBusy" class="btn-fee fee-pow lg">{{ cvAiFee() }}</span>
                 </button>
               </div>
               <div class="cv-ai-note" v-if="cv.cfg">按次扣算力 {{ cv.cfg.price_canvas }} 算力/次 · 总时长自动按 15 秒分配 · 失败自动退款</div>
@@ -3962,19 +3986,20 @@
                     <button class="btn ok" @click="sbSplitOpen"
                             title="免费拆镜(按标点拆): 用句末标点/换行把剧本正文切成一句一镜, 每镜 15 秒; 本机完成, 不调接口不扣算力">
                       <x-ico n="scissors" :s="14"></x-ico>免费拆镜<span class="btn-fee fee-free">免费</span></button>
-                    <button class="btn" :disabled="sb.orch.running" @click="sbAiOpen('generate')"><x-ico n="sparkles" :s="14"></x-ico>AI 分镜<span class="btn-fee fee-pow">扣算力</span></button>
+                    <button class="btn" :disabled="sb.orch.running" @click="sbAiOpen('generate')"><x-ico n="sparkles" :s="14"></x-ico>AI 分镜<span class="btn-fee fee-pow lg">{{ sbAiFee() }}</span></button>
                     <button class="btn primary" :disabled="!sb.shots.length || sb.orch.running" @click="sbShotsVideoAll"
                             title="把所有待生成分镜逐镜入队: 选豆包(可多号轮换或单号排队)或 Minimax-H3(按次计费)">
-                      <x-ico n="film" :s="14"></x-ico>逐镜批量出片<span class="btn-fee fee-dou">豆包/算力</span></button>
+                      <x-ico n="film" :s="14"></x-ico>逐镜批量出片<span class="btn-fee fee-dou lg">{{ sbShotsTodoCount() }} 镜 · 按引擎计费</span></button>
                     <button class="btn ok" :disabled="!sb.shots.length || sb.orch.running" @click="sbJyOpen">
                       <x-ico n="download" :s="14"></x-ico>导出剪映草稿<span class="btn-fee fee-free">免费</span></button>
                     <span class="sb-act-sep"></span>
                     <button class="btn orch" :disabled="sb.orch.running" @click="sbOrchOpen"
                             title="一键成片: 按剧本 → AI分镜(每镜15秒) → 自动出资产概念图并整理进资产库 → 逐镜生成视频 → 导出剪映草稿+本地拼接。只有「AI分镜」这一步扣服务器算力, 逐镜视频走豆包号额度(不扣算力), 换 H3/Seedance 引擎才按次/按秒另计">
-                      <x-ico n="zap" :s="14"></x-ico>一键成片<span class="btn-fee fee-pow">AI分镜扣算力</span></button>
+                      <x-ico n="zap" :s="14"></x-ico>一键成片<span class="btn-fee fee-pow lg">{{ sbOrchFee() }}</span></button>
                   </div>
                   <div class="vhint" style="margin-top:8px">
-                    <b>一键成片</b>按这个顺序自动跑: 剧本正文 → <b>AI 分镜</b>(每镜 15 秒) → <b>自动出资产概念图</b>(角色/场景/道具, 自动整理进资产库) → <b>逐镜生成视频</b> → <b>导出剪映草稿 + 本地拼接</b>。分镜表里已经有内容时会跳过「AI 分镜」那一步。
+                    <b>一键成片</b>按这个顺序自动跑: 剧本正文 → <b>AI 分镜</b>(每镜 15 秒) → <b>自动出资产概念图</b>(角色/场景/道具, 自动整理进资产库) → <b>逐镜生成视频</b> → <b>导出剪映草稿 + 本地拼接</b>。分镜表里已经有内容时会跳过「AI 分镜」那一步。<br>
+                    服务器算力只花在两处: <b>AI分镜扣算力</b>(按次)和资产概念图(按张), 金额已经算在按钮角标上; 逐镜视频按所选引擎计费, 总额在配置弹窗里写清。
                   </div>
                   <div class="sb-orch-bar" v-if="sb.orch.running || sb.orch.stage === 'done' || sb.orch.stage === 'failed'">
                     <div class="bar"><div class="fill" :class="{err: sb.orch.stage === 'failed'}"
@@ -4002,7 +4027,8 @@
                       <x-ico n="download" :s="13"></x-ico>从素材库导入</button>
                     <button class="btn sm" @click="sbGenAssetImages" :disabled="sb.assetImgBusy || sb.assets.some(a => a.img_task_id)"
                             title="AI 绘图给没有基准图的资产逐张生成(按张扣算力, 不占豆包账号); 补齐后点「匹配@素材」即可自动挂到分镜">
-                      <x-ico n="wand" :s="13"></x-ico>{{ (sb.assetImgBusy || sb.assets.some(a => a.img_task_id)) ? '生成中…' : '一键补齐基准图' }}</button>
+                      <x-ico n="wand" :s="13"></x-ico>{{ (sb.assetImgBusy || sb.assets.some(a => a.img_task_id)) ? '生成中…' : '一键补齐基准图' }}
+                      <span v-if="sbAssetImgTodo()" class="btn-fee fee-pow lg">{{ sbImgFee(sbAssetImgTodo()) }}</span></button>
                     <button class="btn sm primary" @click="sbAssetOpen(sb.assetTab)"><x-ico n="plus" :s="13"></x-ico>添加{{ sbKindCn[sb.assetTab] || '资产' }}</button>
                   </span>
                 </div>
@@ -4059,7 +4085,8 @@
                       <x-ico n="wand" :s="13"></x-ico>{{ sb.matchBusy ? '匹配中…' : '匹配@素材' }}</button>
                     <button class="btn sm" :disabled="sb.ffBusy || !sb.shots.length" @click="sbFirstFrameAll"
                             title="两段式: 先给全部有画面描述的镜批量出首帧图(图片队列, 不占豆包账号); 发起视频时首帧图钉在参考图第一位, 起始画面更稳">
-                      <x-ico n="image" :s="13"></x-ico>{{ sb.ffBusy ? '出图中…' : '一键首帧' }}</button>
+                      <x-ico n="image" :s="13"></x-ico>{{ sb.ffBusy ? '出图中…' : '一键首帧' }}
+                      <span v-if="sbFfTodo()" class="btn-fee fee-pow lg">{{ sbImgFee(sbFfTodo()) }}</span></button>
                     <button class="btn sm" @click="sbShotOpen()"><x-ico n="plus" :s="13"></x-ico>添加分镜</button>
                     <button class="btn sm" @click="sbReverseOpen" :disabled="sb.reverseBusy"
                             title="看片拆解出镜头描述, 落成分镜表(按次计费, 失败自动退款)">
@@ -5416,6 +5443,7 @@
                 <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end; gap:8px">
                   <button class="btn primary" :disabled="dsd.pointsBusy || !dsd.images.length" @click="dsdRecognize">
                     <span v-if="dsd.pointsBusy" class="spin"></span><x-ico v-else n="zap" :s="15"></x-ico>{{ dsd.pointsBusy ? '识别中…' : 'AI 识别卖点' }}
+                    <span v-if="!dsd.pointsBusy" class="btn-fee fee-pow lg">{{ dsdFeeBadge() }}</span>
                   </button>
                   <button class="btn" :disabled="dsd.pointsBusy" @click="dsd.step=2" title="自己写卖点, 免费, 直接去第 2 步">手填卖点 →</button>
                 </div>
@@ -5439,6 +5467,7 @@
                     <button class="btn orch" :disabled="dsd.autoBusy || dsd.pointsBusy || dsd.genBusy || !dsd.images.length"
                             @click="dsdOneShot">
                       <span v-if="dsd.autoBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.autoBusy ? '自动生成中…' : '一键直出' }}
+                      <span v-if="!dsd.autoBusy" class="btn-fee fee-pow lg">识别+分镜 {{ dsdFeeBadge() }}</span>
                     </button>
                   </div>
                 </div>
@@ -5515,6 +5544,7 @@
                 </button>
                 <button class="btn primary" :disabled="dsd.genBusy || !dsd.points.trim() || !dsd.mode" @click="dsdGenerate">
                   <span v-if="dsd.genBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.genBusy ? '生成中…(约 20-40 秒)' : 'AI 分镜' }}
+                  <span v-if="!dsd.genBusy" class="btn-fee fee-pow lg">{{ dsdFeeBadge() }}</span>
                 </button>
               </div>
               <!-- 2026-12-22(第十批): 计费说明常驻(原来只在 toast 里闪一下, 客户点之前看不到) -->
@@ -8070,6 +8100,7 @@
         <span class="eo-bd">
           <span class="eo-t">豆包视频</span>
           <span class="eo-d">使用豆包账号生成 · 占账号额度 · 本机下载成片</span>
+          <span class="eo-fee free">免费 · 占豆包账号额度</span>
         </span>
         <span class="eo-arrow">›</span>
       </button>
@@ -8078,6 +8109,7 @@
         <span class="eo-bd">
           <span class="eo-t">Minimax-H3视频</span>
           <span class="eo-d">服务器中转 · 按次计费 {{ powerPrice('ai_h3') }} 算力/次 · 15 秒成片 · 无需豆包账号</span>
+          <span class="eo-fee" v-if="engSelCost('h3')">{{ engSelCost('h3') }}</span>
         </span>
         <span class="eo-arrow">›</span>
       </button>
@@ -8086,6 +8118,7 @@
         <span class="eo-bd">
           <span class="eo-t">云端Seedance 2.0 fast</span>
           <span class="eo-d">服务器中转 · 按次计费 {{ powerPrice('ai_h3s') }} 算力/次 · 成片 15 秒 · 无需豆包账号</span>
+          <span class="eo-fee" v-if="engSelCost('h3s')">{{ engSelCost('h3s') }}</span>
         </span>
         <span class="eo-arrow">›</span>
       </button>
@@ -8094,6 +8127,7 @@
         <span class="eo-bd">
           <span class="eo-t">云端Seedance 2.5</span>
           <span class="eo-d">服务器中转 · 按秒计费 {{ powerPrice('ai_h3s25') }} 算力/秒 · 成片 4~15 秒 · 无需豆包账号</span>
+          <span class="eo-fee" v-if="engSelCost('h3s25')">{{ engSelCost('h3s25') }}</span>
         </span>
         <span class="eo-arrow">›</span>
       </button>
@@ -8102,6 +8136,7 @@
         <span class="eo-bd">
           <span class="eo-t">云端Seedance 2.6</span>
           <span class="eo-d">服务器中转 · 按秒计费 {{ powerPrice('ai_h3s26') }} 算力/秒 · 成片 4~30 秒 · 无需豆包账号</span>
+          <span class="eo-fee" v-if="engSelCost('h3s26')">{{ engSelCost('h3s26') }}</span>
         </span>
         <span class="eo-arrow">›</span>
       </button>
@@ -8110,6 +8145,7 @@
         <span class="eo-bd">
           <span class="eo-t">云端HappyWan</span>
           <span class="eo-d">服务器中转 · 按秒计费 {{ powerPrice('ai_happywan') }} 算力/秒 · 成片 5~45 秒 · 无需豆包账号</span>
+          <span class="eo-fee" v-if="engSelCost('happywan')">{{ engSelCost('happywan') }}</span>
         </span>
         <span class="eo-arrow">›</span>
       </button>
@@ -8118,6 +8154,7 @@
         <span class="eo-bd">
           <span class="eo-t">云端PixVerse V7</span>
           <span class="eo-d">服务器中转 · 按秒计费 {{ powerPrice('ai_pixverse') }} 算力/秒 · 成片 10~60 秒 · 无需豆包账号</span>
+          <span class="eo-fee" v-if="engSelCost('pixverse')">{{ engSelCost('pixverse') }}</span>
         </span>
         <span class="eo-arrow">›</span>
       </button>

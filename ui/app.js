@@ -1659,12 +1659,131 @@ const app = createApp({
     }
     // 动态算力单价(2026-11-30): 一律读服务端生效价(后台调价/代理自定义即时跟随), 未加载时回退内置默认值,
     // 杜绝客户端写死单价与后台配置不一致(如云端Seedance 2.0 fast 后台 2.40 而文案仍写 1.6)。
-    const POWER_PRICE_FALLBACK = { ai_h3: 0.8, ai_h3s: 1.6, ai_h3s25: 0.36, ai_h3s26: 0.20, ai_happywan: 0.24, ai_pixverse: 0.20, sb_ai: 0.10, dsd: 0.10 };
+    // 兜底价(2026-12-22 第十七批): 补齐原来缺的 7 项, 并把 ai_h3s 的过期值 1.6 改成现网真实价 2.40。
+    //   这只是"价还没拉到时"的过渡值 —— 拉到 power_summary 后一律以服务端生效价为准。
+    const POWER_PRICE_FALLBACK = {
+      doubao_captcha: 0.02, ai_image_t2i: 0.04, ai_image_i2i: 0.04, ai_dh: 0.80,
+      ai_music: 1.00, remake: 0.50, canvas: 0.10, sb_ai: 0.10, dsd: 0.10,
+      ai_h3: 0.80, ai_h3s: 2.40, ai_h3s25: 0.36, ai_h3s26: 0.20,
+      ai_happywan: 0.24, ai_pixverse: 0.20,
+    };
     function powerPrice(key) {
       const t = (state.power.types || []).find(x => x.key === key);
       const v = t ? parseFloat(t.price) : NaN;
       if (isFinite(v)) return v;
       return POWER_PRICE_FALLBACK[key] !== undefined ? POWER_PRICE_FALLBACK[key] : 0;
+    }
+    // ── 算力消耗标识(2026-12-22 第十七批)────────────────────────────
+    //   目标: 凡是要扣算力的提交按钮, 旁边直接写明"本次一共扣多少算力"。
+    //   按秒计费的按当前秒数实时乘出来 —— 客户改秒数, 角标立刻跟着变(纯本地算, 不发任何请求)。
+    //   单价/单位全部读服务端 power_summary(后台调价即时跟随), 拉不到先用本地兜底价。
+    const POWER_UNIT_FALLBACK = {
+      ai_dh: '算力/秒', ai_h3s25: '算力/秒', ai_h3s26: '算力/秒',
+      ai_happywan: '算力/秒', ai_pixverse: '算力/秒',
+    };
+    function powerUnit(key) {
+      const t = (state.power.types || []).find(x => x.key === key);
+      const u = t ? (t.unit || '') : '';
+      if (u) return u;
+      return POWER_UNIT_FALLBACK[key] || '算力/次';
+    }
+    // 本次一共扣多少算力 = 单价 × 数量(按次默认 1 次)
+    function powerCost(key, qty) {
+      const p = Number(powerPrice(key)) || 0;
+      if (!p) return 0;
+      const n = (qty === undefined || qty === null || qty === '') ? 1 : (Number(qty) || 0);
+      return Math.round(p * n * 100) / 100;
+    }
+    // 角标文案。⚠ 单价没拿到时绝不显示"扣 0 算力"误导客户, 回退成"扣算力"
+    function powerFee(key, qty, note) {
+      const t = (state.power.types || []).find(x => x.key === key);
+      const p = Number(powerPrice(key)) || 0;
+      if (!p) return t ? '免费' : '扣算力';
+      let s = '本次扣 ' + powerCost(key, qty) + ' 算力';
+      if (note) s += ' · ' + note;
+      return s;
+    }
+    // ── 各入口"本次消耗"换算(按页给, 页内按用户当前参数实时算)────────
+    // 通用生成页(云端/豆包 10 个页共用一个提交按钮)
+    function typePageFee(p) {
+      const f = state.typeForms[p] || {};
+      if (p === 'ai_h3') return powerFee('ai_h3', 1, '1 次');
+      if (p === 'ai_h3s') return powerFee('ai_h3s', 1, '1 次');
+      if (p === 'ai_h3s25' || p === 'ai_h3s26' || p === 'ai_happywan' || p === 'ai_pixverse') {
+        const sec = ljDur(p.replace('ai_', ''));
+        return powerFee(p, sec, sec + '秒');
+      }
+      if (p === 'ai_image') {
+        const k = (f.mode === 'i2i') ? 'ai_image_i2i' : 'ai_image_t2i';
+        if (f.batchTab === 'batch') {
+          const n = aiBatchCount.value || 0;
+          return n ? powerFee(k, n, n + ' 张') : powerFee(k, 1, '1 张');
+        }
+        return powerFee(k, 1, '1 张');
+      }
+      if (p === 'ai_music') return powerFee('ai_music', 1, '1 次 · 出 2 首');
+      if (p === 'ai_dh') {
+        // 数字人按音频时长结算, 客户端拿不到音频时长 → 只报单价, 不假装能算出总额
+        const pd = Number(powerPrice('ai_dh')) || 0;
+        return pd ? (pd + ' 算力/秒 · 按音频时长结算') : '扣算力';
+      }
+      return '';
+    }
+    // 剧本分镜: AI 分镜(按次) / 概念图·首帧(按张)
+    function sbAiFee() { return powerFee('sb_ai', 1, '1 次'); }
+    // 一键补齐基准图: 还要补几张(和 sbGenAssetImages 的过滤条件保持一致)
+    function sbAssetImgTodo() {
+      const sb = state.sb;
+      return (sb.assets || []).filter(a => !a.image_path).length;
+    }
+    // 一键首帧: 还要出几张(和 sbFirstFrameAll 的过滤条件保持一致)
+    function sbFfTodo() {
+      const sb = state.sb;
+      return (sb.shots || []).filter(s => s.status !== 'queued'
+        && !Number(s.ff_task_id || 0)
+        && ((s.visual_prompt || '').trim() || (s.description || '').trim())).length;
+    }
+    function sbImgFee(n) { const c = n || 1; return powerFee('ai_image_t2i', c, c + ' 张'); }
+    // 一键成片: AI分镜(按次) + 概念图(按张×N) + 视频(按引擎, 精确金额在配置弹窗里按引擎算)
+    function sbOrchFee() {
+      const sb = state.sb;
+      // 2026-12-22(第十七批收尾): 金额要跟真正会扣的步骤对齐 ——
+      //   已有分镜时 AI 分镜那一步会跳过(不收这 1 次); 概念图按「还差几张资产没图」算, 不按镜数猜。
+      const hasShots = (sb.shots || []).length > 0;
+      const nImg = sbAssetImgTodo();
+      const tot = Math.round((powerCost('sb_ai', hasShots ? 0 : 1) + powerCost('ai_image_t2i', nImg)) * 100) / 100;
+      if (!powerPrice('sb_ai') && !powerPrice('ai_image_t2i')) return '扣算力';
+      if (!tot) return '本次不扣算力 · 视频按引擎计费';
+      return '本次扣 ' + tot + ' 算力 · 视频按引擎计费';
+    }
+    // 逐镜批量出片: 待发镜数(精确金额取决于选哪个引擎 → 在选引擎弹窗里按引擎算)
+    function sbShotsTodoCount() {
+      const sb = state.sb;
+      return sb.shots.filter(s => s.status === 'draft' || s.status === 'failed').length;
+    }
+    // 分镜画布: AI 分镜(按次) / 概念图(按张)
+    function cvAiFee() { return powerFee('canvas', 1, '1 次'); }
+    function cvImgFee() { return powerFee('ai_image_t2i', 1, '1 张'); }
+    // 画布节点上的按钮很小 → 短版(只报金额)
+    function cvImgFeeShort() {
+      const p = Number(powerPrice('ai_image_t2i')) || 0;
+      return p ? ('扣 ' + p + ' 算力') : '扣算力';
+    }
+    // 带货/探店: AI 识别卖点 + AI 生成分镜, 各扣 1 次 dsd
+    function dsdFeeBadge() { return powerFee('dsd', 1, '1 次'); }
+    // 爆品复刻: 按次
+    function remakeFeeBadge() { return powerFee('remake', 1, '1 次'); }
+    // 选引擎弹窗: 这次操作(按镜数)用某个引擎一共扣多少算力
+    function engSelCost(engine) {
+      const ctx = state.engSelCtx || {};
+      const shots = Number(ctx.shots) || 1;
+      if (engine === 'doubao') return '';
+      if (engine === 'h3') return powerFee('ai_h3', shots, shots + ' 镜');
+      if (engine === 'h3s') return powerFee('ai_h3s', shots, shots + ' 镜');
+      const ljc = LJ_ENG[engine];
+      if (!ljc) return '';
+      const sec = ljDur(engine);
+      return powerFee(ljc.type, sec * shots, shots + ' 镜 × ' + sec + '秒');
     }
     // ── 云端视频模型族(2026-12-20)辅助: 时长(按各模型档位收敛)/单价 ──
     function ljDur(engine) {
@@ -5348,6 +5467,7 @@ const app = createApp({
       rk.useRec = null;
       engSelOpen({
         title: rec.name || rec.video_name || '爆品复刻',
+        shots: 1,
         prompt,
         images: images.filter(x => x.local).map(im => ({
           path: im.local, name: '复刻帧_' + rkxFrameTs(im.ts) + '.png' })),
@@ -6441,6 +6561,7 @@ const app = createApp({
     function cvApplyToVideoForm(d) {
       engSelOpen({
         title: '分镜画布 · 全片 ' + ((state.cv && state.cv.ratio) || '9:16'),
+        shots: 1,
         prompt: d.prompt || '',
         // 2026-12-22(第十二批): 比例跟着画布走, 不再沿用通用视频页表单的当前比例
         ratio: (state.cv && state.cv.ratio) || '9:16',
@@ -6549,6 +6670,7 @@ const app = createApp({
         if (!shots.length) return toast('没有可发布的镜头, 每镜至少要有画面描述或填全局提示词', 'warn');
         engSelOpen({
           title: '逐镜批量出片 · ' + shots.length + ' 镜',
+          shots: shots.length,
           prompt: '每镜一条独立任务(自包含提示词 + 本镜参考图), 队列串行生成, 出片自动下载到本机。'
                   + '选豆包=占账号额度可选清晰度; 选 H3=按次计费, 提交撞限流自动等待重试。',
           accountModes: true,                      // 豆包账号模式选择(多号轮换/单号排队)
@@ -6814,6 +6936,7 @@ const app = createApp({
       const tips = Array.isArray(v.cur.ref_tips) ? v.cur.ref_tips.slice(0, 8) : [];
       engSelOpen({
         title: v.cur.title || '',
+        shots: 1,
         prompt,
         go: () => {
           state.typeForms.video.prompt = prompt;
@@ -11174,6 +11297,7 @@ const app = createApp({
     async function sbShotVideo(s) {
       engSelOpen({
         title: '分镜 ' + (s.shot_no || '') + ' · 发起视频(全片 ' + sbRatioCn() + ')',
+        shots: 1,
         prompt: (s.visual_prompt || s.description || '').trim(),
         ratio: (state.sb.proj && state.sb.proj.ratio) || '',
         go: (res) => sbShotVideoGo(s, 'doubao', res),
@@ -11224,6 +11348,7 @@ const app = createApp({
       // 发起前全量体检(免费): 有问题先弹体检报告, 通过后再选引擎
       sbCheckGate(() => engSelOpen({
         title: '批量发起 ' + n + ' 镜视频(全片 ' + sbRatioCn() + ')',
+        shots: n,
         prompt: '',
         accountModes: true,                        // 豆包账号模式选择(多号轮换/单号排队)
         ratio: (sb.proj && sb.proj.ratio) || '',
@@ -12634,6 +12759,7 @@ const app = createApp({
       if (!shots.length) return toast('每镜至少要有画面描述才能发布', 'warn');
       engSelOpen({
         title: dsdKindCn() + '逐镜发布 · ' + shots.length + ' 镜',
+        shots: shots.length,
         prompt: '每镜一条独立任务(画面 + 口播台词), 队列串行生成, 出片自动下载到本机。'
               + (nRef ? '已自动挂 ' + nRef + ' 镜商品/店铺参考图, 商品会出镜。' : '未上传图片, 纯文提示词生成。')
               + '选豆包=占账号额度可选清晰度; 选 H3=按次计费, 提交撞限流自动等待重试。',
@@ -14064,6 +14190,10 @@ const app = createApp({
              sbStepNow, sbGoPrev, sbSplitCount,
              // 2026-12-22(第十一批): 全站统一的流程条 / 跨页接力
              cvNow, setHandoff, handoffClose, flowPhaseName, flowFee, FLOW_MAIN, pageMain, mainGo,
+             // 2026-12-22(第十七批): 算力消耗标识(按钮上写明"本次一共扣多少算力")
+             powerUnit, powerCost, powerFee, typePageFee,
+             sbAiFee, sbImgFee, sbOrchFee, sbShotsTodoCount, sbAssetImgTodo, sbFfTodo,
+             cvAiFee, cvImgFee, cvImgFeeShort, dsdFeeBadge, remakeFeeBadge, engSelCost,
              // 2026-12-22(第十二批): 比例统一(画布级全片比例 / 作品级比例锁定)
              cvRatioOpts: CV_RATIO_OPTS, sbRatioLocked, sbRatioCn, sbRatioLockTip,
              rbCanvasSubmit, rbCanvasTick, rbOptRun, loadRbTasks,
