@@ -84,8 +84,8 @@ const NAV_LABELS = {
   // 2026-12-20: 豆包批量视频 —— 之前漏在这里, 代理后台改了名, 菜单变了但页头标题不变
   bv: '豆包批量视频',
   subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', drama: '短剧二创',
-  remake: '爆品复刻', svparse: '短视频解析', canvas: '无限画布', sb: '剧本分镜',
-  manga: '短剧/漫剧制作', manga_lib: '剧本资产库',
+  remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '剧本分镜',
+  manga: '短剧/漫剧', manga_lib: '剧本资产库',
   dsd: '带货短剧', tds: '探店短剧',
   vtpl: '视频模板', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐',
   ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5',
@@ -97,8 +97,10 @@ const NAV_LABELS = {
   ai_agnes: '视频专区-排队多',
   // 2026-12-10(视频专区-豆包): 豆包游客通道(直连豆包画布, 不占豆包账号)
   ai_db_guest: '视频专区-豆包',
-  grp_create: '豆包无限量专区', grp_sb: '分镜工作台', grp_tools: '视频工具',
+  grp_create: '豆包无限量专区', grp_tools: '视频工具',
   grp_asset: '素材灵感', grp_ai: 'AI 应用', grp_dsd: '带货/探店短剧',
+  // 2026-12-22(第十批 菜单归拢): 「短剧/漫剧制作」分组标题(组内: 短剧/漫剧 / 剧本分镜 / 剧本资产库)
+  grp_drama: '短剧/漫剧制作',
   // 2026-12-04(飞书账号): fsg 菜单并入豆包账号下并改名后登记内置名 ——
   // 页头顶栏标题不再为空, 代理后台 nav_labels 也可按 key 改名
   grp_fsg: '飞书账号',
@@ -303,7 +305,7 @@ const FREE_FEATURES = [
   { key: 'vtpl',      desc: '带货剧情模板库 · 换商品名后直接去豆包视频发起' },
   { key: 'svparse',   desc: '抖音/快手/小红书口令解析 · 无水印下载到本机' },
   { key: 'canvas',    desc: '画布编排 / 保存 / 预览 / 发起视频免费 · 仅 AI 分镜收费' },
-  { key: 'sb',        desc: '剧本分镜工作台 · 编辑 / 资产库 / 逐镜视频 / 剪映导出免费 · 仅 AI 分镜收费' },
+  { key: 'sb',        desc: '剧本分镜 · 编辑 / 资产库 / 逐镜视频 / 剪映导出免费 · 仅 AI 分镜收费' },
 ];
 
 // 2026-12-13(RB工作流): 菜单分组工厂 —— 总后台停用时整组从导航里摘掉, 启用时再放回去
@@ -427,13 +429,19 @@ const app = createApp({
         // 客户在 EXE 本机登录自己的 RH国内/RH国际/爱思/Vidu 账号 → 凭据回传服务器 →
         // 总后台「Rb工作流」按代理商分页查看。平台各自独立二级页, 与原版平台页签一致。
         rbNavGroup(),
-        // 2026-11-19(旗舰独立位): 短剧/漫剧制作 = 小说创作 → 漫剧分镜 → 剧本资产库 → 逐镜豆包视频
-        // (JingpinAI 3.3.0 同源移植, 一级独立菜单, 用户要求单独页)
-        { key: 'manga', ico: 'book', label: '短剧/漫剧制作', solo: true },
-        // 2026-12-11: 资产库独立入口(竞品同款顶级页)—— 复用短剧/漫剧页的
-        // 「剧本资产库」子页, 不用新开一页(省一套 UI 维护), 但菜单上单列出来,
-        // 客户一眼能找到跨作品复用的角色/场景/道具。
-        { key: 'manga_lib', ico: 'folder', label: '剧本资产库' },
+        // 2026-12-22(第十批 菜单归拢): 「短剧/漫剧」这条主线原来被拆到三个地方 ——
+        //   「短剧/漫剧制作」「剧本资产库」是两个一级独立项, 「剧本分镜」却藏在「分镜工作台」组里,
+        //   客户做一部短剧要在菜单里来回翻, 不知道该点哪个。
+        // 现在合成一个组, 三个入口按做的先后排: 短剧/漫剧(写剧本) → 剧本分镜(拆镜出片) → 剧本资产库(复用素材)。
+        // key 一律不动(manga / sb / manga_lib) —— 代理后台已改过的菜单名、显示隐藏设置继续有效。
+        { key: 'grp_drama', ico: 'book', label: '短剧/漫剧制作', solo: true, children: [
+          // 2026-11-19(旗舰独立位): 小说创作 → 漫剧分镜 → 逐镜豆包视频(JingpinAI 3.3.0 同源移植)
+          { key: 'manga', ico: 'book', label: '短剧/漫剧' },
+          // 2026-11-18(剧本分镜工作台): 剧本文案 → AI 分镜 → 资产库@引用 → 逐镜豆包视频 → 剪映草稿直写
+          { key: 'sb', ico: 'grid', label: '剧本分镜' },
+          // 2026-12-11(资产库): 跨作品复用的角色/场景/道具(与短剧/漫剧页共用同一页的「剧本资产库」子页签)
+          { key: 'manga_lib', ico: 'folder', label: '剧本资产库' },
+        ]},
         // 2026-11-25(短剧向导, 竞品带货/探店短剧同源移植): 3 步向导(识卖点→AI分镜→一键应用)
         // 2026-11-25(二级化): 两个一级项收进「带货/探店短剧」分组(手风琴, 首次默认收起)
         { key: 'grp_dsd', ico: 'bag', label: '带货/探店短剧', children: [
@@ -454,12 +462,12 @@ const app = createApp({
           // 豆包批量视频(2026-12-15): 本地项目夹读取/编号资产匹配/分镜清单/单条或批量入队豆包视频队列
           { key: 'bv', ico: 'film', label: '豆包批量视频' },
         ]},
-        { key: 'grp_sb', ico: 'grid', label: '分镜工作台', children: [
-          // 2026-11-05(无限画布): 分镜板拖拽编排 → 拼提示词 → 复用豆包视频链路建单
-          { key: 'canvas', ico: 'frame', label: '无限画布' },
-          // 2026-11-18(剧本分镜工作台): 剧本文案 → AI 分镜 → 资产库@引用 → 逐镜豆包视频 → 剪映草稿直写
-          { key: 'sb', ico: 'grid', label: '剧本分镜' },
-        ]},
+        // 2026-12-22(第十批): 「剧本分镜」挪进「短剧/漫剧制作」组后, 「分镜工作台」只剩一个子项,
+        // 单子项分组没必要 —— 直接提为一级项(和「工作台」「个人中心」同级)。
+        // 2026-11-05(分镜画布): 分镜板拖拽编排 → 拼提示词 → 复用豆包视频链路建单
+        // 2026-12-22 改名: 侧栏原本有两个「无限画布」(本项 + 飞书账号组里的 RB 无限画布), 客户分不清 ——
+        //   本项就是编排分镜用的画布, 改叫「分镜画布」; RB 那个「无限画布」保持不动。
+        { key: 'canvas', ico: 'frame', label: '分镜画布' },
         { key: 'grp_tools', ico: 'wrench', label: '视频工具', children: [
           // 2026-11-14(视频拼接): 本地 ffmpeg 直拼多段视频为一条, 全程不经服务器/不耗算力
           { key: 'merge', ico: 'layers', label: '视频拼接' },
@@ -512,9 +520,9 @@ const app = createApp({
         pendingAll: '', pendingRound: '', reworkList: '', pendingMerge: '',
         rejectInput: '', notice: '', busy: '', tutOpen: false,
       },
-      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '无限画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片' },
+      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '剧本分镜', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片' },
       // 初始值先占位: get_brand 回来前 cvImgSrc() 拿不到域名会返回裸相对路径(裂图)
-      brand: { app_name: '豆包工作台', version: '', agent_code: '',
+      brand: { app_name: 'AI工作台', version: '', agent_code: '',
                site_url: '', api_base: '', icon_png_url: '' },
       deviceId: '',
       me: null,
@@ -809,6 +817,8 @@ const app = createApp({
         duration: 30,            // 成片时长 15/30/45/60
         direction: '',           // 剧情方向补充(可空)
         genBusy: false,          // 分镜生成中
+        _autoMode: false,        // 本次模式是"一键直出自动推荐"的(不写进记忆参数)
+        prefMode: '',            // 记忆里的模式(卡片上标「上次用的」)
         _prefsLoaded: false,      // 偏好(行业/模式)是否已从服务端拉过
         shots: [],               // AI 分镜 [{seconds,size,scene,voiceover,emotion}]
         title: '',               // 作品标题(落分镜工作台用)
@@ -1597,7 +1607,7 @@ const app = createApp({
     }
     // 动态算力单价(2026-11-30): 一律读服务端生效价(后台调价/代理自定义即时跟随), 未加载时回退内置默认值,
     // 杜绝客户端写死单价与后台配置不一致(如云端Seedance 2.0 fast 后台 2.40 而文案仍写 1.6)。
-    const POWER_PRICE_FALLBACK = { ai_h3: 0.8, ai_h3s: 1.6, ai_h3s25: 0.36, ai_h3s26: 0.20, ai_happywan: 0.24, ai_pixverse: 0.20, sb_ai: 0.10 };
+    const POWER_PRICE_FALLBACK = { ai_h3: 0.8, ai_h3s: 1.6, ai_h3s25: 0.36, ai_h3s26: 0.20, ai_happywan: 0.24, ai_pixverse: 0.20, sb_ai: 0.10, dsd: 0.10 };
     function powerPrice(key) {
       const t = (state.power.types || []).find(x => x.key === key);
       const v = t ? parseFloat(t.price) : NaN;
@@ -4230,6 +4240,16 @@ const app = createApp({
     function groupHasOn(n) {
       return !!(n.children && n.children.some(c => c.key === state.page));
     }
+    // 侧栏高亮判定(2026-12-22 第十批): 「短剧/漫剧」与「剧本资产库」是同一页(manga)的两个子页签,
+    //   收进分组后也要能分别点亮 —— 一级页/二级项统一走这个函数, 两处渲染口径一致。
+    function navOn(k) {
+      if (state.page === k) return true;
+      if (state.page === 'manga' && state.manga) {
+        if (k === 'manga') return state.manga.tab !== 'lib';
+        if (k === 'manga_lib') return state.manga.tab === 'lib';
+      }
+      return false;
+    }
 
     async function fsgLoadDashboard() {
       const f = state.fsg;
@@ -4876,7 +4896,14 @@ const app = createApp({
       }
     }
 
-    function goPage(p) {
+    function goPage(p, skipDsdGuard) {
+      // 2026-12-22(第十批): 带货↔探店是两个业务, 切换会把当前进度(图/卖点/分镜)整个清空 ——
+      //   原来一点就没, 客户白干。现在有内容时先问一句, 不确认就不换页。
+      if (!skipDsdGuard && (p === 'dsd' || p === 'tds') && state.page !== p && state.dsd.kind !== p
+          && (state.dsd.images.length || state.dsd.points || state.dsd.shots.length)) {
+        dsdAskSwitch(p);
+        return;
+      }
       // 2026-12-20: 被代理隐藏的菜单进不去(当前页刚好被隐藏 → 拉回可见页)
       if (navPageHidden(p)) {
         toast('该功能已被隐藏', 'warn');
@@ -5334,11 +5361,11 @@ const app = createApp({
     async function rkxToSb(rec) {
       const r = await callApi('remake_to_storyboard', rec.id);
       if (!r.ok) return toast(r.msg || '转换失败', 'error');
-      toast((r.data && r.data.msg) || '已保存到分镜工作台', 'success');
+      toast((r.data && r.data.msg) || '已保存到剧本分镜', 'success');
       goPage('sb');
       await sbOpen((r.data && r.data.id) || 0);   // 深链直达新作品工作台
       const n = (r.data && r.data.shots) || 0;
-      const yes = await askConfirm({ title: '已保存到分镜工作台', okText: '直接一键成片',
+      const yes = await askConfirm({ title: '已保存到剧本分镜', okText: '直接一键成片',
         message: '作品已创建(共 ' + n + ' 镜, 重绘图已挂对应镜头参考图)。要现在直接启动一键成片吗?\n全自动: 资产概念图 → 逐镜生成视频(尾帧引用自动生效) → 导出剪映草稿+本地拼接。' });
       if (yes) sbOrchOpen();
     }
@@ -6287,7 +6314,7 @@ const app = createApp({
     // 下载成本机文件 → 按本机路径挂参考图(豆包传站端临时直链, H3 传服务端临时文件名)
     function cvApplyToVideoForm(d) {
       engSelOpen({
-        title: '无限画布',
+        title: '分镜画布',
         prompt: d.prompt || '',
         go: () => cvApplyPick('doubao', d),
         goH3: () => cvApplyPick('h3', d),
@@ -11427,7 +11454,7 @@ const app = createApp({
       state.manga.mkSaving = false;
       if (!r.ok) return toast(r.msg || '转漫剧失败', 'error');
       state.manga.mkDlg = false;
-      toast('漫剧作品已创建, 正在进入分镜工作台…', 'success');
+      toast('漫剧作品已创建, 正在进入剧本分镜…', 'success');
       // 2026-12-20(客户反馈「漫剧制作看不懂」): 转完别只弹一句 toast 就把人扔进
       // 另一个菜单, 弹一张"下一步"卡 —— 明确告诉他正文已经带过去了,
       // 免费怎么拆成分镜 / 哪条要扣算力。
@@ -11489,7 +11516,8 @@ const app = createApp({
       const shotKnown = (work && Number(work.shot_count)) || shotAll;
       const S = [];
       // 跨页步骤的操作位置说明(本轮菜单结构不动, 必须写清去哪个菜单找, 否则客户以为功能不见了)
-      const WHERE_SB = '在左侧菜单「分镜工作台 → 剧本分镜」里操作';
+      // 2026-12-22(第十批): 「剧本分镜」已挪进「短剧/漫剧制作」组, 路径文案同步改, 别让客户照着旧路径找不到
+      const WHERE_SB = '在左侧菜单「短剧/漫剧制作 → 剧本分镜」里操作';
 
       S.push({
         key: 'novel', no: 1, title: '写小说设定',
@@ -11592,7 +11620,7 @@ const app = createApp({
       //     1) 阶段①写剧本(3 步) / 阶段②做分镜成片(4 步), 每步一行 —— 这步干嘛 / 收不收钱 / 现在到哪;
       //     2) 页首给结论「现在该做第几步 + 点哪个按钮」, 不用客户自己扫;
       //     3) 收费角标统一三档: 免费 / 用豆包额度 / 扣算力;
-      //     4) 跨页步骤标明"在左侧菜单「分镜工作台 → 剧本分镜」里操作"。
+      //     4) 跨页步骤标明"在左侧菜单「短剧/漫剧制作 → 剧本分镜」里操作"。
       //   状态全部来自真实数据(小说 / 大纲 / 章节 / 作品 / 分镜), 不写死。
       const stages = [
         { key: 'write', no: '阶段①', title: '写剧本',
@@ -11840,12 +11868,91 @@ const app = createApp({
           d.kind = kind; d.step = 1; d.images = []; d.hint = ''; d.points = '';
           d.industry = ''; d.mode = ''; d.direction = ''; d.shots = []; d.title = '';
           d.varyCount = 0;
+          // 2026-12-22(第十批): 换业务后记忆参数要重新按新业务回填(原来 _prefsLoaded 不复位,
+          //   提示写着"沿用上次的选择", 实际是空的, 客户又要重选一遍)
+          d._prefsLoaded = false;
         }
         dsdLoadPrefs();                            // P1-3: 记忆上次的模式/时长/品类
         d._prefsLoaded = true;
       }
     }
     function dsdKindCn() { return state.dsd.kind === 'tds' ? '探店短剧' : '带货短剧'; }
+    // ── 2026-12-22(第十批)短剧向导页重整: 只改展示与前端跳转, 不动任何计费/退款语义 ──
+    // 单价(服务端 T15_POWER_DSD = 'dsd', 按次; 失败自动退)
+    function dsdFee() {
+      const p = powerPrice('dsd');
+      return p > 0 ? ('约 ' + p + ' 算力/次') : '按次计费';
+    }
+    // 「现在该做什么」结论条: 客户一眼知道现在在哪一步、下一步点哪个、这一步要扣多少
+    function dsdNow() {
+      const d = state.dsd;
+      if (d.step === 1) {
+        if (!d.images.length) {
+          return { no: 1, title: '先上传 1-5 张商品图 / 店铺图',
+                   tip: '带货传商品图, 探店传店铺环境或菜品图。不上传也能做 —— 直接手填卖点即可。',
+                   fee: '上传和手填都免费' };
+        }
+        if (!d.points.trim()) {
+          return { no: 1, title: '点「AI 识别卖点」, 让 AI 读图提炼卖点',
+                   tip: '不想用 AI 也可以, 点下面的「手填卖点」自己写, 一样免费。',
+                   fee: '识别扣 1 次算力(' + dsdFee() + '), 失败自动退' };
+        }
+        return { no: 1, title: '卖点已经识别好了',
+               tip: '可以去第 2 步设定分镜, 也可以先回上面把卖点改一改。',
+               fee: '下一步生成分镜扣 1 次算力' };
+      }
+      if (d.step === 2) {
+        if (!d.points.trim()) {
+          return { no: 2, title: '卖点还是空的, 先把它写上',
+                   tip: '回第 1 步识别卖点, 或直接在下面把卖点写上。',
+                   fee: '生成分镜扣 1 次算力' };
+        }
+        if (!d.mode) {
+          return { no: 2, title: '选一种叙事模式(必选一种)',
+                   tip: '卡片上的「推荐」是按你写的卖点自动匹配的, 直接点它也行。',
+                   fee: '生成分镜扣 1 次算力(' + dsdFee() + ')' };
+        }
+        return { no: 2, title: '点「AI 生成分镜脚本」',
+               tip: '生成后每一镜都能手编, 手编不收费。',
+               fee: '生成扣 1 次算力(' + dsdFee() + '), AI 空稿会自动重试, 可能扣 2 次' };
+      }
+      return { no: 3, title: '分镜已就绪, 改完直接应用',
+             tip: '共 ' + d.shots.length + ' 镜 / 约 ' + dsdTotalSeconds() + ' 秒。每一镜都能改。',
+             fee: '手编免费; 应用成片才会扣算力(实际引擎与单价在确认弹窗里)' };
+    }
+    // 步骤条跳转: 三步都能点回去 —— 关键: 回第 2 步后**已生成的分镜不丢**,
+    //   客户不必重新生成(重新生成 = 再扣 1 次算力, 而且会覆盖手编的内容)
+    function dsdGoStep(n) {
+      const d = state.dsd;
+      if (n === 3 && !d.shots.length) {
+        toast('还没有分镜 —— 先在第 2 步生成, 或回第 1 步识别卖点', 'warn');
+        return;
+      }
+      d.step = n;
+    }
+    // 切换带货/探店前确认(会清空当前进度)
+    async function dsdAskSwitch(kind) {
+      const d = state.dsd;
+      const toCn = kind === 'tds' ? '探店短剧' : '带货短剧';
+      const ok = await askConfirm({ title: '切到' + toCn, okText: '切换(清空当前进度)',
+        message: '当前' + dsdKindCn() + '的进度(已上传图片 / 已识别卖点 / 已生成的分镜)会被清空, 确认切换?' });
+      if (!ok) return;
+      dsdEnter(kind);          // 这里做全量重置
+      goPage(kind, true);     // skipDsdGuard: 已经确认过, 别再问一遍
+    }
+    // 「重新开始」二次确认(会删掉已编辑的分镜, 再做要重新扣算力)
+    async function dsdResetAsk() {
+      const ok = await askConfirm({ title: '重新开始', okText: '清空重来',
+        message: '会清掉当前已上传的图片、卖点和分镜。分镜删了要重新生成, 也就是再扣 1 次算力。确认重来?' });
+      if (ok) dsdReset();
+    }
+    // 用户手选叙事模式 → 立即记住(自动推荐的模式不算, 见 dsdGenerate)
+    function dsdModePick(m) {
+      const d = state.dsd;
+      d.mode = m.value;
+      d._autoMode = false;
+      dsdSavePrefs();
+    }
     function dsdModeList() { return state.dsd.kind === 'tds' ? TDS_MODES : DSD_MODES; }
     function dsdModeCn(key) { const m = dsdModeList().find(x => x.value === key); return (m && m.label) || key; }
     function dsdDurCn(v) { const t = DSD_DURATIONS.find(x => x.value === Number(v)); return (t && t.label) || (v + ' 秒'); }
@@ -11857,7 +11964,7 @@ const app = createApp({
       const d = state.dsd;
       try {
         const p = (JSON.parse(localStorage.getItem('dsd_prefs_v1') || '{}')[d.kind]) || {};
-        if (p.mode && dsdModeList().some(m => m.value === p.mode)) d.mode = p.mode;
+        if (p.mode && dsdModeList().some(m => m.value === p.mode)) { d.mode = p.mode; d.prefMode = p.mode; }
         if (p.duration && DSD_DURATIONS.some(t => t.value === Number(p.duration))) d.duration = Number(p.duration);
         if (p.industry) d.industry = String(p.industry).slice(0, 30);
       } catch (e) { /* 坏数据忽略, 走默认值 */ }
@@ -11951,7 +12058,10 @@ const app = createApp({
           scene: s.scene || '', voiceover: s.voiceover || '', emotion: s.emotion || '',
         }));
         if (!d.title.trim()) d.title = dsdTitlePh();  // 默认作品名, 用户可改
-        dsdSavePrefs();                              // P1-3: 记忆本次模式/时长/品类
+        // 2026-12-22(第十批): 只有**用户自己选过**的模式才写进记忆参数 ——
+        //   一键直出自动推荐的模式不该变成"上次的选择"(客户从没选过, 下次却被告知沿用)。
+        if (!d._autoMode) dsdSavePrefs();
+        d._autoMode = false;
         d.step = 3;
         toast('分镜脚本已生成(共 ' + d.shots.length + ' 镜), 可手编后应用', 'success');
         return true;
@@ -12009,6 +12119,12 @@ const app = createApp({
       const d = state.dsd;
       if (d.autoBusy) return;
       if (!d.images.length) return toast('一键直出前请先上传 1-5 张商品图/店铺图', 'warn');
+      // 2026-12-22(第十批): 已经识别过卖点再跑一次 = 再扣 1 次识别费 —— 先说清楚再跑
+      if (d.points && d.points.trim()) {
+        const ok = await askConfirm({ title: '已经识别过卖点', okText: '仍然重新识别',
+          message: '现在再跑一次「一键直出」会**重新识别卖点**, 也就是再扣 1 次算力(识别费)。\n要继续吗?' });
+        if (!ok) return;
+      }
       d.autoBusy = true;
       // 2026-12-21(审查): 一键直出 = 识别卖点 + 生成分镜 **两次计费** 串联, 原来全程无遮罩,
       //   客户点完看不到动静就再点一次 → 直接扣两次算力。
@@ -12017,6 +12133,9 @@ const app = createApp({
         if (await dsdRecognize() !== true) return;
         if (!d.mode) {
           d.mode = dsdModeRec() || (d.kind === 'tds' ? 'immersive' : 'daily');
+          // 2026-12-22(第十批): 自动推荐的模式**不写进记忆参数** ——
+          //   客户从没手选过, 下次却被告知"沿用上次的选择", 会莫名其妙。
+          d._autoMode = true;
           toast('未选过叙事模式, 已按卖点自动推荐「' + dsdModeCn(d.mode) + '」', 'info');
         }
         if (await dsdGenerate() !== true) return;
@@ -12063,17 +12182,18 @@ const app = createApp({
         }));
         const r = await callApi('dsd_to_sb', d.kind, d.title || dsdTitlePh(), sbShots, d.points);
         if (!r.ok) return toast(r.msg || '落库失败', 'error');
-        toast((r.data && r.data.msg) || '已保存到分镜工作台', 'success');
+        toast((r.data && r.data.msg) || '已保存到剧本分镜', 'success');
         goPage('sb');
         await sbOpen((r.data && r.data.id) || 0);   // 深链直达新作品工作台
         // P1-5: 落库即引导一键成片, 不让用户停在列表页找入口
         const n = (r.data && r.data.shots) || d.shots.length;
-        const yes = await askConfirm({ title: '已保存到分镜工作台', okText: '直接一键成片',
+        const yes = await askConfirm({ title: '已保存到剧本分镜', okText: '直接一键成片',
           message: '作品已创建(共 ' + n + ' 镜)。要现在直接启动一键成片吗?\n全自动: 资产概念图 → 逐镜生成视频(尾帧引用自动生效) → 导出剪映草稿+本地拼接。' });
         if (yes) sbOrchOpen();
         // 应用成功后清空输入(下次进入是干净的向导), 与全局「提交后置空」体验一致
         d.step = 1; d.images = []; d.points = ''; d.hint = ''; d.shots = [];
         d.industry = ''; d.mode = ''; d.direction = ''; d.title = '';
+        d._prefsLoaded = false;               // 2026-12-22: 下次进同一业务时重新回填记忆参数
       } finally { d.applyBusy = false; }
     }
     function dsdPublish() {
@@ -12143,6 +12263,7 @@ const app = createApp({
           // 发布成功同样清空输入, 下次进入是干净的向导
           d.step = 1; d.images = []; d.points = ''; d.hint = ''; d.shots = [];
           d.industry = ''; d.mode = ''; d.direction = ''; d.title = '';
+          d._prefsLoaded = false;             // 2026-12-22: 同上
         }
       } finally { d.applyBusy = false; }
     }
@@ -12150,6 +12271,7 @@ const app = createApp({
       const d = state.dsd;
       d.step = 1; d.images = []; d.points = ''; d.hint = ''; d.shots = [];
       d.industry = ''; d.mode = ''; d.direction = ''; d.title = ''; d.varyCount = 0;
+      d._prefsLoaded = false;                 // 2026-12-22: 重来后允许重新回填记忆参数
       toast('已重新开始', 'info');
     }
 
@@ -13432,7 +13554,7 @@ const app = createApp({
              prodNowmFiles, prodWmFiles, prodText, fmtWait, taskChip, localFileUrl,
              toast, toastIcon, toastIcoName, doLogin, doRegister, doLogout, doRedeem, doChangePwd, refreshMe,
              backToLogin, openRedeem, doUpdate, updateOpenInstaller, updateOpenFolder, retryUpdate, exportDiagnose, openTutorial, tutPrev, tutNext, goPage,
-             toggleGroup, groupHasOn,
+             toggleGroup, groupHasOn, navOn,
              openMonitor, openLogFolder, openAccount, accStatus, accHealthTip, toggleAccountScreen, toggleAccountFull, loadAccounts,
              captchaConfirm, captchaClose, captchaRetract,
              // fsg(豆包飞书账号)模块
@@ -13623,6 +13745,8 @@ const app = createApp({
              // ── 短剧向导(2026-11-25, 带货/探店短剧 3 步向导) ──
              dsdModes: DSD_MODES, tdsModes: TDS_MODES, dsdDurations: DSD_DURATIONS,
              dsdEnter, dsdKindCn, dsdModeList, dsdModeCn, dsdDurCn, dsdDurShots, dsdTitlePh,
+             // 2026-12-22(第十批): 状态条 / 步骤跳转 / 切换与重来的确认
+             dsdNow, dsdFee, dsdGoStep, dsdAskSwitch, dsdResetAsk, dsdModePick,
              dsdPickImages, dsdRemoveImage, dsdRecognize,
              dsdGenerate, dsdDelShot, dsdAddShot, dsdShotPrompt,
              dsdClampSec, dsdBalanceSecs, dsdModeRec, dsdPointTpls, dsdAddPoint,

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>豆包工作台</title>
+<title>AI工作台</title>
 <script>
 /* 首帧防闪烁(2026-11-19): 在样式表应用前就锁定 data-theme。
    main.py 打开窗口时 URL 带 #theme=light|dark(1.0.139 起改 fragment, 避免 WebView2
@@ -97,6 +97,29 @@
   .dsd-mode .tt .rec-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px;
                            font-size: 10px; font-weight: 700; color: #ffd58a; vertical-align: 1px;
                            background: rgba(255,176,32,.12); border: 1px solid rgba(255,176,32,.35); }
+  /* 2026-12-22(第十批): 短剧向导页重整 —— 结论条 / 折叠区 / 模式标记 */
+  .dsd-mode .tt .mem-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px;
+                           font-size: 10px; font-weight: 700; color: #7fdcff; vertical-align: 1px;
+                           background: rgba(56,189,248,.12); border: 1px solid rgba(56,189,248,.32); }
+  .dsd-now { margin-top: 12px; padding: 12px 14px; border-radius: 14px;
+             border: 1px solid rgba(0,229,192,.38); background: rgba(0,229,192,.07); }
+  .dsd-now-hd { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .dsd-now-tag { font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; color: #06110f;
+                 background: linear-gradient(140deg, #4fe3c1, #22b8ff); }
+  .dsd-now-no { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+  .dsd-now-tt { font-size: 13.5px; font-weight: 800; color: var(--text); }
+  .dsd-now-ds { margin-top: 6px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .dsd-now-fee { margin-top: 6px; font-size: 11.5px; font-weight: 700; color: #fcd34d; }
+  html[data-theme="light"] .dsd-now-fee { color: #b45309; }
+  .dsd-fold { margin-top: 14px; border: 1px solid var(--line-soft); border-radius: 14px; overflow: hidden; }
+  .dsd-fold-hd { cursor: pointer; padding: 11px 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+                 list-style: none; background: rgba(255,255,255,.03); }
+  .dsd-fold-hd::-webkit-details-marker { display: none; }
+  .dsd-fold-t { font-size: 12.5px; font-weight: 800; color: var(--text); }
+  .dsd-fold-d { font-size: 11.5px; color: var(--muted); }
+  .dsd-fold-warn { margin-left: auto; font-size: 10.5px; font-weight: 800; color: #fcd34d;
+                   padding: 2px 8px; border-radius: 999px; background: rgba(245,158,11,.14); }
+  .dsd-fold-bd { padding: 12px 14px 14px; border-top: 1px solid var(--line-soft); }
   .dsd-mode .dd { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.6; }
   .dsd-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   .dsd-chips .chip { padding: 4px 10px; border-radius: 999px; font-size: 11px; cursor: pointer;
@@ -683,7 +706,7 @@
           <img v-if="brand.icon_png_url && !logoErr" :src="brand.icon_png_url" @error="logoErr=true" alt="">
           <template v-else>{{ brand.app_name ? brand.app_name.slice(0,1) : '豆' }}</template>
         </div>
-        <div class="lh-word grad-text">{{ brand.app_name || '豆包工作台' }}</div>
+        <div class="lh-word grad-text">{{ brand.app_name || 'AI工作台' }}</div>
         <div class="lh-tag">AI 生成工作台 · 图片 / 视频 / 对话 一站式出片</div>
         <div class="lh-feats">
           <div class="feat">
@@ -763,7 +786,7 @@
           <template v-else>{{ brand.app_name ? brand.app_name.slice(0,1) : '豆' }}</template>
         </div>
         <div style="min-width:0">
-          <div class="nm">{{ brand.app_name || '豆包工作台' }}</div>
+          <div class="nm">{{ brand.app_name || 'AI工作台' }}</div>
           <div class="v">v{{ brand.version === 'dev' ? '开发版' : brand.version }} · {{ me?.user?.username }}</div>
         </div>
       </div>
@@ -773,7 +796,7 @@
         <template v-for="n in navVisible" :key="n.key">
           <!-- 分组(带 children): 标题 + 可展开子菜单 -->
           <template v-if="n.children">
-            <div class="nav-i nav-grp" :class="{open: navOpen[n.key], hasOn: groupHasOn(n)}" @click="toggleGroup(n.key)">
+            <div class="nav-i nav-grp" :class="{open: navOpen[n.key], hasOn: groupHasOn(n), solo: n.solo}" @click="toggleGroup(n.key)">
               <span class="ico"><x-ico :n="n.ico" :s="17"></x-ico></span><span class="lb">{{ navLabel(n.label) }}</span>
               <span class="chev"><x-ico n="chev" :s="14"></x-ico></span>
             </div>
@@ -782,18 +805,15 @@
                  播不出来也只是没动画, 绝不会隐形)。展开判定用 !== false: navOpen 缺 key(跨版本菜单结构
                  变更/localStorage 残留旧结构)一律视为展开, 不会默认折叠 -->
             <div v-show="navOpen[n.key] !== false" class="nav-sub">
-                <div v-for="c in n.children" :key="c.key" class="nav-i nav-sub-i" :class="{on: page===c.key}" @click="goPage(c.key)">
-                  <span class="ico"><x-ico :n="c.ico" :s="14"></x-ico></span><span class="lb">{{ c.label }}</span>
+                <div v-for="c in n.children" :key="c.key" class="nav-i nav-sub-i" :class="{on: navOn(c.key)}" @click="goPage(c.key)">
+                  <span class="ico"><x-ico :n="c.ico" :s="14"></x-ico></span><span class="lb">{{ navLabel(c.label) }}</span>
                   <span v-if="typePages[c.key] && (taskCounts.pending || 0) > 0" class="bdg">{{ taskCounts.pending }}</span>
                 </div>
             </div>
           </template>
           <!-- 单页(无 children): 工作台/个人中心/豆包账号/短剧漫剧制作(solo 旗舰高亮) -->
           <!-- 剧本资产库与短剧/漫剧制作共用同一页(不同子页签) → 激活态按子页签分 -->
-          <div v-else class="nav-i"
-               :class="{on: page===n.key || (n.key==='manga_lib' && page==='manga' && manga.tab==='lib')
-                                  || (n.key==='manga' && page==='manga' && manga.tab!=='lib'), solo: n.solo}"
-               @click="goPage(n.key)">
+          <div v-else class="nav-i" :class="{on: navOn(n.key), solo: n.solo}" @click="goPage(n.key)">
             <span class="ico"><x-ico :n="n.ico" :s="17"></x-ico></span><span class="lb">{{ n.label }}</span>
             <span v-if="typePages[n.key] && (taskCounts.pending || 0) > 0" class="bdg">{{ taskCounts.pending }}</span>
           </div>
@@ -858,7 +878,7 @@
                      补 3 个**完全本地、不花算力**的入口, 让客户一眼知道自己不用花钱也能干活。 -->
                 <button class="btn ghost" @click="goPage('merge')"><x-ico n="layers" :s="15"></x-ico>视频拼接<span class="btn-fee fee-free">本地免费</span></button>
                 <button class="btn ghost" @click="goPage('subtitle')"><x-ico n="captions" :s="15"></x-ico>智能字幕<span class="btn-fee fee-free">本地免费</span></button>
-                <button class="btn ghost" @click="goPage('canvas')"><x-ico n="frame" :s="15"></x-ico>无限画布<span class="btn-fee fee-free">本地免费</span></button>
+                <button class="btn ghost" @click="goPage('canvas')"><x-ico n="frame" :s="15"></x-ico>分镜画布<span class="btn-fee fee-free">本地免费</span></button>
                 <button class="btn ghost" @click="revealDownloads"><x-ico n="folder" :s="15"></x-ico>打开下载目录</button>
               </div>
             </div>
@@ -3050,7 +3070,7 @@
                 <div class="rkx-item-acts">
                   <button v-if="rec.status==='done'" class="lnk ok" @click="rkxUseOpen(rec)">使用</button>
                   <button v-if="rec.status==='done'" class="lnk" @click="rkxToSb(rec)"
-                          title="拆解分镜表 + 本机重绘图直接落「剧本分镜」工作台, 可逐镜生成视频/一键成片/导出剪映">转分镜台</button>
+                          title="拆解分镜表 + 本机重绘图直接落「剧本分镜」, 可逐镜生成视频/一键成片/导出剪映">转分镜台</button>
                   <button v-if="rec.status==='done'" class="lnk" @click="rkxHistOpen(rec)">图片</button>
                   <button class="lnk danger" @click="rkxHistDel(rec)">删除</button>
                 </div>
@@ -3221,7 +3241,7 @@
         <div v-else-if="page==='canvas'" class="page">
           <!-- 工具栏: 画布名 / 全局提示词 / 主操作 -->
           <div class="panel panel-pad mb12">
-            <div class="panel-hd"><span class="t">无限画布</span>
+            <div class="panel-hd"><span class="t">分镜画布</span>
               <span class="sub">拖拽编排分镜 → 拼成一条 15 秒提示词 → 一键带参考图去豆包视频</span>
               <span class="right">
                 <!-- 参考图预算(P0-1): 与服务端 MAX_REF_IMAGES=9 同口径, 角色图优先 -->
@@ -3595,7 +3615,7 @@
           </x-modal>
         </div>
 
-        <!-- 页: 剧本分镜工作台(2026-11-18, 竞品协议适配): 剧本文案 → AI 分镜 → 资产库@引用
+        <!-- 页: 剧本分镜(2026-11-18, 竞品协议适配; 2026-12-22 第十批起在「短剧/漫剧制作」组下): 剧本文案 → AI 分镜 → 资产库@引用
              → 逐镜豆包视频(复用现役 video 队列) → 剪映草稿直写(纯本地)。
              作品/资产/分镜落本地 data.db, 编辑/发起/导出全免费, 仅 AI 分镜走服务端按次计费 -->
         <div v-else-if="page==='sb'" class="page">
@@ -4289,7 +4309,7 @@
             </div>
             <div class="tbl-empty" v-if="sb.libLoading" style="margin-top:12px">素材加载中…</div>
             <div class="tbl-empty" v-else-if="!sbLibFiltered().length" style="margin-top:12px">
-              {{ sb.libRows.length ? '没有匹配的素材' : '剧本资产库还没有这类素材 · 到「短剧/漫剧 → 剧本资产库」添加后再来导入' }}</div>
+              {{ sb.libRows.length ? '没有匹配的素材' : '剧本资产库还没有这类素材 · 到「短剧/漫剧制作 → 剧本资产库」添加后再来导入' }}</div>
             <div v-else class="sb-asset-grid" style="margin-top:12px; max-height:42vh; overflow:auto">
               <div class="sb-asset" v-for="a in sbLibFiltered()" :key="a.id"
                    :class="{sel: sb.libSel[a.id]}" style="cursor:pointer" @click="sbLibToggle(a)">
@@ -4840,7 +4860,7 @@
           <template v-else-if="manga.tab==='works'">
             <div class="panel panel-pad">
               <div class="panel-hd"><span class="t">漫剧作品</span>
-                <span class="sub">由小说转来的分镜作品 · 进剧本分镜工作台逐镜生成视频</span>
+                <span class="sub">由小说转来的分镜作品 · 进「剧本分镜」逐镜生成视频</span>
                 <span class="right">
                   <button class="btn sm" @click="mnWorks"><x-ico n="refresh" :s="14"></x-ico>刷新</button>
                   <button class="btn primary" @click="mnMkOpen()"><x-ico n="plus" :s="15"></x-ico>从小说新建漫剧</button>
@@ -4975,7 +4995,7 @@
           <x-modal v-model="manga.mkDlg" title="一键转漫剧" width="560px" :locked="manga.mkSaving">
             <div class="dim" style="font-size:12px; line-height:1.7; margin-bottom:10px">
               用小说已完成章节的正文作为剧本文案, 新建一个漫剧分镜作品;
-              风格预设拼进画面风格, 逐镜生成时自动套用。转完自动进入分镜工作台。
+              风格预设拼进画面风格, 逐镜生成时自动套用。转完自动进入剧本分镜。
               转完后会带进「剧本分镜」工作台, 并弹一张"下一步"卡:
               正文变分镜可以走<b>「按标点拆镜」(免费, 零调用)</b>, 也可以走 AI 分镜(扣服务器算力)。
             </div>
@@ -5087,30 +5107,43 @@
              复用现有豆包视频链路建单(计费/下载全不变), 封面/演示视频为外部远程直链 -->
         <!-- ═══ 短剧向导(2026-11-25, 竞品带货/探店短剧 3 步向导同源移植): dsd/tds 共用一套状态 ═══ -->
         <div v-else-if="page==='dsd' || page==='tds'" class="page">
+          <!-- 2026-12-22(第十批 短剧向导页重整): 顶部改成「结论条 + 三步条」。
+               原来副标题写 4 段、步骤条写 3 步, 互相矛盾; 第 1 步又摆 4 个功能重叠的入口。
+               现在: 一句话说清现在该做什么 + 这步扣多少, 三步都能点回去, 每步标计费。 -->
           <div class="panel panel-pad mb12">
             <div class="panel-hd"><span class="t">{{ dsdKindCn() }}</span>
-              <span class="sub">上传商品/店铺图 → AI 识别卖点 → AI 生成分镜脚本 → 一键应用</span>
+              <span class="sub">{{ dsd.kind==='tds' ? '拍店铺环境 / 菜品图 → 提炼卖点 → 生成探店分镜 → 成片' : '拍商品图 → 提炼卖点 → 生成带货分镜 → 成片' }}</span>
               <span class="right">
-                <span class="chip"><span class="d"></span>卖点识别 · 分镜生成 按次计费, 失败自动退款</span>
-                <span class="chip ok"><span class="d"></span>分镜手编全免费</span>
+                <span class="chip"><span class="d"></span>AI 两环各扣 1 次算力({{ dsdFee() }})</span>
+                <span class="chip ok"><span class="d"></span>上传 / 手填 / 手编全免费</span>
               </span>
             </div>
+            <div class="dsd-now">
+              <div class="dsd-now-hd">
+                <span class="dsd-now-tag">现在该做</span>
+                <span class="dsd-now-no">第 {{ dsdNow().no }} / 3 步</span>
+                <span class="dsd-now-tt">{{ dsdNow().title }}</span>
+              </div>
+              <div class="dsd-now-ds">{{ dsdNow().tip }}</div>
+              <div class="dsd-now-fee">{{ dsdNow().fee }}</div>
+            </div>
             <div class="sb-flow">
-              <div class="sb-step" :class="{on: dsd.step===1}" style="cursor:pointer" @click="dsd.step=1">
+              <div class="sb-step" :class="{on: dsd.step===1}" style="cursor:pointer" @click="dsdGoStep(1)">
                 <span class="no">1</span>
-                <span><span class="tt">上传识卖点</span><span class="dd">商品/店铺图(≤5张) · AI 自动提炼卖点</span></span>
+                <div><div class="tt">上传识卖点<span class="fee free">免费</span></div><div class="dd">商品/店铺图(≤5张) · AI 提炼卖点</div></div>
               </div>
               <span class="sb-arrow">→</span>
-              <div class="sb-step" :class="{on: dsd.step===2}" style="cursor:pointer" @click="dsd.step > 1 && (dsd.step=2)">
+              <div class="sb-step" :class="{on: dsd.step===2}" style="cursor:pointer" @click="dsdGoStep(2)">
                 <span class="no">2</span>
-                <span><span class="tt">AI 生成分镜</span><span class="dd">叙事模式 + 成片时长 → 逐镜脚本</span></span>
+                <div><div class="tt">AI 生成分镜<span class="fee pow">扣算力</span></div><div class="dd">叙事模式 + 成片时长 → 逐镜脚本</div></div>
               </div>
               <span class="sb-arrow">→</span>
-              <div class="sb-step" :class="{on: dsd.step===3}">
+              <div class="sb-step" :class="{on: dsd.step===3}" style="cursor:pointer" @click="dsdGoStep(3)">
                 <span class="no">3</span>
-                <span><span class="tt">应用成片</span><span class="dd">落「剧本分镜」工作台 或 逐镜发布(豆包/H3)</span></span>
+                <div><div class="tt">应用成片<span class="fee free">手编免费</span></div><div class="dd">落「剧本分镜」或 逐镜发布</div></div>
               </div>
             </div>
+            <div class="vhint" style="margin-top:8px">点任意一步都能回那一步, <b>已经生成的分镜不会丢</b> —— 回第 2 步不用重新生成, 也就不会重复扣算力。</div>
           </div>
 
           <!-- ═══ 第 1 步: 图片上传 + AI 识别卖点 ═══ -->
@@ -5130,52 +5163,75 @@
                   </button>
                 </div>
               </div>
-              <div class="vhint">PNG / JPG / WebP · 支持一次多选 · 带货传商品图, 探店传店铺环境/菜品图。</div>
-            </div>
-            <div class="vpanel" style="margin-top:14px; border-color:rgba(0,229,192,.5)">
-              <div class="vpanel-t"><x-ico n="zap" :s="14"></x-ico>一键直出(推荐)</div>
-              <div class="vrow">
-                <div class="vf wide">
-                  <span class="lb">上传图后点这里, 全自动跑完: AI 识别卖点 → 生成分镜 → 弹发布选择, 中途不用管</span>
-                </div>
-                <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end">
-                  <button class="btn orch" :disabled="dsd.autoBusy || dsd.pointsBusy || dsd.genBusy || !dsd.images.length"
-                          @click="dsdOneShot">
-                    <span v-if="dsd.autoBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.autoBusy ? '自动生成中…' : '一键直出' }}
-                  </button>
-                </div>
-              </div>
-              <div class="fee-hint">叙事模式/时长沿用上次的选择(没选过会按卖点自动推荐); 想精细调整就用下面的分步流程。<br>
-                <b>一键直出 = 识别卖点 + 生成分镜, 两次按次计费</b>(各失败自动退一次); 全程约 1~2 分钟, 期间请勿重复点击。</div>
-            </div>
-            <div class="vpanel" style="margin-top:14px">
-              <div class="vpanel-t"><x-ico n="sparkles" :s="14"></x-ico>卖点提炼</div>
-              <div class="vrow">
+              <div class="vhint">PNG / JPG / WebP · 支持一次多选 · {{ dsd.kind==='tds' ? '探店传店铺环境 / 菜品图' : '带货传商品图' }}。</div>
+              <!-- 2026-12-22(第十批): 补充线索并进上传面板 —— 原来第 1 步摆了 4 个功能重叠的面板
+                   (上传 / 一键直出 / 卖点提炼 / 跳过识别), 客户不知道该走哪条。
+                   现在只留一条主线: 提炼卖点(AI 或 手填, 二选一)。 -->
+              <div class="vrow" style="margin-top:12px">
                 <div class="vf wide">
                   <span class="lb">补充线索 <span class="opt">(选填, 商品名/店铺名/类目等, 让卖点更准)</span></span>
                   <input class="inp" v-model="dsd.hint" maxlength="100"
                          :placeholder="dsd.kind==='tds' ? '如: 老字号火锅店 / 商圈位置 / 人均消费' : '如: 保温杯 / 户外露营 / 目标人群'">
                 </div>
-                <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end">
+              </div>
+            </div>
+
+            <!-- 主线: 提炼卖点 -->
+            <div class="vpanel" style="margin-top:14px; border-color:rgba(0,229,192,.5)">
+              <div class="vpanel-t"><x-ico n="zap" :s="14"></x-ico>提炼卖点(下面二选一)</div>
+              <div class="vrow">
+                <div class="vf wide">
+                  <span class="lb">让 AI 读图自动提炼(约 10~60 秒)。识别失败自动退一次算力。</span>
+                </div>
+                <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end; gap:8px">
                   <button class="btn primary" :disabled="dsd.pointsBusy || !dsd.images.length" @click="dsdRecognize">
                     <span v-if="dsd.pointsBusy" class="spin"></span><x-ico v-else n="zap" :s="15"></x-ico>{{ dsd.pointsBusy ? '识别中…' : 'AI 识别卖点' }}
                   </button>
+                  <button class="btn" :disabled="dsd.pointsBusy" @click="dsd.step=2" title="自己写卖点, 免费, 直接去第 2 步">手填卖点 →</button>
                 </div>
               </div>
-              <div class="vhint">无图也可以直接「下一步」手填卖点; 识别成功自动进入下一步, 卖点可随时回来手编。</div>
+              <div class="fee-hint">「AI 识别卖点」扣 1 次算力({{ dsdFee() }}), 失败自动退一次; <b>上传图片与手填卖点都免费</b>。</div>
             </div>
-            <div class="panel panel-pad" style="margin-top:14px">
-              <div class="panel-hd"><span class="t">跳过识别, 手动填写卖点</span>
-                <span class="sub">自己更懂商品时直接写, 效果不打折</span>
-                <span class="right">
-                  <button class="btn sm" @click="dsd.step=2">下一步: 分镜设置 →</button>
-                </span>
+
+            <!-- 一键直出收进折叠区: 原来顶在最上面还标「推荐」, 其实是最不可控、最贵的一条路 -->
+            <details class="dsd-fold">
+              <summary class="dsd-fold-hd">
+                <span class="dsd-fold-t">全自动: 一键直出</span>
+                <span class="dsd-fold-d">识别 + 生成分镜 + 弹引擎发布, 中途不用管</span>
+                <span class="dsd-fold-warn">最多 3 次扣费</span>
+              </summary>
+              <div class="dsd-fold-bd">
+                <div class="vrow">
+                  <div class="vf wide">
+                    <span class="lb">上传图后点这里, 全自动跑完: AI 识别卖点 → 生成分镜 → 弹发布选择。</span>
+                  </div>
+                  <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end">
+                    <button class="btn orch" :disabled="dsd.autoBusy || dsd.pointsBusy || dsd.genBusy || !dsd.images.length"
+                            @click="dsdOneShot">
+                      <span v-if="dsd.autoBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.autoBusy ? '自动生成中…' : '一键直出' }}
+                    </button>
+                  </div>
+                </div>
+                <div class="fee-hint"><b>一键直出 = 识别卖点 + 生成分镜 + 逐镜发布, 最多 3 次扣费</b>(发布按所选引擎计费, 确认弹窗里会写清金额)。<br>
+                  全程约 1~2 分钟, 期间请勿重复点击(重复点击会重复扣算力)。</div>
               </div>
-            </div>
+            </details>
           </template>
 
           <!-- ═══ 第 2 步: 卖点 + 叙事模式 + 时长 → AI 分镜 ═══ -->
           <template v-else-if="dsd.step===2">
+            <!-- 2026-12-22(第十批): 已经生成过分镜时, 顶部给一条「返回分镜编辑」——
+                 原来回第 2 步后想回第 3 步只能重新生成(再扣 1 次算力, 还会覆盖手编的内容)。 -->
+            <div class="vpanel" v-if="dsd.shots.length" style="margin-bottom:14px; border-color:rgba(0,229,192,.45)">
+              <div class="vrow">
+                <div class="vf wide">
+                  <span class="lb">已经生成过 {{ dsd.shots.length }} 镜 —— 改完参数可以不重新生成, 直接回分镜编辑。</span>
+                </div>
+                <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end">
+                  <button class="btn" @click="dsdGoStep(3)"><x-ico n="undo" :s="14"></x-ico>返回分镜编辑(不重新生成)</button>
+                </div>
+              </div>
+            </div>
             <div class="vpanel">
               <div class="vpanel-t"><x-ico n="pen" :s="14"></x-ico>卖点文案(可手编)</div>
               <textarea class="inp" v-model="dsd.points" rows="5" maxlength="800"
@@ -5184,18 +5240,20 @@
                 <span class="dim" style="font-size:11px; align-self:center">快捷句式:</span>
                 <button class="chip" v-for="t in dsdPointTpls()" :key="t" @click="dsdAddPoint(t)" :title="'追加一行: ' + t">{{ t }}</button>
               </div>
-              <div class="vhint">← <button class="lnk" @click="dsd.step=1">回上一步重新识图</button> · 卖点写得越具体, 分镜越有画面感。</div>
+              <div class="vhint">← <button class="lnk" @click="dsdGoStep(1)">回上一步重新识图</button> · 卖点写得越具体, 分镜越有画面感。</div>
             </div>
             <div class="vpanel" style="margin-top:14px">
               <div class="vpanel-t"><x-ico n="wand" :s="14"></x-ico>叙事模式(必选一种)</div>
               <div class="dsd-modes">
                 <button class="dsd-mode" v-for="m in dsdModeList()" :key="m.value"
-                        :class="{on: dsd.mode===m.value}" @click="dsd.mode=m.value">
+                        :class="{on: dsd.mode===m.value}" @click="dsdModePick(m)">
                   <div class="tt">{{ m.label }}<span class="rec-tag" v-if="m.value===dsdModeRec() && dsd.mode!==m.value"
-                       title="根据卖点关键词智能推荐">推荐</span></div>
+                       title="根据卖点关键词智能推荐">推荐</span><span class="mem-tag" v-if="dsd.prefMode===m.value"
+                       title="你上次用的就是这个">上次用的</span></div>
                   <div class="dd">{{ m.desc }}</div>
                 </button>
               </div>
+              <div class="vhint">模式决定脚本怎么讲这个商品: 选了才会生成。卡片上的「推荐」是按你写的卖点自动匹配的, 「上次用的」是你之前选过的。</div>
             </div>
             <div class="vpanel" style="margin-top:14px">
               <div class="vpanel-t"><x-ico n="film" :s="14"></x-ico>成片规格</div>
@@ -5219,14 +5277,21 @@
               </div>
               <div class="vhint">当前时长 {{ dsdDurCn(dsd.duration) }} → 约生成 {{ dsdDurShots(dsd.duration) }} 镜, 每镜含画面描述 + 口播台词 + 景别/情绪。</div>
               <div class="vrow" style="margin-top:12px">
-                <button class="btn" @click="dsd.step=1"><x-ico n="undo" :s="14"></x-ico>上一步</button>
-                <button class="btn" :disabled="dsd.genBusy || !dsd.points.trim()" @click="dsdGenerate(true)"
+                <button class="btn" @click="dsdGoStep(1)"><x-ico n="undo" :s="14"></x-ico>上一步</button>
+                <button class="btn" :disabled="dsd.genBusy || !dsd.points.trim() || !dsd.mode"
+                        @click="dsdGenerate(true)"
                         title="带轮换变化指令重新生成, 避免每次脚本雷同(重新生成会再扣一次算力)">
                   <x-ico n="redo" :s="14"></x-ico>换个创意
                 </button>
-                <button class="btn primary" :disabled="dsd.genBusy" @click="dsdGenerate">
+                <button class="btn primary" :disabled="dsd.genBusy || !dsd.points.trim() || !dsd.mode" @click="dsdGenerate">
                   <span v-if="dsd.genBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.genBusy ? '生成中…(约 20-40 秒)' : 'AI 生成分镜脚本' }}
                 </button>
+              </div>
+              <!-- 2026-12-22(第十批): 计费说明常驻(原来只在 toast 里闪一下, 客户点之前看不到) -->
+              <div class="fee-hint" style="margin-top:8px">
+                <b>「AI 生成分镜脚本」扣 1 次算力({{ dsdFee() }})</b>, 失败自动退一次;
+                若 AI 这次没写出分镜, 会自动换个创意再试一次, <b>这种情况可能扣 2 次</b>;
+                「换个创意」同样会再扣 1 次。生成后每一镜都能手编, <b>手编不收费</b>。
               </div>
             </div>
           </template>
@@ -5237,10 +5302,10 @@
               <div class="panel-hd"><span class="t">分镜脚本 · 共 {{ dsd.shots.length }} 镜 / 约 {{ dsdTotalSeconds() }} 秒</span>
                 <span class="sub">所有字段可直接改, 删镜加镜随意, 改完再应用</span>
                 <span class="right">
-                  <button class="btn sm" @click="dsdBalanceSecs" title="按成片目标时长把秒数均衡摊到每镜(4~15秒)">均衡秒数</button>
+                  <button class="btn sm" @click="dsdBalanceSecs" title="按成片目标时长({{ dsdDurCn(dsd.duration) }})把秒数均衡摊到每镜(4~15秒)">均衡秒数</button>
                   <button class="btn sm" @click="dsdAddShot"><x-ico n="plus" :s="13"></x-ico>加一镜</button>
-                  <button class="btn sm ghost" @click="dsd.step=2"><x-ico n="undo" :s="13"></x-ico>回上一步</button>
-                  <button class="btn sm ghost danger" @click="dsdReset">重新开始</button>
+                  <button class="btn sm ghost" @click="dsdGoStep(2)" title="回第 2 步改参数 —— 已生成的分镜会留着, 不用重新生成"><x-ico n="undo" :s="13"></x-ico>回分镜设置</button>
+                  <button class="btn sm ghost danger" @click="dsdResetAsk">重新开始</button>
                 </span>
               </div>
             </div>
@@ -5265,7 +5330,7 @@
                   <span class="c acts"><button class="lnk danger" @click="dsdDelShot(i)">删除</button></span>
                 </div>
               </div>
-              <div class="tbl-empty" v-if="!dsd.shots.length">还没有分镜, 回上一步重新生成, 或点右上角「加一镜」手动写。</div>
+              <div class="tbl-empty" v-if="!dsd.shots.length">还没有分镜, 回分镜设置重新生成, 或点右上角「加一镜」手动写。</div>
             </div>
             <div class="panel panel-pad">
               <div class="panel-hd"><span class="t">应用方式(二选一)</span>
@@ -5273,15 +5338,16 @@
               </div>
               <div class="vrow" style="margin-top:12px">
                 <button class="btn primary" :disabled="dsd.applyBusy || !dsd.shots.length" @click="dsdApplySb">
-                  <x-ico n="book" :s="15"></x-ico>保存到分镜工作台
+                  <x-ico n="book" :s="15"></x-ico>保存到剧本分镜
                 </button>
                 <button class="btn orch" :disabled="dsd.applyBusy || !dsd.shots.length" @click="dsdPublish">
-                  <x-ico n="film" :s="15"></x-ico>逐镜发布成视频(豆包 / H3)
+                  <x-ico n="film" :s="15"></x-ico>逐镜发布成视频(豆包 / H3 / 云端模型)
                 </button>
               </div>
               <div class="vhint" style="margin-top:10px">
-                「保存到分镜工作台」= 落库到剧本分镜, 后续逐镜生成 / 一键成片 / 剪映导出全流程可用(推荐);
-                「逐镜发布」= 每镜一条独立视频任务, 选豆包(占账号额度)或 Minimax-H3(按次计费 {{ powerPrice('ai_h3') }} 算力/镜), 出片自动下载到本机。
+                「保存到剧本分镜」= 落库到剧本分镜, 后续逐镜生成 / 一键成片 / 剪映导出全流程可用(推荐, 这一步不扣算力);
+                「逐镜发布」= 每镜一条独立视频任务, 选豆包(占账号额度)或 Minimax-H3(按次计费 {{ powerPrice('ai_h3') }} 算力/镜),
+                云端模型族(Seedance / HappyWan / PixVerse)按秒计费, 出片自动下载到本机 —— <b>实际引擎与金额都在确认弹窗里写清楚</b>。
               </div>
             </div>
           </template>
@@ -8044,7 +8110,7 @@
       </div>
       <div class="asset-empty" v-if="assetPick.libLoading">素材加载中…</div>
       <div class="asset-empty" v-else-if="!assetLibFiltered().length">
-        素材库里还没有这类素材 —— 到「短剧/漫剧 → 剧本资产库」添加后再来引入
+        素材库里还没有这类素材 —— 到「短剧/漫剧制作 → 剧本资产库」添加后再来引入
       </div>
       <button class="asset-item" type="button" v-for="a in assetLibFiltered()" :key="a.id"
               @mousedown.prevent="assetPickLib(a)" :disabled="assetPick.busy">

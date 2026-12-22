@@ -143,15 +143,15 @@ NAV_LABEL_DEFAULTS = {
     'bv': '豆包批量视频',
     'subtitle': '智能字幕', 'slice': '视频切片', 'tools': '视频工具箱',
     'drama': '短剧二创',
-    'remake': '爆品复刻', 'svparse': '短视频解析', 'canvas': '无限画布', 'sb': '剧本分镜',
-    'manga': '短剧/漫剧制作', 'manga_lib': '剧本资产库',
+    'remake': '爆品复刻', 'svparse': '短视频解析', 'canvas': '分镜画布', 'sb': '剧本分镜',
+    'manga': '短剧/漫剧', 'manga_lib': '剧本资产库',
     'dsd': '带货短剧', 'tds': '探店短剧', 'vtpl': '视频模板',
     'ai_image': 'AI绘图', 'ai_dh': 'AI数字人', 'ai_music': 'AI音乐',
     'ai_h3': 'Minimax-H3视频', 'ai_h3s': '云端Seedance 2.0 fast',
     'ai_h3s25': '云端Seedance 2.5',
     # 2026-12-20: 云端视频中转新增 3 个视频模型
     'ai_h3s26': '云端Seedance 2.6', 'ai_happywan': '云端HappyWan', 'ai_pixverse': '云端PixVerse V7',
-    'grp_create': '豆包无限量专区', 'grp_sb': '分镜工作台', 'grp_tools': '视频工具',
+    'grp_create': '豆包无限量专区', 'grp_tools': '视频工具',
     'grp_asset': '素材灵感', 'grp_ai': 'AI 应用',
     # 2026-12-06(无限量视频/图片专区): 中转通道
     'ai_xcdh': '视频专区-H3', 'ai_xcdh_img': '图片专区', 'grp_xcdh': '无限量专区',
@@ -173,6 +173,8 @@ NAV_LABEL_DEFAULTS = {
     # 之前漏在白名单外, 代理后台改了名就被 _sanitize_nav_labels 当未知键丢掉,
     # 前端永远收不到 → "改了名字 exe 没生效"。
     'grp_dsd': '带货/探店短剧',
+    # 2026-12-22(第十批 菜单归拢): 「短剧/漫剧制作」分组(组内: 短剧/漫剧 / 剧本分镜 / 剧本资产库)
+    'grp_drama': '短剧/漫剧制作',
     'grp_fsg': '飞书账号',
     'fsg_dashboard': '工作台',
     'fsg_accounts': '账号管理',
@@ -219,7 +221,7 @@ NAV_SIDEBAR_KEYS = frozenset({
     'grp_rb', 'rb_cn', 'rb_video', 'rb_image',
     'grp_dsd', 'dsd', 'tds',
     'grp_create', 'chat', 'copywriter', 'novel', 'legal', 'image', 'video', 'bv',
-    'grp_sb', 'canvas', 'sb',
+    'grp_drama', 'canvas', 'sb',
     'grp_tools', 'merge', 'drama', 'subtitle', 'slice', 'tools',
     'grp_asset', 'remake', 'svparse', 'vtpl',
     'grp_ai', 'ai_image', 'ai_music', 'ai_h3', 'ai_h3s', 'ai_h3s25', 'ai_h3s26',
@@ -227,8 +229,69 @@ NAV_SIDEBAR_KEYS = frozenset({
 })
 
 
+# ── 老菜单结构 → 新结构(2026-12-22 第十批 菜单归拢) ──
+# 老结构: 顶层有 manga / manga_lib, 另有组 grp_sb(内含 canvas + sb)
+# 新结构: manga / sb / manga_lib 都在 grp_drama 组里, canvas 提为顶层
+# 代理后台存过的老排序/老隐藏项在这里翻译 —— 不翻译的话会被"陌生键一律丢掉"整个清空,
+# 客户侧栏顺序就悄悄恢复默认了(代理 13 / 23 存过老排序)。
+def _nav_order_legacy_fix(raw):
+    """老 nav_order → 新结构(清洗之前做; 已是新结构则原样返回)"""
+    if not isinstance(raw, dict):
+        return raw
+    top = raw.get('top')
+    groups = raw.get('groups')
+    if not isinstance(top, (list, tuple)):
+        return raw
+    tops = [k.strip() for k in top if isinstance(k, str) and k.strip()]
+    if 'grp_drama' in tops:
+        return raw                      # 已经是新结构, 不动
+    new_top = []
+    for k in tops:
+        if k == 'manga':
+            new_top.append('grp_drama')  # 老一级项 → 新分组(位置沿用)
+        elif k == 'manga_lib':
+            continue                    # 老一级项 → 新分组内的子项
+        elif k == 'grp_sb':
+            new_top.append('canvas')     # 老分组 → 新一级项(位置沿用)
+        else:
+            new_top.append(k)
+    new_groups = {}
+    if isinstance(groups, dict):
+        for gk, lst in groups.items():
+            if not isinstance(gk, str) or not isinstance(lst, (list, tuple)):
+                continue
+            gk = gk.strip()
+            if gk == 'grp_sb':
+                continue                # 老分组的子项(canvas 已在顶层, sb 并进 grp_drama)
+            new_groups[gk] = [x.strip() for x in lst if isinstance(x, str) and x.strip()]
+    # 组内子项固定按工作流顺序(manga → sb → manga_lib)
+    new_groups['grp_drama'] = ['manga', 'sb', 'manga_lib']
+    out = dict(raw)
+    out['top'] = new_top
+    out['groups'] = new_groups
+    return out
+
+
+def _nav_hidden_legacy_fix(raw):
+    """老 nav_hidden → 新结构: 老键 grp_sb(整组 canvas+sb 隐藏) → 分别隐藏 canvas 与 sb"""
+    if not isinstance(raw, (list, tuple)):
+        return raw
+    out = []
+    for k in raw:
+        if not isinstance(k, str):
+            continue
+        k = k.strip()
+        if k == 'grp_sb':
+            out.append('canvas')
+            out.append('sb')
+            continue
+        out.append(k)
+    return out
+
+
 def _sanitize_nav_order(raw) -> dict:
     """远程 nav_order 清洗: 顶层顺序 + 各分组子项顺序, 只认侧栏菜单键; 无效输入 → {}."""
+    raw = _nav_order_legacy_fix(raw)
     if not isinstance(raw, dict):
         return {}
     out = {'top': [], 'groups': {}}
@@ -259,6 +322,7 @@ def _sanitize_nav_order(raw) -> dict:
 
 def _sanitize_nav_hidden(raw) -> list:
     """远程 nav_hidden 清洗: 只认侧栏菜单键, 去重保序; 非法输入 → []。"""
+    raw = _nav_hidden_legacy_fix(raw)
     if not isinstance(raw, (list, tuple)):
         return []
     out = []
