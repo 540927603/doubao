@@ -928,17 +928,53 @@
           <button class="btn sm" @click="startQrLogin"><x-ico n="smartphone" :s="13"></x-ico>去扫码</button>
         </div>
 
+        <!-- 跨页接力横幅(第十三批): 原来复制粘贴在 5 个页面里, 别的页面看不到"接着上次"。
+             现在提到全局: 任何页面跳过来都能看见"你从哪来 / 已经做了什么 / 下一步"。 -->
+        <div class="handoff" v-if="handoff">
+          <span class="ho-tag">接着上次</span>
+          <span class="ho-from">{{ handoff.fromLabel }}</span>
+          <span class="ho-what">{{ handoff.what }}</span>
+          <span class="ho-next" v-if="handoff.next">下一步: {{ handoff.next }}</span>
+          <span class="spacer"></span>
+          <button class="btn primary sm" v-if="handoff.actText && handoff.act" @click="handoff.act()">{{ handoff.actText }}</button>
+          <button class="btn sm ghost" @click="handoffClose()">知道了</button>
+        </div>
+
         <!-- 页: 工作台 -->
         <div v-if="page==='home'" class="page">
-          <div class="handoff" v-if="handoff">
-            <span class="ho-tag">接着上次</span>
-            <span class="ho-from">{{ handoff.fromLabel }}</span>
-            <span class="ho-what">{{ handoff.what }}</span>
-            <span class="ho-next" v-if="handoff.next">下一步: {{ handoff.next }}</span>
-            <span class="spacer"></span>
-            <button class="btn primary sm" v-if="handoff.actText && handoff.act" @click="handoff.act()">{{ handoff.actText }}</button>
-            <button class="btn sm ghost" @click="handoffClose()">知道了</button>
+
+          <div class="home-goals">
+            <div class="hg-hd"><span class="hg-tag">我要做一条短视频</span>
+              <span class="hg-sub">按目标选一个入口 —— 进去以后每页顶部都有"现在该做第几步"</span></div>
+            <div class="hg-grid">
+              <button class="hg-card" @click="goPage('manga')">
+                <span class="hg-t">写小说 / 漫剧成片</span>
+                <span class="hg-d">设定 → 大纲 → 正文 → 拆分镜 → 逐镜出片 → 导出</span>
+                <span class="hg-f">编辑免费 · AI 生成花豆包额度</span>
+              </button>
+              <button class="hg-card" @click="goPage('sb')">
+                <span class="hg-t">我已有剧本, 直接拆分镜出片</span>
+                <span class="hg-d">免费拆镜 → 配素材 → 逐镜出片 → 剪映草稿</span>
+                <span class="hg-f">只有 AI 分镜扣算力</span>
+              </button>
+              <button class="hg-card" @click="goPage('dsd')">
+                <span class="hg-t">带货商品视频</span>
+                <span class="hg-d">传商品图 → 提炼卖点 → 生成分镜 → 出片</span>
+                <span class="hg-f">AI 识别 + AI 分镜各扣 1 次算力</span>
+              </button>
+              <button class="hg-card" @click="goPage('tds')">
+                <span class="hg-t">探店店铺视频</span>
+                <span class="hg-d">传店铺/菜品图 → 卖点 → 分镜 → 出片</span>
+                <span class="hg-f">AI 识别 + AI 分镜各扣 1 次算力</span>
+              </button>
+              <button class="hg-card" @click="goPage('canvas')">
+                <span class="hg-t">用画布编排分镜</span>
+                <span class="hg-d">拖拽排镜头 → 配参考图 → 逐镜批量发布</span>
+                <span class="hg-f">编排免费 · AI 分镜扣算力</span>
+              </button>
+            </div>
           </div>
+
           <div class="home-hero">
             <div class="hh-l">
               <div class="hh-hi">{{ greeting }}, {{ me?.user?.username || '创作者' }}</div>
@@ -974,37 +1010,7 @@
           <!-- 2026-12-22(第十一批): 目标入口 ——
                以前首屏全是"工具"(发起视频 / AI 绘图 / AI 音乐…), 客户想做一条短视频时根本不知道从哪进。
                这里按"目标"给入口, 进去以后每个页面顶部都会告诉他"现在该做第几步"。 -->
-          <div class="home-goals">
-            <div class="hg-hd"><span class="hg-tag">我要做一条短视频</span>
-              <span class="hg-sub">按目标选一个入口 —— 进去以后每页顶部都有"现在该做第几步"</span></div>
-            <div class="hg-grid">
-              <button class="hg-card" @click="goPage('manga')">
-                <span class="hg-t">写小说 / 漫剧成片</span>
-                <span class="hg-d">设定 → 大纲 → 正文 → 拆分镜 → 逐镜出片 → 导出</span>
-                <span class="hg-f">编辑免费 · AI 生成花豆包额度</span>
-              </button>
-              <button class="hg-card" @click="goPage('sb')">
-                <span class="hg-t">我已有剧本, 直接拆分镜出片</span>
-                <span class="hg-d">免费拆镜 → 配素材 → 逐镜出片 → 剪映草稿</span>
-                <span class="hg-f">只有 AI 分镜扣算力</span>
-              </button>
-              <button class="hg-card" @click="goPage('dsd')">
-                <span class="hg-t">带货商品视频</span>
-                <span class="hg-d">传商品图 → 提炼卖点 → 生成分镜 → 出片</span>
-                <span class="hg-f">AI 识别 + AI 分镜各扣 1 次算力</span>
-              </button>
-              <button class="hg-card" @click="goPage('tds')">
-                <span class="hg-t">探店店铺视频</span>
-                <span class="hg-d">传店铺/菜品图 → 卖点 → 分镜 → 出片</span>
-                <span class="hg-f">AI 识别 + AI 分镜各扣 1 次算力</span>
-              </button>
-              <button class="hg-card" @click="goPage('canvas')">
-                <span class="hg-t">用画布编排分镜</span>
-                <span class="hg-d">拖拽排镜头 → 配参考图 → 逐镜批量发布</span>
-                <span class="hg-f">编排免费 · AI 分镜扣算力</span>
-              </button>
-            </div>
-          </div>
+
 
           <div class="stat-row">
             <div class="stat-card">
@@ -3354,15 +3360,7 @@
         <!-- 页: 无限画布(2026-11-05): 分镜板拖拽编排 → 拼提示词 → 复用豆包视频链路建单;
              豆包固定 15 秒 —— 镜头时长之和硬上限 15s(前端拦截 + 服务端裁剪) -->
         <div v-else-if="page==='canvas'" class="page">
-          <div class="handoff" v-if="handoff">
-            <span class="ho-tag">接着上次</span>
-            <span class="ho-from">{{ handoff.fromLabel }}</span>
-            <span class="ho-what">{{ handoff.what }}</span>
-            <span class="ho-next" v-if="handoff.next">下一步: {{ handoff.next }}</span>
-            <span class="spacer"></span>
-            <button class="btn primary sm" v-if="handoff.actText && handoff.act" @click="handoff.act()">{{ handoff.actText }}</button>
-            <button class="btn sm ghost" @click="handoffClose()">知道了</button>
-          </div>
+
           <!-- 2026-12-22(第十一批): 分镜画布以前完全没有流程表达 —— 补「现在该做什么」+ 主流程 5 阶段 -->
           <div class="sb-now">
             <span class="sb-now-no">第 {{ cvNow().no }} / {{ cvNow().total }} 步</span>
@@ -3413,7 +3411,7 @@
                        :disabled="!cvReady()" @input="cvTouch('改全局提示词')">
               </label>
               <div class="cv-acts">
-                <button class="btn primary" @click="cvAddNode()"><x-ico n="plus" :s="15"></x-ico>新镜头</button>
+                <button class="btn" @click="cvAddNode()"><x-ico n="plus" :s="15"></x-ico>新镜头</button>
                 <button class="btn" @click="cvAiOpen"><x-ico n="sparkles" :s="15"></x-ico>AI 分镜</button>
                 <button class="btn" @click="cvTplOpen"><x-ico n="book" :s="15"></x-ico>模板库</button>
                 <button class="btn" @click="cvStyleOpen" :title="cv.style || '未设置画面风格'">
@@ -3423,8 +3421,8 @@
                 <button class="btn ghost" :disabled="!cvCanRedo" @click="cvRedo" title="重做 (Ctrl+Y)"><x-ico n="redo" :s="15"></x-ico></button>
                 <button class="btn" @click="cvOpenList"><x-ico n="layers" :s="15"></x-ico>我的画布</button>
                 <button class="btn" @click="cvOpenNew()"><x-ico n="file" :s="15"></x-ico>新建画布</button>
-                <button class="btn ok" :disabled="!cv.nodes.length" @click="cvPreview"><x-ico n="eye" :s="15"></x-ico>预览并发起</button>
-                <button class="btn ok" :disabled="!cv.nodes.length || cv.batchBusy" @click="cvBatchPublish"
+                <button class="btn primary" :disabled="!cv.nodes.length" @click="cvPreview"><x-ico n="eye" :s="15"></x-ico>预览并发起</button>
+                <button class="btn ok" :disabled="!cv.nodes.length || cv.batchBusy || cv.pubBusy" @click="cvBatchPublish"
                         title="每镜一条独立任务, 选豆包或 Minimax-H3, 队列串行生成, 出片自动下载到本机">
                   <span v-if="cv.batchBusy" class="spin"></span><x-ico n="zap" :s="15"></x-ico>逐镜批量发布
                 </button>
@@ -3765,15 +3763,7 @@
              → 逐镜豆包视频(复用现役 video 队列) → 剪映草稿直写(纯本地)。
              作品/资产/分镜落本地 data.db, 编辑/发起/导出全免费, 仅 AI 分镜走服务端按次计费 -->
         <div v-else-if="page==='sb'" class="page">
-          <div class="handoff" v-if="handoff">
-            <span class="ho-tag">接着上次</span>
-            <span class="ho-from">{{ handoff.fromLabel }}</span>
-            <span class="ho-what">{{ handoff.what }}</span>
-            <span class="ho-next" v-if="handoff.next">下一步: {{ handoff.next }}</span>
-            <span class="spacer"></span>
-            <button class="btn primary sm" v-if="handoff.actText && handoff.act" @click="handoff.act()">{{ handoff.actText }}</button>
-            <button class="btn sm ghost" @click="handoffClose()">知道了</button>
-          </div>
+
           <!-- ═══ 作品列表视图 ═══ -->
           <template v-if="sb.view==='list'">
             <div class="panel panel-pad mb12">
@@ -4000,7 +3990,7 @@
                         <button class="lnk" @click="sbAssetOpen(sb.assetTab, a)">编辑</button>
                         <button class="lnk" @click="sbVariantOpen(a)" title="形态: 同一个角色在不同镜段换装(西装/婚纱…), 每个形态一张基准图, 形态2+ 可锁住形态1的脸">
                           形态</button>
-                        <button class="lnk" v-if="!a.image_path && !a.img_task_id" @click="sbGenOneAssetImage(a)" title="AI 绘图生成一张基准图(按张扣算力, 不占豆包账号), 发起视频时才会作为参考图发给豆包">补基准图</button>
+                        <button class="lnk" v-if="!a.image_path && !a.img_task_id" :disabled="!!sb.assetImgBusy[a.id]" @click="sbGenOneAssetImage(a)" title="AI 绘图生成一张基准图(按张扣算力, 不占豆包账号), 发起视频时才会作为参考图发给豆包">补基准图</button>
                         <span class="lnk" v-else-if="a.img_task_id" style="opacity:.65">生成中…</span>
                         <button class="lnk danger" @click="sbAssetDel(a)">删除</button>
                       </div>
@@ -4797,8 +4787,8 @@
             </div>
             <template #footer>
               <button class="btn ghost" @click="sbOrchCfgClose">取消</button>
-              <button class="btn primary" @click="sbOrchCfgGo">
-                <x-ico n="zap" :s="14"></x-ico>开始执行</button>
+              <button class="btn primary" :disabled="sb.orchStarting" @click="sbOrchCfgGo">
+                <x-ico n="zap" :s="14"></x-ico>{{ sb.orchStarting ? '启动中…' : '开始执行' }}</button>
             </template>
           </x-modal>
 
@@ -4815,15 +4805,7 @@
              大纲/正文走 chat 队列复用现役豆包引擎(纯本地不经服务器算力);
              TTS 模块按需求不移植。 -->
         <div v-else-if="page==='manga'" class="page">
-          <div class="handoff" v-if="handoff">
-            <span class="ho-tag">接着上次</span>
-            <span class="ho-from">{{ handoff.fromLabel }}</span>
-            <span class="ho-what">{{ handoff.what }}</span>
-            <span class="ho-next" v-if="handoff.next">下一步: {{ handoff.next }}</span>
-            <span class="spacer"></span>
-            <button class="btn primary sm" v-if="handoff.actText && handoff.act" @click="handoff.act()">{{ handoff.actText }}</button>
-            <button class="btn sm ghost" @click="handoffClose()">知道了</button>
-          </div>
+
           <div class="panel panel-pad mb12">
             <div class="panel-hd"><span class="t">短剧 / 漫剧制作</span>
               <span class="sub">一条线做完: 写小说 → 拆分镜 → 逐镜出视频 → 导出成片</span>
@@ -5022,7 +5004,7 @@
                       <span class="c dim">{{ c.content ? c.content.length : '—' }}</span>
                       <span class="c dim">{{ fmtTime(c.updated_at) }}</span>
                       <span class="c acts">
-                        <button class="lnk" v-if="c.status!=='done'" :disabled="c.status==='generating'" @click="mnChGen(c)">{{ c.status==='generating' ? '生成中…' : '生成正文' }}</button>
+                        <button class="lnk" v-if="c.status!=='done'" :disabled="c.status==='generating' || manga.chBusy" @click="mnChGen(c)">{{ c.status==='generating' ? '生成中…' : '生成正文' }}</button>
                         <button class="lnk" v-else @click="mnChGen(c)">重新生成</button>
                         <button class="lnk" @click="mnChOpen(c)">编辑</button>
                         <button class="lnk danger" @click="mnChDel(c)">删除</button>
@@ -5297,15 +5279,7 @@
              复用现有豆包视频链路建单(计费/下载全不变), 封面/演示视频为外部远程直链 -->
         <!-- ═══ 短剧向导(2026-11-25, 竞品带货/探店短剧 3 步向导同源移植): dsd/tds 共用一套状态 ═══ -->
         <div v-else-if="page==='dsd' || page==='tds'" class="page">
-          <div class="handoff" v-if="handoff">
-            <span class="ho-tag">接着上次</span>
-            <span class="ho-from">{{ handoff.fromLabel }}</span>
-            <span class="ho-what">{{ handoff.what }}</span>
-            <span class="ho-next" v-if="handoff.next">下一步: {{ handoff.next }}</span>
-            <span class="spacer"></span>
-            <button class="btn primary sm" v-if="handoff.actText && handoff.act" @click="handoff.act()">{{ handoff.actText }}</button>
-            <button class="btn sm ghost" @click="handoffClose()">知道了</button>
-          </div>
+
           <!-- 2026-12-22(第十二批): 定位说明 ——
                这个向导是给"只有商品图/店铺图、还没写剧本"的人用的。
                已经写好剧本的客户走「剧本分镜」更快更省(免费拆镜), 别被这个 3 步绕一圈。 -->
@@ -5331,6 +5305,10 @@
                 <span class="dsd-now-tag">现在该做</span>
                 <span class="dsd-now-no">第 {{ dsdNow().no }} / 3 步</span>
                 <span class="dsd-now-tt">{{ dsdNow().title }}</span>
+                <!-- 2026-12-22(第十三批): 结论条补一个直达按钮 —— 原来只写"现在该做什么",
+                     按钮还得自己往下找, 与另外 4 页的结论条口径不一致。 -->
+                <span class="spacer"></span>
+                <button class="btn primary sm" v-if="dsdNow().actText" @click="dsdNow().act()">{{ dsdNow().actText }}</button>
               </div>
               <div class="dsd-now-ds">{{ dsdNow().tip }}</div>
               <div class="dsd-now-fee">{{ dsdNow().fee }}</div>

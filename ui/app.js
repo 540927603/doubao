@@ -632,6 +632,8 @@ const app = createApp({
         seriesDlg: false, seriesDlgId: 0, seriesDlgName: '', seriesDlgSaving: false,
         // 新建/编辑作品表单(弹窗用, 工作台头部直接绑 form 热改)
         dlg: false, dlgSaving: false,
+        // 2026-12-22(第十三批): 「补基准图」按张扣算力 → 卡片级在途锁; 一键成片是全站最贵的编排 → 启动锁
+        assetImgBusy: {}, orchStarting: false,
         form: { title: '', script_text: '', style: '', ratio: '9:16', black_first: false,
                  series_id: 0 },
         id: 0,                   // 当前作品 id(0 = 未打开工作台)
@@ -732,6 +734,7 @@ const app = createApp({
         proj: null, chapters: [], stats: null, options: {},
         bpDlg: false, bpSaving: false, bpText: '',        // 蓝图编辑弹窗
         chDlg: false, chSaving: false,
+        chBusy: false,          // 2026-12-22(第十三批): 生成正文在途锁(双击会重复排豆包任务)
         chForm: { id: 0, title: '', outline: '', content: '' },
         planCount: 12,           // 生成大纲的规划章数
         accKey: '',              // 发起豆包任务用的豆包号(空=调度器自动分配)
@@ -769,6 +772,7 @@ const app = createApp({
         global: '',              // 全局提示词(风格/主题/氛围)
         style: '',               // 全局画面风格(2026-11-06 P1-2, 服务端拼进全片提示词)
         ratio: '9:16',           // 2026-12-22(第十二批): 全片比例(本机设置, 每一镜都按它生成)
+        pubBusy: false,          // 2026-12-22(第十三批): 逐镜批量发布在途锁(真正扣费的 canvas_batch_publish)
         nodes: [],               // 镜头节点(数组顺序 = 分镜顺序, x/y 只是画布摆放)
         chars: [],               // 角色卡 [{id,type,name,desc,img}]
         view: { x: 40, y: 20, z: 1 },   // 画布视口(平移+缩放)
@@ -3767,6 +3771,8 @@ const app = createApp({
             state.xcdhOptDlg = { show: true };
             return;
         }
+        // 2026-12-22(第十三批): optTaskId 要等服务端回包才写入, 往返窗口内双击会派两个任务 → 补早退
+        if (state.xcdhOptBusy) return toast('正在提交, 稍等一下', 'warn');
         if (state.xcdhOptTaskId) return toast('上一个优化任务还在跑, 等它完成', 'info');
         const ps = xcdhPreset();
         const params = {
@@ -3818,6 +3824,9 @@ const app = createApp({
     function xcdhOptGoAcc() {
         state.xcdhOptDlg = { show: false };
         goPage('accs');
+        // 2026-12-22(第十三批): 去扫码登录之后要能回来继续(原来跳过去就没下文了)
+        setHandoff('ai_xcdh', '无限量视频专区', '去登录豆包号',
+                   '登录完回来点「AI提示词优化(豆包)」', '回来继续', function () { goPage('ai_xcdh'); });
     }
     // 豆包回来的正文: 去掉 markdown 代码块外壳(只要提示词本身)
     // 超长(服务端上限 5000 字)就在行尾截断 —— 截在半句上六段式结构会断, 宁可少一段也别写坏。
@@ -4948,7 +4957,9 @@ const app = createApp({
         const plat = RB_PLATFORM_PAGE[p] || '';
         if (plat) state.rb.platform = plat;
         loadRbConfig();
-        loadRbAccounts();
+        // 2026-12-22(第十三批): RB 国内版任务页(rb_video/rb_image)下面会按 rh_cn 再拉一次账号列表,
+        //   这里这次是纯浪费(RB 子页来回切一次就多一个请求, 页面发木) → 这两页跳过。
+        if (p !== 'rb_video' && p !== 'rb_image') loadRbAccounts();
         if (p === 'rb_flows') loadRbAllModels();
         if (p === 'rb_tasks') loadRbTasks();
         // 2026-12-19: RB 国内版任务拆成「RB任务-视频 / RB任务-图片」两个页面
@@ -5374,6 +5385,9 @@ const app = createApp({
       if (!r.ok) return toast(r.msg || '转换失败', 'error');
       toast((r.data && r.data.msg) || '已保存到剧本分镜', 'success');
       goPage('sb');
+      // 2026-12-22(第十三批): 跨页接力 —— 跟 dsd→sb 同口径, 落地页说清"从哪来 / 已做什么 / 下一步"
+      setHandoff('remake', '爆品复刻', '作品已转成分镜(重绘图已挂到对应镜头)',
+                 '下一步: 一键成片, 或逐镜生成视频', '一键成片', function () { sbOrchOpen(); });
       await sbOpen((r.data && r.data.id) || 0);   // 深链直达新作品工作台
       const n = (r.data && r.data.shots) || 0;
       const yes = await askConfirm({ title: '已保存到剧本分镜', okText: '直接一键成片',
@@ -6388,6 +6402,14 @@ const app = createApp({
       });
       return true;
     }
+    // 2026-12-22(第十三批): 画布 → 发片页的跨页接力:
+    //   落地页说清"这是第几镜 / 已经带了什么 / 下一步干什么", 提交完还能一键回画布。
+    function cvApplyHandoff(shotLabel, imgCount, pageName) {
+      setHandoff('canvas', '分镜画布',
+                 (shotLabel || '这一镜') + '的提示词和 ' + (imgCount || 0) + ' 张参考图已经带到「' + pageName + '」',
+                 '下一步: 核对参数后点「提交」, 这一镜就会进队列', '回到画布',
+                 function () { goPage('canvas'); });
+    }
     async function cvApplyPick(engine, d) {
       // 2026-12-22(第十一批): 跨页接力 —— 从画布跳到通用发片页, 原来客户不知道"这是第几镜"
       const _cvNodes = (state.cv && state.cv.nodes) || [];
@@ -6409,6 +6431,7 @@ const app = createApp({
         f.refImages = kept.map(it => ({ path: it.local, name: '画布参考_' + it.name + '.png', url: '' }));
         for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
         goPage('ai_h3');
+        cvApplyHandoff(shotLabel, f.refImages.length, 'Minimax-H3视频');
         if (items.length > 8) toast('参考图超出 8 张上限, 只带了前 8 张(提示词里的 @图片N 已重排)', 'warn');
         toast('已带' + shotLabel + '提示词和 ' + f.refImages.length + ' 张参考图跳转 Minimax-H3视频, 确认后提交', 'success');
         return true;
@@ -6422,6 +6445,7 @@ const app = createApp({
         f.refImages = kept.map(it => ({ path: it.local, name: '画布参考_' + it.name + '.png', url: '' }));
         for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
         goPage('ai_h3s');
+        cvApplyHandoff(shotLabel, f.refImages.length, '云端Seedance 2.0 fast');
         if (items.length > 9) toast('参考图超出 9 张上限, 只带了前 9 张(提示词里的 @图片N 已重排)', 'warn');
         toast('已带' + shotLabel + '提示词和 ' + f.refImages.length + ' 张参考图跳转 云端Seedance 2.0 fast, 确认后提交', 'success');
         return true;
@@ -6436,6 +6460,7 @@ const app = createApp({
         f.refImages = kept.map(it => ({ path: it.local, name: '画布参考_' + it.name + '.png', url: '' }));
         for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
         goPage(c.type);
+        cvApplyHandoff(shotLabel, f.refImages.length, c.label);
         if (items.length > c.maxImg) toast('参考图超出 ' + c.maxImg + ' 张上限, 只带了前 ' + c.maxImg + ' 张(提示词里的 @图片N 已重排)', 'warn');
         toast('已带' + shotLabel + '提示词和 ' + f.refImages.length + ' 张参考图跳转 ' + c.label + ', 确认后提交', 'success');
         return true;
@@ -6446,6 +6471,7 @@ const app = createApp({
       f.refImages = items.map(it => ({ path: it.local, name: '画布参考_' + it.name + '.png', url: '' }));
       for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
       goPage('video');
+      cvApplyHandoff(shotLabel, f.refImages.length, '豆包视频');
       // 豆包视频参考图上限 9 张: 服务端已按「角色图优先」裁过, 这里只负责告诉用户裁了多少
       if (d.images_dropped) toast('参考图超出 9 张上限, 只带了前 9 张(角色图优先)', 'warn');
       toast('已带' + shotLabel + '提示词和 ' + f.refImages.length + ' 张参考图跳转豆包视频, 确认后提交', 'success');
@@ -6485,7 +6511,16 @@ const app = createApp({
         });
       } finally { cv.batchBusy = false; }
     }
+    // 2026-12-22(第十三批): 真正扣费的 canvas_batch_publish 原来完全裸奔 → 连点会重复入队重复扣费。
+    //   锁只加在这一层; engine/resolution/ratio/account/duration 任何一个入参都不动。
     async function cvBatchPublishGo(shots, engine, resolution, acc) {
+      if (state.cv.pubBusy) return toast('批量发布正在进行中, 请勿重复点击', 'warn');
+      state.cv.pubBusy = true;
+      try {
+        await cvBatchPublishGoReal(shots, engine, resolution, acc);
+      } finally { state.cv.pubBusy = false; }
+    }
+    async function cvBatchPublishGoReal(shots, engine, resolution, acc) {
       const n = shots.length;
       if (engine === 'h3' || engine === 'h3s' || ljIs(engine)) {
         // H3 0.8 算力/镜 / Seedance2.0 1.6 算力/镜 / 云端模型族按秒计费(单价 × 秒数)
@@ -10281,9 +10316,12 @@ const app = createApp({
     }
 
     // 单个资产补基准图(2026-12-08): 卡片「补基准图」→ AI 异步生成, 完成后自动回显
+    // 2026-12-22(第十三批): 这条按张扣算力, 原来没有在途锁 → 往返窗口内双击 = 两次请求两次扣费。
+    //   只加锁: 接口名/入参/计费口径一个都不动。
     async function sbGenOneAssetImage(a) {
       const sb = state.sb;
       if (!a || a.img_task_id) return;
+      if (sb.assetImgBusy[a.id]) return toast('正在生成中, 请勿重复点击', 'warn');
       if (!(a.visual_prompt || a.description)) {
         return toast('该资产没有视觉提示词/描述, 先点「编辑」补充后再生成', 'warn');
       }
@@ -10292,10 +10330,13 @@ const app = createApp({
         message: '会用 AI 绘图(云端出图)为 @' + a.name + ' 生成一张基准图。\n\n'
                  + '按张扣算力, 不占豆包账号额度; 完成后自动显示在资产卡片上。' });
       if (!yes) return;
-      const r = await callApi('sb_gen_asset_image', a.id);
-      if (!r.ok) return toast(r.msg || '生成失败', 'error');
-      toast(r.msg || '已加入队列', 'success');
-      sbLoadDetail(sb.id);
+      sb.assetImgBusy[a.id] = 1;
+      try {
+        const r = await callApi('sb_gen_asset_image', a.id);
+        if (!r.ok) return toast(r.msg || '生成失败', 'error');
+        toast(r.msg || '已加入队列', 'success');
+        sbLoadDetail(sb.id);
+      } finally { delete sb.assetImgBusy[a.id]; }
     }
 
     async function sbMatchAssetsAll() {
@@ -11135,13 +11176,19 @@ const app = createApp({
       return { text: n + ' 镜 · ' + per + ' · 预计 ' + num.toFixed(2).replace(/\.00$/, '') + ' 算力',
                num: num };
     }
+    // 2026-12-22(第十三批): 一键成片是全站最贵的编排(AI 分镜扣算力 + N 镜视频),
+    //   原来启动按钮没有锁 → 连点会启动两轮编排。加锁; sb_orch_start 的入参一个都不动。
     async function sbOrchCfgGo() {
       const sb = state.sb, c = sb.orchCfg;
+      if (sb.orchStarting) return toast('一键成片正在启动, 请勿重复点击', 'warn');
       if (!c.shots) return toast('「逐镜视频」是成片的必要步骤, 不能跳过', 'warn');
       if (c.accMode === 'single' && !c.accKey)
         return toast('单号排队请先选择一个豆包号', 'warn');
+      sb.orchStarting = true;
       c.dlg = false;
-      await sbOrchStart(c.engine, c.res);
+      try {
+        await sbOrchStart(c.engine, c.res);
+      } finally { sb.orchStarting = false; }
     }
     async function sbOrchStart(engine, resolution) {
       const sb = state.sb;
@@ -11541,12 +11588,18 @@ const app = createApp({
       return true;
     }
     function mnAccKey() { return state.manga.accKey || ''; }
+    // 2026-12-22(第十三批): 生成正文会真排一个豆包任务, 原来无在途锁 → 双击排两次。
     async function mnChGen(c) {
       if (!mnAccGate()) return;
-      const r = await callApi('nv_start_chapter', c.id, mnAccKey());
-      if (!r.ok) return toast(r.msg || '发起失败', 'error');
-      toast('第' + c.no + '章正文生成已入队', 'success');
-      mnDetail();
+      const mg = state.manga;
+      if (mg.chBusy) return toast('上一章还在生成中, 请稍候', 'warn');
+      mg.chBusy = true;
+      try {
+        const r = await callApi('nv_start_chapter', c.id, mnAccKey());
+        if (!r.ok) return toast(r.msg || '发起失败', 'error');
+        toast('第' + c.no + '章正文生成已入队', 'success');
+        mnDetail();
+      } finally { mg.chBusy = false; }
     }
     async function mnStartAll() {
       if (!mnAccGate()) return;
@@ -12090,22 +12143,26 @@ const app = createApp({
         if (!d.images.length) {
           return { no: 1, title: '先上传 1-5 张商品图 / 店铺图',
                    tip: '带货传商品图, 探店传店铺环境或菜品图。不上传也能做 —— 直接手填卖点即可。',
-                   fee: '上传和手填都免费' };
+                   fee: '上传和手填都免费',
+                   actText: '上传商品 / 店铺图', act: function () { dsdPickImages(); } };
         }
         if (!d.points.trim()) {
           return { no: 1, title: '点「AI 识别卖点」, 让 AI 读图提炼卖点',
                    tip: '不想用 AI 也可以, 点下面的「手填卖点」自己写, 一样免费。',
-                   fee: '识别扣 1 次算力(' + dsdFee() + '), 失败自动退' };
+                   fee: '识别扣 1 次算力(' + dsdFee() + '), 失败自动退',
+                   actText: 'AI 识别卖点', act: function () { dsdRecognize(); } };
         }
         return { no: 1, title: '卖点已经识别好了',
                tip: '可以去第 2 步设定分镜, 也可以先回上面把卖点改一改。',
-               fee: '下一步生成分镜扣 1 次算力' };
+               fee: '下一步生成分镜扣 1 次算力',
+               actText: '去第 2 步: 设定分镜', act: function () { dsdGoStep(2); } };
       }
       if (d.step === 2) {
         if (!d.points.trim()) {
           return { no: 2, title: '卖点还是空的, 先把它写上',
                    tip: '回第 1 步识别卖点, 或直接在下面把卖点写上。',
-                   fee: '生成分镜扣 1 次算力' };
+                   fee: '生成分镜扣 1 次算力',
+                   actText: '回第 1 步: 识别卖点', act: function () { dsdGoStep(1); } };
         }
         if (!d.mode) {
           return { no: 2, title: '选一种叙事模式(必选一种)',
@@ -12114,11 +12171,13 @@ const app = createApp({
         }
         return { no: 2, title: '点「AI 生成分镜脚本」',
                tip: '生成后每一镜都能手编, 手编不收费。',
-               fee: '生成扣 1 次算力(' + dsdFee() + '), AI 空稿会自动重试, 可能扣 2 次' };
+               fee: '生成扣 1 次算力(' + dsdFee() + '), AI 空稿会自动重试, 可能扣 2 次',
+               actText: 'AI 生成分镜脚本', act: function () { dsdGenerate(); } };
       }
       return { no: 3, title: '分镜已就绪, 改完直接应用',
              tip: '共 ' + d.shots.length + ' 镜 / 约 ' + dsdTotalSeconds() + ' 秒。每一镜都能改。',
-             fee: '手编免费; 应用成片才会扣算力(实际引擎与单价在确认弹窗里)' };
+             fee: '手编免费; 应用成片才会扣算力(实际引擎与单价在确认弹窗里)',
+             actText: '应用到剧本分镜', act: function () { dsdApplySb(); } };
     }
     // 步骤条跳转: 三步都能点回去 —— 关键: 回第 2 步后**已生成的分镜不丢**,
     //   客户不必重新生成(重新生成 = 再扣 1 次算力, 而且会覆盖手编的内容)
@@ -12961,7 +13020,12 @@ const app = createApp({
         loadAccounts();
       } finally { state.busy = false; }
     }
-    function revealDownloads() { callApi('reveal_path', ''); }
+    // 2026-12-22(第十三批): 原来失败被静默吞掉 → 点了没反应。补明确报错(不改调用时机/参数)。
+    function revealDownloads() {
+      callApi('reveal_path', '').then(r => {
+        if (!r.ok) toast(r.msg || '打不开下载目录, 请检查文件夹是否还在本机', 'error');
+      });
+    }
     function openAccount(key) {
       callApi('doubao_open_account', key).then(r => {
         r.ok ? toast('浏览器已打开该账号(屏幕外), 可正常派发任务', 'success')
@@ -13092,7 +13156,11 @@ const app = createApp({
       if (!price || !sec) return '';
       return String(Math.round(price * sec * 100) / 100);
     }
-    function revealFile(p) { callApi('reveal_path', p); }
+    function revealFile(p) {
+      callApi('reveal_path', p).then(r => {
+        if (!r.ok) toast(r.msg || '打不开这个文件, 可能已被移动或删除', 'error');
+      });
+    }
 
     // ── 格式化 ──
     // 2026-11-04(问题5修复): 兼容 unix 时间戳(number/数字串) 与 "Y-m-d H:i:s" 字符串
