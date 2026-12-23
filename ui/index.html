@@ -1995,7 +1995,7 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
               </div>
-              <div class="fee-hint mt8">按次计费 {{ powerPrice('ai_h3') }} 算力/次, 不占豆包账号额度 · 上游生成约 10~30 分钟(特惠版排队较慢), 出片自动下载到本机下载目录, 任务列表可看实时进度。<br><b>本次预计消耗 ≈ {{ powerPrice('ai_h3') }} 算力</b>(按次计, 失败自动退还)</div>
+              <div class="fee-hint mt8">按次计费 {{ powerPriceText('ai_h3') }}, 不占豆包账号额度 · 上游生成约 10~30 分钟(特惠版排队较慢), 出片自动下载到本机下载目录, 任务列表可看实时进度。<br><b>本次预计消耗 ≈ {{ powerEstText('ai_h3', 1) }}</b>(按次计, 失败自动退还)</div>
             </template>
 
             <!-- 云端Seedance 2.0 fast 配置(2026-11-27): 同云端视频中转 seedance2.0 族特惠版
@@ -2029,7 +2029,7 @@
                 </div>
                 <div class="vhint">PNG / JPG / WebP · 每张 ≤10MB · 提示词里用 <b>@图片1</b> 引用第 1 张参考图 · 参考图仅临时上传(2 小时后自动清理), 成片直接下载到本机。</div>
               </div>
-              <div class="vhint mt8">按次计费 {{ powerPrice('ai_h3s') }} 算力/次, 不占豆包账号额度 · 特惠版额度较多, 出片自动下载到本机下载目录, 任务列表可看实时进度。<br><b>本次预计消耗 ≈ {{ powerPrice('ai_h3s') }} 算力</b>(按次计, 失败自动退还)</div>
+              <div class="vhint mt8">按次计费 {{ powerPriceText('ai_h3s') }}, 不占豆包账号额度 · 特惠版额度较多, 出片自动下载到本机下载目录, 任务列表可看实时进度。<br><b>本次预计消耗 ≈ {{ powerEstText('ai_h3s', 1) }}</b>(按次计, 失败自动退还)</div>
             </template>
 
             <!-- 云端Seedance 2.5 配置(2026-11-30): 同云端视频中转 seedance2.5 族特惠版
@@ -2106,7 +2106,7 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
               </div>
-              <div class="fee-hint mt8">按秒计费 {{ powerPrice('ai_h3s25') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 4~15 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_h3s25', typeForms.ai_h3s25.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_h3s25', typeForms.ai_h3s25.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
+              <div class="fee-hint mt8">按秒计费 {{ powerPriceText('ai_h3s25') }} × 成片秒数, 不占豆包账号额度 · 时长 4~15 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_h3s25', typeForms.ai_h3s25.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_h3s25', typeForms.ai_h3s25.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
             </template>
 
             <!-- 云端Seedance 2.6 配置(2026-12-20): 同云端视频中转(), 走 ai_h3s26 队列服务器中转(不占豆包账号)
@@ -2180,7 +2180,7 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
               </div>
-              <div class="fee-hint mt8">按秒计费 {{ powerPrice('ai_h3s26') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 4~30 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_h3s26', typeForms.ai_h3s26.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_h3s26', typeForms.ai_h3s26.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
+              <div class="fee-hint mt8">按秒计费 {{ powerPriceText('ai_h3s26') }} × 成片秒数, 不占豆包账号额度 · 时长 4~30 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_h3s26', typeForms.ai_h3s26.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_h3s26', typeForms.ai_h3s26.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
             </template>
 
             <!-- 云端HappyWan 配置(2026-12-20): 同云端视频中转(), 走 ai_happywan 队列服务器中转(不占豆包账号)
@@ -2254,7 +2254,7 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
               </div>
-              <div class="fee-hint mt8">按秒计费 {{ powerPrice('ai_happywan') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 5~45 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_happywan', typeForms.ai_happywan.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_happywan', typeForms.ai_happywan.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
+              <div class="fee-hint mt8">按秒计费 {{ powerPriceText('ai_happywan') }} × 成片秒数, 不占豆包账号额度 · 时长 5~45 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_happywan', typeForms.ai_happywan.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_happywan', typeForms.ai_happywan.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
             </template>
 
             <!-- 云端PixVerse V7 配置(2026-12-20): 同云端视频中转(), 走 ai_pixverse 队列服务器中转(不占豆包账号)
@@ -2308,7 +2308,7 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
               </div>
-              <div class="fee-hint mt8">按秒计费 {{ powerPrice('ai_pixverse') }} 算力/秒 × 成片秒数, 不占豆包账号额度 · 时长 10~60 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_pixverse', typeForms.ai_pixverse.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_pixverse', typeForms.ai_pixverse.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
+              <div class="fee-hint mt8">按秒计费 {{ powerPriceText('ai_pixverse') }} × 成片秒数, 不占豆包账号额度 · 时长 10~60 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_pixverse', typeForms.ai_pixverse.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_pixverse', typeForms.ai_pixverse.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
             </template>
 
             <!-- 无限量视频专区(2026-12-06): 中转通道, 画面描述+可选参考素材 → 免费档 H3 出片
@@ -4928,7 +4928,7 @@
                   </template>
                 </div>
 
-                <div class="sb-ai-cost"><x-ico n="coin" :s="14"></x-ico>AI 分镜按次计费 {{ powerPrice('sb_ai') }} 算力/次 · 失败自动退款 · 编辑 / 发起视频 / 导出剪映全部免费</div>
+                <div class="sb-ai-cost"><x-ico n="coin" :s="14"></x-ico>AI 分镜按次计费 {{ powerPriceText('sb_ai') }} · 失败自动退款 · 编辑 / 发起视频 / 导出剪映全部免费</div>
                 <template #footer>
                   <button title="上一个操作还在进行中, 等它完成再点" class="btn ghost" @click="sb.aiDlg=false" :disabled="sb.aiBusy">取消</button>
                   <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="sb.aiBusy" @click="sbAiRun">
@@ -5393,32 +5393,32 @@
                   <button class="engsel-opt h3" :class="{on: sb.orchCfg.engine==='h3'}" @click="sb.orchCfg.engine='h3'">
                     <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
                     <span class="eo-bd"><span class="eo-t">Minimax-H3</span>
-                      <span class="eo-d">按次计费 {{ powerPrice('ai_h3') }} 算力/次 · 15 秒成片</span></span>
+                      <span class="eo-d">按次计费 {{ powerPriceText('ai_h3') }} · 15 秒成片</span></span>
                   </button>
                   <button class="engsel-opt h3" :class="{on: sb.orchCfg.engine==='h3s'}" @click="sb.orchCfg.engine='h3s'">
                     <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
                     <span class="eo-bd"><span class="eo-t">云端Seedance 2.0 fast</span>
-                      <span class="eo-d">按次计费 {{ powerPrice('ai_h3s') }} 算力/次 · 15 秒成片</span></span>
+                      <span class="eo-d">按次计费 {{ powerPriceText('ai_h3s') }} · 15 秒成片</span></span>
                   </button>
                   <button class="engsel-opt h3" :class="{on: sb.orchCfg.engine==='h3s25'}" @click="sb.orchCfg.engine='h3s25'">
                     <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
                     <span class="eo-bd"><span class="eo-t">云端Seedance 2.5</span>
-                      <span class="eo-d">按秒计费 {{ powerPrice('ai_h3s25') }} 算力/秒 · 4~15 秒成片</span></span>
+                      <span class="eo-d">按秒计费 {{ powerPriceText('ai_h3s25') }} · 4~15 秒成片</span></span>
                   </button>
                   <button class="engsel-opt h3" :class="{on: sb.orchCfg.engine==='h3s26'}" @click="sb.orchCfg.engine='h3s26'">
                     <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
                     <span class="eo-bd"><span class="eo-t">云端Seedance 2.6</span>
-                      <span class="eo-d">按秒计费 {{ powerPrice('ai_h3s26') }} 算力/秒 · 4~30 秒成片</span></span>
+                      <span class="eo-d">按秒计费 {{ powerPriceText('ai_h3s26') }} · 4~30 秒成片</span></span>
                   </button>
                   <button class="engsel-opt h3" :class="{on: sb.orchCfg.engine==='happywan'}" @click="sb.orchCfg.engine='happywan'">
                     <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
                     <span class="eo-bd"><span class="eo-t">云端HappyWan</span>
-                      <span class="eo-d">按秒计费 {{ powerPrice('ai_happywan') }} 算力/秒 · 5~45 秒成片</span></span>
+                      <span class="eo-d">按秒计费 {{ powerPriceText('ai_happywan') }} · 5~45 秒成片</span></span>
                   </button>
                   <button class="engsel-opt h3" :class="{on: sb.orchCfg.engine==='pixverse'}" @click="sb.orchCfg.engine='pixverse'">
                     <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
                     <span class="eo-bd"><span class="eo-t">云端PixVerse V7</span>
-                      <span class="eo-d">按秒计费 {{ powerPrice('ai_pixverse') }} 算力/秒 · 10~60 秒成片</span></span>
+                      <span class="eo-d">按秒计费 {{ powerPriceText('ai_pixverse') }} · 10~60 秒成片</span></span>
                   </button>
                 </div>
                 <template v-if="sb.orchCfg.engine==='doubao'">
@@ -6251,7 +6251,7 @@
               </div>
               <div class="vhint" style="margin-top:10px">
                 「保存到单集工作台」= 落库到单集工作台, 后续逐镜生成 / 一键成片 / 剪映导出全流程可用(推荐, 这一步不扣算力);
-                「逐镜发布」= 每镜一条独立视频任务, 选豆包(占账号额度)或 Minimax-H3(按次计费 {{ powerPrice('ai_h3') }} 算力/镜),
+                「逐镜发布」= 每镜一条独立视频任务, 选豆包(占账号额度)或 Minimax-H3(按次计费 {{ powerPriceKnown('ai_h3') ? powerPrice('ai_h3') : '见个人中心' }} 算力/镜),
                 云端模型族(Seedance / HappyWan / PixVerse)按秒计费, 出片自动下载到本机 —— <b>实际引擎与金额都在确认弹窗里写清楚</b>。
               </div>
             </div>
@@ -6386,8 +6386,13 @@
           <div class="panel panel-pad mb12">
             <div class="panel-hd"><span class="t">AI 服务单价</span>
               <span class="right">
+                <span class="chip" v-if="power.price_source_text">{{ power.price_source_text }}</span>
+                <span class="chip" v-if="power.price_updated_at">价格更新于 {{ power.price_updated_at }}</span>
                 <button class="lnk" @click="loadPowerSummary(true)"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
               </span>
+            </div>
+            <div class="vhint" style="margin:0 0 8px" v-if="power.price_source_text">
+              这张表就是<b>你实际会扣的价</b>(与代理后台设置完全一致)。代理改完价, 点右上角「刷新」立即生效, 不用重启软件。
             </div>
             <div class="tbl" v-if="(power.types || []).length">
               <div class="tbl-row tbl-hd" style="grid-template-columns: 1.4fr 1fr 1.6fr">
@@ -6396,7 +6401,7 @@
               <div v-for="t in power.types" :key="t.key" class="tbl-row" style="grid-template-columns: 1.4fr 1fr 1.6fr">
                 <span class="c strong">{{ t.name }}</span>
                 <span class="c acc mono">{{ t.price }} {{ t.unit || '算力 / 次' }}</span>
-                <span class="c dim">{{ (t.unit || '').indexOf('秒') >= 0 ? '按秒计费 · 任务失败自动退还' : '按次计费 · 任务失败自动退还' }}</span>
+                <span class="c dim">{{ (t.unit || '').indexOf('秒') >= 0 ? '按秒计费 · 任务失败自动退还' : '按次计费 · 任务失败自动退还' }}<template v-if="powerBaseNote(t)"> · {{ powerBaseNote(t) }}</template></span>
               </div>
             </div>
             <div class="tbl-empty" v-else>{{ power.loading ? '加载中…' : '暂无价格配置' }}</div>
@@ -8757,7 +8762,7 @@
         <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
         <span class="eo-bd">
           <span class="eo-t">Minimax-H3视频</span>
-          <span class="eo-d">服务器中转 · 按次计费 {{ powerPrice('ai_h3') }} 算力/次 · 15 秒成片 · 无需豆包账号</span>
+          <span class="eo-d">服务器中转 · 按次计费 {{ powerPriceText('ai_h3') }} · 15 秒成片 · 无需豆包账号</span>
           <span class="eo-fee" v-if="engSelCost('h3')">{{ engSelCost('h3') }}</span>
         </span>
         <span class="eo-arrow">›</span>
@@ -8766,7 +8771,7 @@
         <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
         <span class="eo-bd">
           <span class="eo-t">云端Seedance 2.0 fast</span>
-          <span class="eo-d">服务器中转 · 按次计费 {{ powerPrice('ai_h3s') }} 算力/次 · 成片 15 秒 · 无需豆包账号</span>
+          <span class="eo-d">服务器中转 · 按次计费 {{ powerPriceText('ai_h3s') }} · 成片 15 秒 · 无需豆包账号</span>
           <span class="eo-fee" v-if="engSelCost('h3s')">{{ engSelCost('h3s') }}</span>
         </span>
         <span class="eo-arrow">›</span>
@@ -8775,7 +8780,7 @@
         <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
         <span class="eo-bd">
           <span class="eo-t">云端Seedance 2.5</span>
-          <span class="eo-d">服务器中转 · 按秒计费 {{ powerPrice('ai_h3s25') }} 算力/秒 · 成片 4~15 秒 · 无需豆包账号</span>
+          <span class="eo-d">服务器中转 · 按秒计费 {{ powerPriceText('ai_h3s25') }} · 成片 4~15 秒 · 无需豆包账号</span>
           <span class="eo-fee" v-if="engSelCost('h3s25')">{{ engSelCost('h3s25') }}</span>
         </span>
         <span class="eo-arrow">›</span>
@@ -8784,7 +8789,7 @@
         <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
         <span class="eo-bd">
           <span class="eo-t">云端Seedance 2.6</span>
-          <span class="eo-d">服务器中转 · 按秒计费 {{ powerPrice('ai_h3s26') }} 算力/秒 · 成片 4~30 秒 · 无需豆包账号</span>
+          <span class="eo-d">服务器中转 · 按秒计费 {{ powerPriceText('ai_h3s26') }} · 成片 4~30 秒 · 无需豆包账号</span>
           <span class="eo-fee" v-if="engSelCost('h3s26')">{{ engSelCost('h3s26') }}</span>
         </span>
         <span class="eo-arrow">›</span>
@@ -8793,7 +8798,7 @@
         <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
         <span class="eo-bd">
           <span class="eo-t">云端HappyWan</span>
-          <span class="eo-d">服务器中转 · 按秒计费 {{ powerPrice('ai_happywan') }} 算力/秒 · 成片 5~45 秒 · 无需豆包账号</span>
+          <span class="eo-d">服务器中转 · 按秒计费 {{ powerPriceText('ai_happywan') }} · 成片 5~45 秒 · 无需豆包账号</span>
           <span class="eo-fee" v-if="engSelCost('happywan')">{{ engSelCost('happywan') }}</span>
         </span>
         <span class="eo-arrow">›</span>
@@ -8802,7 +8807,7 @@
         <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
         <span class="eo-bd">
           <span class="eo-t">云端PixVerse V7</span>
-          <span class="eo-d">服务器中转 · 按秒计费 {{ powerPrice('ai_pixverse') }} 算力/秒 · 成片 10~60 秒 · 无需豆包账号</span>
+          <span class="eo-d">服务器中转 · 按秒计费 {{ powerPriceText('ai_pixverse') }} · 成片 10~60 秒 · 无需豆包账号</span>
           <span class="eo-fee" v-if="engSelCost('pixverse')">{{ engSelCost('pixverse') }}</span>
         </span>
         <span class="eo-arrow">›</span>

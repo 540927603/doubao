@@ -1748,6 +1748,38 @@ const app = createApp({
       })();
       return powerSummaryReq;
     }
+    // 单价文案(2026-12-23 第四十三批): 服务端价没到位时**不写金额**。
+    //   之前这类文案回退到内置兜底价 —— 而那套兜底价正好就是"总后台基准价",
+    //   代理自定义价可能跟它差好几倍 → 客户看到的一直是基准价,
+    //   就以为"代理改了价, 客户端没变化"。宁可写"见个人中心", 也不写一个可能错的数。
+    function powerPriceText(key) {
+      const t = (state.power.types || []).find(x => x.key === key);
+      const v = t ? parseFloat(t.price) : NaN;
+      if (!isFinite(v)) return '单价见个人中心';
+      return v + ' ' + (powerUnit(key) || '算力/次');
+    }
+    // "本次预计消耗"文案(同 powerPriceText 的理由: 价没到就不写金额)
+    function powerEstText(key, qty) {
+      if (!powerPriceKnown(key)) return '以个人中心单价为准';
+      return powerCost(key, qty) + ' 算力';
+    }
+    // 基准价对比(2026-12-23 第四十三批): 代理自定义价 ≠ 总后台基准价时,
+    //   在单价表里标出来, 客户一眼看出"我的价比平台价便宜/贵多少"。
+    function powerBaseNote(t) {
+      if (!t) return '';
+      const b = parseFloat(t.base_price), p = parseFloat(t.price);
+      if (!isFinite(b) || !isFinite(p) || b === p) return '';
+      return '总后台基准 ' + b;
+    }
+    // 个人中心停留时自动刷新生效单价(2026-12-23 第四十三批):
+    //   代理在 /agent 改完价, 客户端一直开着不动时, 之前永远看不到变化
+    //   (只在进页面时拉一次, 还被 60 秒 TTL 挡着)。现在停在个人中心就每 45 秒拉一次, 换页自动停。
+    let powerTimer = null;
+    function powerAutoRefresh(on) {
+      if (powerTimer) { clearInterval(powerTimer); powerTimer = null; }
+      if (!on) return;
+      powerTimer = setInterval(() => { loadPowerSummary(true); }, 45000);
+    }
     // 动态算力单价(2026-11-30): 一律读服务端生效价(后台调价/代理自定义即时跟随), 未加载时回退内置默认值,
     // 杜绝客户端写死单价与后台配置不一致(如云端Seedance 2.0 fast 后台 2.40 而文案仍写 1.6)。
     // 兜底价(2026-12-22 第十七批): 补齐原来缺的 7 项, 并把 ai_h3s 的过期值 1.6 改成现网真实价 2.40。
@@ -5383,6 +5415,8 @@ const app = createApp({
       if (TS_PAGES.includes(state.page) && TS_PAGES.includes(p)) { tsSaveFile(state.page); tsLoadFile(p); }
       assetClose();                    // 「引入素材」浮层别飘到别的页上去
       state.page = p;
+      // 2026-12-23(第四十三批): 停在个人中心时自动刷新生效单价(代理改价后不用重登/不用退页)
+      powerAutoRefresh(p === 'profile');
       // 二级菜单: 进子页自动展开所在分组(用户手动收起后点侧栏其它入口也能看到当前位置)
       const parent = NAV_PARENT[p];
       if (parent && !state.navOpen[parent]) { state.navOpen[parent] = true; navPersist(); }
@@ -5460,7 +5494,9 @@ const app = createApp({
         if (fsgTimer) { clearInterval(fsgTimer); fsgTimer = null; }
         if (p === 'fsg_tasks') fsgTimer = setInterval(() => fsgLoadTasks(), 3000);
       }
-      else if (p === 'profile') { loadPowerSummary(); loadPowerLogs(); loadXcdhSub(true); }
+      // 2026-12-23(第四十三批): 进个人中心**强制**拉最新生效单价 —— 原来不 force,
+      //   60 秒 TTL 内进页面拿到的还是旧价, 代理刚改完价客户切进来看到的仍是旧数字。
+      else if (p === 'profile') { loadPowerSummary(true); loadPowerLogs(); loadXcdhSub(true); }
       else if (p === 'remake') { rkxEnter(); }
       // 2026-11-05(无限画布): 拉配置 + 绑定全局指针监听
       // 2026-11-06(流程收口): 空画布不再自动铺镜头, 先弹「新建画布」命名创建
@@ -14695,7 +14731,11 @@ const app = createApp({
     // 云端按秒计费模型的"本次预计消耗"(2026-12-21 审查 B4): 原来只写单价,
     //   客户不知道这一单一共要花多少算力。这里按当前选中的秒数算出来。
     function ljEstCost(type, seconds) {
-      const price = Number(powerPrice(type)) || 0;
+      // 2026-12-23(第四十三批): 只认服务端价, 不用内置兜底价(兜底价 = 总后台基准价,
+      //   代理自定义价可能差好几倍 → 拿兜底价算"本次预计消耗"就是在骗客户)。
+      //   服务端价没到位 → 返回空串, 模板那一行 v-if 直接不显示。
+      const _t = (state.power.types || []).find(x => x.key === type);
+      const price = _t ? (Number(_t.price) || 0) : 0;
       const sec = Number(seconds) || 0;
       if (!price || !sec) return '';
       return String(Math.round(price * sec * 100) / 100);
@@ -15472,6 +15512,8 @@ const app = createApp({
              cvRatioOpts: CV_RATIO_OPTS, sbRatioLocked, sbRatioCn, sbRatioLockTip,
              rbCanvasSubmit, rbCanvasTick, rbOptRun, loadRbTasks,
              loadPowerSummary, loadPowerLogs, powerLogReset, powerBizText, powerAiText, powerPrice,
+             // 2026-12-23(第四十三批): 单价文案(价没到不写金额) / 基准价对比 / 个人中心自动刷新
+             powerPriceText, powerEstText, powerBaseNote, powerAutoRefresh,
              // 2026-12-20: 云端视频模型族(时长档位下拉/统一取值)
              ljDurOpts, ljIs, ljDur, ljUnit, LJ_ENG,
              rkxLoading, rkxStageText, rkxFramePct, rkxElapsedText, rkxHistRows, rkxHistPages,
