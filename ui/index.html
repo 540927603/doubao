@@ -1029,7 +1029,7 @@
         <template v-for="n in navVisible" :key="n.key">
           <!-- 分组(带 children): 标题 + 可展开子菜单 -->
           <template v-if="n.children">
-            <div class="nav-i nav-grp" :class="{open: navOpen[n.key], hasOn: groupHasOn(n), solo: n.solo}" @click="toggleGroup(n.key)">
+            <div class="nav-i nav-grp" :class="{open: navOpen[n.key], hasOn: groupHasOn(n), solo: n.solo}" @click="navGroupClick(n)">
               <span class="ico"><x-ico :n="n.ico" :s="17"></x-ico></span><span class="lb">{{ navLabel(n.label) }}</span>
               <span class="chev"><x-ico n="chev" :s="14"></x-ico></span>
             </div>
@@ -1078,6 +1078,9 @@
           <button class="btn sm" title="日志文件夹" @click="openLogFolder"><x-ico n="folder" :s="14"></x-ico>日志文件夹</button>
           <button class="btn sm" title="退出登录" @click="doLogout"><x-ico n="logout" :s="14"></x-ico>退出登录</button>
         </div>
+        <button class="btn sm" @click="pickDownloadDir"
+                :title="'下载目录: ' + (dlDir || '默认目录')">
+          <x-ico n="folder" :s="14"></x-ico>下载目录</button>
         <button class="btn sm" @click="openRedeem"><x-ico n="gem" :s="14"></x-ico>卡密</button>
       </header>
 
@@ -1198,10 +1201,15 @@
               <button title="正在等扫码, 等一下" class="btn primary" :disabled="qrLoading" @click="startQrLogin">
                 <span v-if="qrLoading" class="spin"></span><x-ico v-else n="smartphone" :s="15"></x-ico>{{ qrLoading ? '等待扫码…' : '扫码登录' }}
               </button>
+              <button title="弹出一个浏览器窗口, 在里面正常登录豆包; 登录成功后窗口会收起到任务栏(不关, 后续对话要用它)"
+                      class="btn" :disabled="blLoading" @click="startBrowserLogin">
+                <span v-if="blLoading" class="spin"></span><x-ico v-else n="play" :s="15"></x-ico>{{ blLoading ? '浏览器登录中…' : '浏览器登录' }}
+              </button>
               <button class="btn" @click="cookieDlg=true"><x-ico n="cookie" :s="15"></x-ico>导入 Cookie</button>
               <span class="spacer"></span>
               <button class="btn sm" @click="loadAccounts"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
             </div>
+            <div class="vhint mt8" v-if="blMsg">{{ blMsg }}</div>
           </div>
           <div class="panel panel-pad">
             <div class="panel-hd"><span class="t">账号列表</span>
@@ -1227,6 +1235,9 @@
                 <span class="c dim">{{ fmtTime(row.saved_at) }}</span>
                 <span class="c acts">
                   <button class="lnk" @click="openAccount(row.key)">打开浏览器</button>
+                  <button class="lnk" v-if="row.login_mode==='browser'"
+                          title="浏览器登录的账号: 登录后那个 Chrome 被收起到任务栏了, 点这里把它叫回来继续对话"
+                          @click="showLoginBrowser(row.key)">显示浏览器</button>
                   <button class="lnk" :class="{ok: row.on_screen}" @click="toggleAccountScreen(row.key)">
                     {{ row.on_screen ? '收回屏幕' : '调到屏幕' }}
                   </button>
@@ -5390,7 +5401,7 @@
             <div class="seg mt8">
               <button class="seg-i" :class="{on: manga.tab==='novel'}" @click="manga.tab='novel'">📖 写小说</button>
               <button class="seg-i" :class="{on: manga.tab==='works'}" @click="manga.tab='works'; mnWorks()">🎬 漫剧作品</button>
-              <button class="seg-i" :class="{on: manga.tab==='lib'}" @click="manga.tab='lib'; mnLib()">🗂 剧本资产库</button>
+              <button class="seg-i" :class="{on: manga.tab==='lib'}" @click="manga.tab='lib'; mnLibWorks(); mnLib()">🗂 剧本资产库</button>
             </div>
             <!-- 「现在该做什么」(2026-12-21 第八批): 原来 7 张卡横排在页首, 份量比任何实际按钮都重,
                  客户得自己扫一遍判断下一步该点哪。这里直接给结论 + 一个直达按钮。 -->
@@ -5632,7 +5643,7 @@
           <template v-else>
             <div class="panel panel-pad">
               <div class="panel-hd"><span class="t">剧本资产库</span>
-                <span class="sub">角色 / 场景 / 道具跨作品复用 · 分镜作品资产可一键收藏进来 · 发起视频时自动挂参考图</span>
+                <span class="sub">先选剧本 → 看/改这个剧本的参考图与资产 · 角色/场景/道具跨作品复用 · 发起视频时自动挂参考图</span>
                 <span class="right">
                   <button class="btn sm" @click="mnLib"><x-ico n="refresh" :s="14"></x-ico>刷新</button>
                   <button class="btn sm" @click="mnLibPullOpen"><x-ico n="download" :s="13"></x-ico>从作品收藏</button>
@@ -5655,6 +5666,32 @@
                 <input class="inp" style="width:220px" v-model="manga.libSearch"
                        placeholder="按名称/描述搜索" @keyup.enter="mnLib" @change="mnLib">
               </div>
+              <div style="display:flex;gap:14px;align-items:flex-start;margin-top:10px">
+                <!-- 左栏: 剧本 / 作品列表(2026-12-23 第三十三批) -->
+                <div style="width:236px;flex:0 0 236px;max-height:560px;overflow:auto;border-right:1px solid var(--line);padding-right:10px">
+                  <div style="font-size:12px;opacity:.65;margin-bottom:6px">剧本 / 作品</div>
+                  <div :style="libWorkStyle('')" @click="mnLibPickWork('')">
+                    <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">全部素材</span>
+                    <span style="opacity:.55">{{ manga.libAllCount || 0 }}</span>
+                  </div>
+                  <div :style="libWorkStyle('none')" @click="mnLibPickWork('none')">
+                    <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">未归档</span>
+                    <span style="opacity:.55">{{ manga.libNoneCount || 0 }}</span>
+                  </div>
+                  <div v-for="w in manga.libWorks" :key="w.key" :style="libWorkStyle(w.key)"
+                       @click="mnLibPickWork(w.key)" :title="w.title">
+                    <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ w.title }}</span>
+                    <span style="opacity:.55">{{ w.count }}</span>
+                  </div>
+                  <div class="tbl-empty" style="padding:10px 4px;text-align:left" v-if="!manga.libWorks.length">
+                    还没有带资产的剧本 · 先到「剧本分镜」建一个作品, 再把它的资产收藏进来
+                  </div>
+                </div>
+                <!-- 右栏: 当前剧本的素材 -->
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:12.5px;opacity:.75;margin-bottom:6px">
+                    当前剧本: <b>{{ libWorkName() }}</b> · {{ manga.libRows.length }} 条素材
+                  </div>
               <div class="tbl-empty" v-if="manga.libLoading">素材加载中…</div>
               <div class="tbl-empty" v-else-if="!manga.libRows.length && (manga.libSearch || '').trim()">没有匹配「{{ manga.libSearch }}」的素材
                 <button class="lnk" style="margin-left:6px" @click="manga.libSearch=''; mnLib()">清空关键词</button></div>
@@ -5679,6 +5716,8 @@
                       <button class="lnk danger" @click="mnLibDel(a)">删除</button>
                     </div>
                   </div>
+                </div>
+              </div>
                 </div>
               </div>
             </div>

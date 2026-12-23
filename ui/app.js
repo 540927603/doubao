@@ -550,6 +550,8 @@ const app = createApp({
       redeemDlg: false, cardCode: '',
       pwdDlg: false,
       pwdForm: { old: '', n1: '', n2: '' },
+      // 2026-12-23(第三十三批): 下载目录(客户在「卡密」旁边改, 存本地, 重开还在)
+      dlDir: '',
       // agent_code(2026-12-21 多租户隔离): 登录页可手填代理码 ——
       // 安装包丢品牌时靠它自报归属代理; 带品牌的专属包不显示这个输入框。
       loginForm: { username: '', password: '', agent_code: '' },
@@ -780,6 +782,9 @@ const app = createApp({
         presets: [], presetsLoading: false,
         // ── 剧本资产库 ──
         libRows: [], libKind: '', libSearch: '', libLoading: false,
+        // 2026-12-23(第三十三批): 剧本资产库按剧本分组 —— libWork=当前选中的剧本
+        //   (''=全部 / 'none'=未归档 / 'sb:12'=某个分镜作品), libWorks=剧本清单
+        libWork: '', libWorks: [], libAllCount: 0, libNoneCount: 0,
         libSel: {},             // 素材库多选导入: 勾选 id→true(2026-11-26)
         libToProjDlg: false, libToProjRows: [], libToProjLoading: false,
         libToProjSaving: false, libToProj: 0,
@@ -1124,6 +1129,8 @@ const app = createApp({
       // 任务失败详情弹窗(2026-11-12): 一句话总结 + 豆包回复 + 错误全文 + 链路时间线
       failDlg: false, failRow: null, failChain: [], failChainLoading: false, failCopying: false,
       qrDlg: false, qrImg: '', qrStage: 'loading', qrMsg: '', qrLoading: false,
+      // 2026-12-23(第三十三批): 浏览器登录豆包账号(RB 式, 登录完 Chrome 收起到任务栏)
+      blLoading: false, blMsg: '',
       qrWaitSec: 0,              // 等二维码已等秒数(qr_wait 进度, 2026-11-04)
       qrJobRunning: false,       // 扫码登录任务在引擎侧进行中(防重复点击排队, 2026-11-03)
       cookieDlg: false, cookieForm: { name: '', user_agent: '', json: '' },
@@ -1572,6 +1579,25 @@ const app = createApp({
     function tutNext() { if (state.tutStep < state.tutSteps.length - 1) state.tutStep++; }
     function openMonitor() {
       callApi('open_monitor').then(r => { if (!r.ok) toast(r.msg || '打开监控窗口失败', 'error'); });
+    }
+    // 2026-12-23(第三十三批): 下载目录 —— 客户点「卡密」旁边的「下载目录」弹文件夹选择,
+    //   选完存到本地配置, 下次开 EXE 不用再改一次。
+    async function pickDownloadDir() {
+      const r = await callApi('app_download_dir_pick');
+      if (!r.ok) {
+        const m = String(r.msg || '');
+        if (m.indexOf('未选择') >= 0) toast('没有选择目录, 下载路径保持不变', 'warn');
+        else toast(m || '选择失败', 'error');
+        return;
+      }
+      state.dlDir = (r.data && r.data.path) || '';
+      toast(r.msg || '下载目录已改', 'success');
+    }
+    async function loadDownloadDir() {
+      try {
+        const r = await callApi('app_download_dir');
+        if (r.ok) state.dlDir = (r.data && r.data.path) || '';
+      } catch (e) { /* 读不到不影响主流程 */ }
     }
     function openLogFolder() {
       callApi('open_log_folder').then(r => {
@@ -4570,6 +4596,19 @@ const app = createApp({
       state.navOpen[key] = state.navOpen[key] === false;
       navPersist();
     }
+    // 2026-12-23(第三十三批): 点分组标题(旗舰组) → 照旧展开/收起, 同时进这个组的首页。
+    //   原来点「短剧/漫剧制作」只展开菜单, 底下页面还停在「剧本资产库」页签上,
+    //   客户看着就是"两个菜单点出来一模一样"。
+    function navGroupClick(n) {
+      if (!n) return;
+      const first = (n.children && n.children[0]) || null;
+      if (n.solo && first) {
+        toggleGroup(n.key);
+        goPage(first.key);
+        return;
+      }
+      toggleGroup(n.key);
+    }
     // 分组内是否有当前页(高亮分组标题, 子页藏起来也能看出归属)
     function groupHasOn(n) {
       return !!(n.children && n.children.some(c => c.key === state.page));
@@ -5284,6 +5323,10 @@ const app = createApp({
       if (p === 'sb_series') sbSeriesOvLoad();
       // 剧本资产库: 跳到短剧/漫剧页的「剧本资产库」子页(独立菜单 → 同页不同 tab)
       if (p === 'manga_lib') { state.manga.tab = 'lib'; state.page = 'manga'; return; }
+      // 2026-12-23(第三十三批): 「短剧/漫剧制作」和「剧本资产库」是同一页的两个子页签。
+      //   从别的页面进来时必须把页签拨回默认(写小说) —— 否则点「短剧/漫剧制作」
+      //   看到的还是上次的「剧本资产库」页签, 客户反馈"两个菜单点出来一模一样"。
+      if (p === 'manga') { state.manga.tab = 'novel'; }
       // 2026-12-13: RB工作流 —— 平台页带入该平台, 拉账号/模型/开关
       if (p && p.indexOf('rb_') === 0) {
         const plat = RB_PLATFORM_PAGE[p] || '';
@@ -13152,23 +13195,55 @@ const app = createApp({
         });
     }
     // ── 剧本资产库(lib_assets, 与 sb_assets 双向打通) ──
+    // 2026-12-23(第三十三批): 改成「先选剧本 → 看/改这个剧本的参考图与资产」
     async function mnLib() {
       const mg = state.manga;
       mg.libLoading = true;
-      const r = await callApi('al_list', mg.libKind || '', mg.libSearch || '');
+      const r = await callApi('al_list', mg.libKind || '', mg.libSearch || '',
+                              mg.libWork || '');
       mg.libLoading = false;
       if (!r.ok) return;
       mg.libRows = (r.data && r.data.list) || [];
       // 缩略图复用 sb.thumbs 缓存(同 read_image_dataurl 链路, 不另起一套)
       mg.libRows.forEach(a => { if (a.image_path) sbThumb(a.image_path); });
     }
+    // 拉剧本清单(分镜作品 + 库里已有归属的分组)
+    async function mnLibWorks() {
+      const mg = state.manga;
+      const r = await callApi('al_works');
+      if (!r.ok) return;
+      mg.libWorks = (r.data && r.data.list) || [];
+      mg.libAllCount = Number((r.data && r.data.total) || 0);
+      mg.libNoneCount = Number((r.data && r.data.none) || 0);
+    }
+    // 选剧本
+    function mnLibPickWork(key) {
+      state.manga.libWork = String(key || '');
+      mnLib();
+    }
+    function libWorkStyle(k) {
+      return 'display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:7px;'
+        + 'cursor:pointer;font-size:12.5px;line-height:1.45;'
+        + (state.manga.libWork === k
+            ? 'background:rgba(255,255,255,.10);font-weight:600;' : '');
+    }
+    function libWorkName() {
+      const mg = state.manga;
+      if (!mg.libWork) return '全部素材';
+      if (mg.libWork === 'none') return '未归档';
+      const w = (mg.libWorks || []).find(x => x.key === mg.libWork);
+      return w ? (w.title || '未命名剧本') : '当前剧本';
+    }
     function mnLibOpen(a) {
       state.manga.libForm = a
         ? { id: a.id, kind: a.kind || 'role', name: a.name || '',
             description: a.description || '', visual_prompt: a.visual_prompt || '',
-            image_path: a.image_path || '' }
+            image_path: a.image_path || '', work: a.work_key || '' }
         : { id: 0, kind: state.manga.libKind || 'role', name: '',
-            description: '', visual_prompt: '', image_path: '' };
+            description: '', visual_prompt: '', image_path: '',
+            // 新增素材默认归到当前选中的剧本(第三十三批)
+            work: (state.manga.libWork && state.manga.libWork !== 'none')
+                    ? state.manga.libWork : '' };
       state.manga.libDlg = true;
     }
     async function mnLibSave() {
@@ -13178,9 +13253,9 @@ const app = createApp({
       const r = f.id
         ? await callApi('al_update', f.id, { kind: f.kind, name: f.name.trim(),
             description: f.description || '', visual_prompt: f.visual_prompt || '',
-            image_path: f.image_path || '' })
+            image_path: f.image_path || '', work: f.work || '' })
         : await callApi('al_save', f.kind, f.name.trim(), f.description || '',
-            f.visual_prompt || '', f.image_path || '');
+            f.visual_prompt || '', f.image_path || '', f.work || '');
       state.manga.libSaving = false;
       if (!r.ok) return toast(r.msg || '保存失败', 'error');
       state.manga.libDlg = false;
@@ -13272,6 +13347,10 @@ const app = createApp({
       if (!r.ok) return toast(r.msg || '收藏失败', 'error');
       state.manga.libPullDlg = false;
       toast('已收藏 ' + ((r.data && r.data.count) || 0) + ' 条素材到剧本资产库', 'success');
+      // 收藏完直接切到那个剧本(客户"点进剧本看它的资产"的直觉)
+      const wk = String((r.data && r.data.work) || '');
+      if (wk) state.manga.libWork = wk;
+      mnLibWorks();
       mnLib();
     }
     // 素材库多选 → 导入分镜作品(2026-11-26): 点卡片勾选, 再选目标作品落库
@@ -14215,6 +14294,32 @@ const app = createApp({
       if (r.ok) { toast('已删除', 'success'); loadAccounts(); }
       else toast(r.msg || '删除失败', 'error');
     }
+    // 2026-12-23(第三十三批): 浏览器登录豆包账号 —— 弹一个 Chrome 窗口让客户自己登录,
+    //   登录成功后窗口收起到任务栏(不关), 豆包对话要用它。
+    async function startBrowserLogin() {
+      if (state.blLoading) return toast('浏览器登录正在进行中, 请在弹出的窗口里完成登录', 'warn');
+      state.blLoading = true;
+      state.blMsg = '正在打开浏览器…';
+      try {
+        const r = await callApi('doubao_browser_login', 300);
+        if (!r.ok) {
+          state.blMsg = '';
+          toast(r.msg || '浏览器登录失败', 'error');
+          return;
+        }
+        state.blMsg = '';
+        toast(r.msg || '登录成功 · 浏览器已收起到任务栏', 'success');
+        loadAccounts();
+      } finally {
+        state.blLoading = false;
+      }
+    }
+    // 把收起来的浏览器叫回屏幕(继续跟豆包对话)
+    async function showLoginBrowser(key) {
+      const r = await callApi('doubao_show_login_browser', key);
+      if (!r.ok) return toast(r.msg || '没能把浏览器叫回来', 'error');
+      toast(r.msg || '浏览器已叫回屏幕', 'success');
+    }
     function startQrLogin() {
       // 防排队风暴(2026-11-03 慢机实测): 引擎侧扫码任务是单线程序列, 弹窗开着/
       // 加载中再点「扫码登录」只会往队列里再压一个 420s 的任务, 全部排队超时。
@@ -14652,6 +14757,9 @@ const app = createApp({
         state.updateDlg = false;
         state.updating = false;
         state.upPhase = 'idle';
+      } else if (ev.event === 'doubao_bl') {
+        const p = ev.payload || {};
+        state.blMsg = String(p.msg || '');
       } else if (ev.event === 'doubao_qr') {
         const p = ev.payload || {};
         if (p.stage === 'ready' && p.qr) { state.qrStage = 'ready'; state.qrImg = p.qr; state.qrWaitSec = 0; }
@@ -14869,6 +14977,8 @@ const app = createApp({
         const b = await callApi('get_brand');
         if (b.ok) absorbBrand(b.data);
       } catch (e) { /* 品牌加载失败不阻断会话恢复 */ }
+      // 2026-12-23(第三十三批): 读一下当前下载目录(按钮 title 上显示)
+      loadDownloadDir();
       // 会话恢复(2026-11-26): get_state 桥未就绪超 3s 或调用异常时 callApi 返回
       // ok:false, 此前静默跳过 → 明明有本地会话却停在登录页让用户重输账号密码
       // (升级后冷启动复现)。失败按 1s 间隔重试, 最多 12s; 真未登录/被踢(ok:true
@@ -15081,7 +15191,9 @@ const app = createApp({
              toast, toastIcon, toastIcoName, doLogin, doRegister, doLogout, doRedeem, doChangePwd, refreshMe,
              backToLogin, openRedeem, doUpdate, updateOpenInstaller, updateOpenFolder, retryUpdate, exportDiagnose, openTutorial, tutPrev, tutNext, goPage,
              toggleGroup, groupHasOn, navOn,
-             openMonitor, openLogFolder, openAccount, accStatus, accHealthTip, toggleAccountScreen, toggleAccountFull, loadAccounts,
+             openMonitor, openLogFolder, pickDownloadDir, loadDownloadDir,
+             startBrowserLogin, showLoginBrowser,
+             openAccount, accStatus, accHealthTip, toggleAccountScreen, toggleAccountFull, loadAccounts,
              captchaConfirm, captchaClose, captchaRetract,
              // fsg(豆包飞书账号)模块
              fsgCall, fsgEnter, fsgLoadAccounts, fsgLoadTasks, fsgLoadSettings,
@@ -15290,6 +15402,7 @@ const app = createApp({
              mnFlowSteps, mnGlossary, mnGoSb, mnGoSplit,
              mnWorks, mnWorksOpen, mnWorksDel,
              mnLib, mnLibOpen, mnLibSave, mnLibDel, mnLibImg,
+             mnLibWorks, mnLibPickWork, libWorkStyle, libWorkName,
              mnLibToggle, mnLibSelCount, mnLibToProjOpen, mnLibToProjGo,
              mnLibImport, mnLibPullOpen, mnLibPull,
              mnLibImgTodo, mnLibGenOne, mnLibGenAll,

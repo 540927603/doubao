@@ -38,10 +38,17 @@ CREATE TABLE IF NOT EXISTS lib_assets (
     image_path  TEXT NOT NULL DEFAULT '',      -- 统一管理在 data/library/
     img_task_id INTEGER NOT NULL DEFAULT 0,    -- 基准图在途任务 id(防重复入队/重复扣算力)
     source      TEXT NOT NULL DEFAULT 'manual',
+    -- 所属剧本/作品(2026-12-23 第三十三批): 客户要"先选剧本, 再看这个剧本的资产"
+    work_id     INTEGER NOT NULL DEFAULT 0,   -- 0=未归档
+    work_kind   TEXT NOT NULL DEFAULT '',     -- sb=分镜作品 / script=剧本 / manga=漫剧作品
+    work_title  TEXT NOT NULL DEFAULT '',     -- 冗余存一份标题(作品改名后仍看得懂)
     created_at  INTEGER NOT NULL DEFAULT 0,
     updated_at  INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_lib_assets ON lib_assets(kind, name);
+-- 注: work_kind/work_id 的索引**不能**写在这里 —— 老库里这两列是 _migrate
+--   里 ALTER 补的, executescript(SCHEMA) 先跑就会报"no such column"。
+--   索引在 _migrate 补完列之后再建。
 """
 
 
@@ -73,6 +80,20 @@ class AssetLibrary:
                           " INTEGER NOT NULL DEFAULT 0")
             except Exception:  # noqa: BLE001 列已存在
                 pass
+            # 2026-12-23(第三十三批): 素材归属到具体剧本/作品
+            for _c, _d in (('work_id', ' INTEGER NOT NULL DEFAULT 0'),
+                           ('work_kind', " TEXT NOT NULL DEFAULT ''"),
+                           ('work_title', " TEXT NOT NULL DEFAULT ''")):
+                try:
+                    c.execute('ALTER TABLE lib_assets ADD COLUMN %s%s' % (_c, _d))
+                except Exception:  # noqa: BLE001 列已存在
+                    pass
+            # 列补齐之后再建索引(见 SCHEMA 里的说明)
+            try:
+                c.execute('CREATE INDEX IF NOT EXISTS idx_lib_assets_work'
+                          ' ON lib_assets(work_kind, work_id)')
+            except Exception:  # noqa: BLE001
+                pass
 
     # ── 图片入库: 复制进 data/library/ 统一管理, 返回新路径 ──
     def _absorb_image(self, path: str) -> str:
@@ -98,7 +119,9 @@ class AssetLibrary:
             return p   # 拷不走就引用原路径, 功能不瘫
 
     # ══════════ CRUD(JingpinAI assetLibrary:listAll/upsert/delete 同面) ══════════
-    def list_all(self, kind: str = '', search: str = '', limit: int = 200) -> list:
+    def list_all(self, kind: str = '', search: str = '', limit: int = 200,
+                 work: str = '') -> list:
+        """素材列表。work: ''=全部 / 'none'=未归档 / 'sb:12'=某个剧本(分镜作品)。"""
         with self._conn() as c:
             where, args = [], []
             if kind in KINDS:
@@ -108,6 +131,13 @@ class AssetLibrary:
             if q:
                 where.append('(name LIKE ? OR description LIKE ?)')
                 args += ['%%%s%%' % q, '%%%s%%' % q]
+            w = str(work or '').strip()
+            if w == 'none':
+                where.append('work_id=0')
+            elif w:
+                wk, _, wid = w.partition(':')
+                where.append('work_kind=? AND work_id=?')
+                args += [wk, int(wid or 0)]
             rows = c.execute(
                 'SELECT * FROM lib_assets%s ORDER BY updated_at DESC, id DESC LIMIT ?'
                 % (' WHERE ' + ' AND '.join(where) if where else ''),
@@ -116,8 +146,13 @@ class AssetLibrary:
 
     def upsert(self, asset_id: int = 0, kind: str = 'role', name: str = '',
                description: str = '', visual_prompt: str = '',
-               image_path: str = '', source: str = 'manual') -> int:
-        """新增/编辑一条素材; image_path 非空时复制入库统一管理。"""
+               image_path: str = '', source: str = 'manual',
+               work_id: int = 0, work_kind: str = '',
+               work_title: str = '') -> int:
+        """新增/编辑一条素材; image_path 非空时复制入库统一管理。
+
+        work_id/work_kind/work_title: 归属的剧本/作品(2026-12-23 第三十三批)。
+        """
         kind = kind if kind in KINDS else 'role'
         source = source if source in SOURCES else 'manual'
         name = str(name or '').strip()[:MAX_NAME]
@@ -136,8 +171,11 @@ class AssetLibrary:
                     else (old['image_path'] or '')
                 c.execute(
                     'UPDATE lib_assets SET kind=?, name=?, description=?,'
-                    ' visual_prompt=?, image_path=?, updated_at=? WHERE id=?',
-                    (kind, name, description, visual_prompt, img, now, int(asset_id)))
+                    ' visual_prompt=?, image_path=?, work_id=?, work_kind=?,'
+                    ' work_title=?, updated_at=? WHERE id=?',
+                    (kind, name, description, visual_prompt, img,
+                     int(work_id or 0), str(work_kind or ''),
+                     str(work_title or '')[:MAX_NAME], now, int(asset_id)))
                 return int(asset_id)
             n = c.execute('SELECT COUNT(*) FROM lib_assets').fetchone()[0]
             if n >= MAX_ASSETS:
@@ -145,9 +183,30 @@ class AssetLibrary:
             img = self._absorb_image(image_path)
             cur = c.execute(
                 'INSERT INTO lib_assets(kind, name, description, visual_prompt,'
-                ' image_path, source, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)',
-                (kind, name, description, visual_prompt, img, source, now, now))
+                ' image_path, source, work_id, work_kind, work_title,'
+                ' created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                (kind, name, description, visual_prompt, img, source,
+                 int(work_id or 0), str(work_kind or ''),
+                 str(work_title or '')[:MAX_NAME], now, now))
             return int(cur.lastrowid)
+
+    def count_by_work(self, work_kind: str, work_id: int) -> int:
+        """某个剧本名下已归档的素材条数。"""
+        with self._conn() as c:
+            r = c.execute('SELECT COUNT(*) FROM lib_assets'
+                          ' WHERE work_kind=? AND work_id=?',
+                          (str(work_kind or ''), int(work_id or 0))).fetchone()
+            return int(r[0] or 0)
+
+    def work_groups(self) -> list:
+        """库里已出现的剧本分组(按素材数倒序)。"""
+        with self._conn() as c:
+            rows = c.execute(
+                'SELECT work_kind, work_id, MAX(work_title) AS work_title,'
+                ' COUNT(*) AS cnt FROM lib_assets WHERE work_id<>0'
+                ' GROUP BY work_kind, work_id ORDER BY cnt DESC, work_id DESC'
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     # ══════════ 基准图异步任务(2026-12-22 第二十一批) ══════════
     @property
@@ -229,7 +288,8 @@ class AssetLibrary:
             return dict(r) if r else None
 
     # ══════════ 双向打通 ══════════
-    def save_from_sb_asset(self, sb_asset: dict) -> int:
+    def save_from_sb_asset(self, sb_asset: dict, work_id: int = 0,
+                           work_title: str = '') -> int:
         """项目资产 → 素材库收藏(source=sb)。sb_asset 是 sb_assets 行 dict。"""
         return self.upsert(
             kind=str(sb_asset.get('kind') or 'role'),
@@ -237,7 +297,8 @@ class AssetLibrary:
             description=str(sb_asset.get('description') or ''),
             visual_prompt=str(sb_asset.get('visual_prompt') or ''),
             image_path=str(sb_asset.get('image_path') or ''),
-            source='sb')
+            source='sb', work_id=int(work_id or 0), work_kind='sb',
+            work_title=str(work_title or ''))
 
     def save_image(self, kind: str, name: str, image_path: str,
                    description: str = '', visual_prompt: str = '',

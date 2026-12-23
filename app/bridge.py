@@ -1520,6 +1520,49 @@ class Bridge:
                           + logcenter.logs_dir()})
         return self._call(run)
 
+    # ── 下载目录(2026-12-23 第三十三批) ──
+    #   客户在右上角「卡密」旁边点「下载目录」→ 弹系统文件夹选择框 → 选完存本地,
+    #   下次开 EXE 不用再改一次。默认还是原来的 %LOCALAPPDATA%\doubaoClient\downloads。
+    def app_download_dir(self) -> dict:
+        def run():
+            return {'ok': True, 'msg': '', 'data': {
+                'path': paths.downloads_dir(),
+                'custom': bool(paths.get_download_dir()),
+                'default': paths.default_downloads_dir()}}
+        return self._call(run)
+
+    def app_download_dir_pick(self) -> dict:
+        """弹文件夹选择框; 客户选完立刻生效并记住(下次开 EXE 还在)。"""
+        def run():
+            import webview
+            if self._window is None:
+                return {'ok': False, 'msg': '窗口还没准备好, 稍后再试'}
+            try:
+                res = self._window.create_file_dialog(webview.FOLDER_DIALOG)
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': '打开文件夹选择失败: %s' % str(e)[:120]}
+            p = ''
+            if res:
+                p = str(res[0] if isinstance(res, (list, tuple)) else res).strip()
+            if not p:
+                return {'ok': False, 'msg': '未选择目录, 下载路径没改',
+                        'data': {'path': paths.downloads_dir()}}
+            paths.set_download_dir(p)
+            bridge_log('下载目录已改为: %s' % p)
+            return {'ok': True, 'msg': '下载目录已改为: %s' % p,
+                    'data': {'path': paths.downloads_dir(), 'custom': True,
+                             'default': paths.default_downloads_dir()}}
+        return self._call(run)
+
+    def app_download_dir_reset(self) -> dict:
+        def run():
+            paths.set_download_dir('')
+            bridge_log('下载目录已恢复默认: %s' % paths.downloads_dir())
+            return {'ok': True, 'msg': '已恢复默认下载目录',
+                    'data': {'path': paths.downloads_dir(), 'custom': False,
+                             'default': paths.default_downloads_dir()}}
+        return self._call(run)
+
     def export_diagnose(self) -> dict:
         """一键导出诊断包(logs/*.log + crash.log 打 zip, 升级失败/任何异常都靠它取证)。
         导出后自动打开所在目录, 用户直接把 zip 发回给代理/开发即可排查。"""
@@ -1675,6 +1718,51 @@ class Bridge:
             shots = self._engine.snapshot_all()
             return {'ok': True, 'data': {'shots': shots,
                                          'on_screen': self._scratch_on_screen}}
+        return self._call(run)
+
+    def doubao_browser_login(self, timeout: int = 300) -> dict:
+        """浏览器登录豆包账号(RB 式, 2026-12-23 第三十三批)。
+
+        弹一个真正的 Chrome 窗口到豆包登录页, 客户在窗口里正常登录(账号密码 /
+        抖音 / 手机扫码都行)。登录成功后 **Chrome 不关, 只收起到任务栏** ——
+        豆包后续的对话要用这个已登录的浏览器(用户 2026-12-23 明确要求)。
+        """
+        def run():
+            if not self._qr_gate.acquire(blocking=False):
+                return {'ok': False,
+                        'msg': '已有登录在进行中, 请先完成或等 1~2 分钟后再试'}
+            try:
+                self._qr_active = True
+                self._push('doubao_bl', {'stage': 'opening',
+                                         'msg': '正在打开浏览器…'})
+                data = self._engine.browser_login(
+                    timeout=int(timeout or 300),
+                    on_status=lambda t: self._push('doubao_bl', {'stage': 'waiting',
+                                                                 'msg': str(t or '')}))
+                # 登录用的 Chrome 要留着给对话用 → 不自动回收 scratch
+                self._scratch_pinned = True
+                self._push('doubao_bl', {'stage': 'done',
+                                         'msg': '登录成功 · 浏览器已收起到任务栏'})
+                # 账号自己的窗口也预热(豆包自动对话走它)
+                threading.Thread(target=self._warm_open_account, args=(data.get('key'),),
+                                 name='t15-bl-warmopen', daemon=True).start()
+                return {'ok': True,
+                        'msg': '登录成功 · 浏览器已收起到任务栏(对话要用它, 别关)',
+                        'data': data}
+            except Exception as e:  # noqa: BLE001 登录失败/超时 → 可读提示
+                return {'ok': False, 'msg': str(e)[:200]}
+            finally:
+                self._qr_active = False
+                self._qr_gate.release()
+        return self._call(run)
+
+    def doubao_show_login_browser(self, key: str) -> dict:
+        """把浏览器登录时收起来的 Chrome 叫回屏幕(继续跟豆包对话)。"""
+        def run():
+            r = self._engine.show_login_browser(str(key or ''))
+            if not r.get('ok'):
+                return {'ok': False, 'msg': r.get('msg') or '没能把浏览器叫回来'}
+            return {'ok': True, 'msg': '浏览器已叫回屏幕, 可以直接跟豆包对话'}
         return self._call(run)
 
     def doubao_import_login(self, cookie_json: str, user_agent: str = '', name: str = '') -> dict:
@@ -7007,33 +7095,115 @@ class Bridge:
         return self._call(run)
 
     # ── 全局素材库(al_*): 跨作品角色/场景/道具复用 ──
-    def al_list(self, kind: str = '', search: str = '') -> dict:
+    def al_list(self, kind: str = '', search: str = '', work: str = '') -> dict:
+        """素材列表。work: ''=全部 / 'none'=未归档 / 'sb:12'=某个剧本。"""
         def run():
-            return self._script_exec(
+            rows = self._script_exec(
                 lambda: {'list': self._assets.list_all(str(kind or ''),
-                                                       str(search or ''))})
+                                                       str(search or ''),
+                                                       work=str(work or ''))})
+            lst = (rows or {}).get('list') or []
+            for r in lst:
+                wid = int(r.get('work_id') or 0)
+                r['work_key'] = ('%s:%d' % (r.get('work_kind') or '', wid)) if wid else ''
+            return {'ok': True, 'data': {'list': lst}}
+        return self._call(run)
+
+    def al_works(self) -> dict:
+        """剧本资产库的"剧本列表"(2026-12-23 第三十三批)。
+
+        客户要的是「先选剧本 → 看/改这个剧本里的参考图和资产」, 所以这里给出
+        能挂资产的剧本清单: 分镜作品(每一部剧的每一集都是一个作品) + 库里
+        已有归属的其它分组。清单本身不耗算力、不调云端。
+        """
+        def run():
+            out = []
+            try:
+                projs = self._sb.list_projects(limit=200)
+            except Exception:  # noqa: BLE001
+                projs = []
+            for p in projs:
+                pid = int(p.get('id') or 0)
+                if not pid:
+                    continue
+                out.append({'key': 'sb:%d' % pid, 'kind': 'sb', 'id': pid,
+                            'title': str(p.get('title') or ('作品 %d' % pid)),
+                            'count': self._assets.count_by_work('sb', pid),
+                            'shot_count': int(p.get('shot_count') or 0)})
+            try:
+                groups = self._assets.work_groups()
+            except Exception:  # noqa: BLE001
+                groups = []
+            for g in groups:
+                wk = str(g.get('work_kind') or '')
+                if wk in ('', 'sb'):
+                    continue      # sb 的已经在作品清单里了
+                out.append({'key': '%s:%s' % (wk, g.get('work_id') or 0),
+                            'kind': wk, 'id': int(g.get('work_id') or 0),
+                            'title': str(g.get('work_title') or ('剧本 %s' % g.get('work_id'))),
+                            'count': int(g.get('cnt') or 0),
+                            'shot_count': 0})
+            total = 0
+            none_cnt = 0
+            try:
+                total = len(self._assets.list_all('', '', 500))
+                none_cnt = len(self._assets.list_all('', '', 500, work='none'))
+            except Exception:  # noqa: BLE001
+                pass
+            return {'ok': True, 'data': {'list': out, 'total': total,
+                                        'none': none_cnt}}
         return self._call(run)
 
     def al_save(self, kind: str, name: str, description: str = '',
-                visual_prompt: str = '', image_path: str = '') -> dict:
+                visual_prompt: str = '', image_path: str = '',
+                work: str = '') -> dict:
+        """新增素材。work='sb:12' → 归到这个剧本名下(第三十三批)。"""
         def run():
+            wk, wid, wtitle = self._al_work(work)
             aid = self._assets.upsert(kind=str(kind or 'role'), name=str(name or ''),
                                       description=str(description or ''),
                                       visual_prompt=str(visual_prompt or ''),
                                       image_path=str(image_path or ''),
-                                      source='manual')
+                                      source='manual', work_id=wid, work_kind=wk,
+                                      work_title=wtitle)
             return {'ok': True, 'msg': '素材已入库', 'data': {'id': aid}}
         return self._call(run)
+
+    def _al_work(self, work: str) -> tuple:
+        """work 串 'sb:12' → (kind, id, title); 认不出来的返回空(未归档)。"""
+        w = str(work or '').strip()
+        if not w or w == 'none' or ':' not in w:
+            return ('', 0, '')
+        wk, _, wid = w.partition(':')
+        try:
+            i = int(wid or 0)
+        except Exception:  # noqa: BLE001
+            return ('', 0, '')
+        if not i:
+            return ('', 0, '')
+        title = ''
+        try:
+            p = self._sb.get_project(i) or {}
+            title = str(p.get('title') or '')
+        except Exception:  # noqa: BLE001 作品没了也照样归属
+            title = ''
+        return (wk, i, title)
 
     def al_update(self, asset_id, fields) -> dict:
         def run():
             f = fields if isinstance(fields, dict) else {}
+            old = self._assets.get(int(asset_id or 0)) or {}
+            wk, wid, wtitle = str(old.get('work_kind') or ''), int(old.get('work_id') or 0), \
+                str(old.get('work_title') or '')
+            if 'work' in f:      # 改了归属 → 跟着改
+                wk, wid, wtitle = self._al_work(f.get('work'))
             aid = self._assets.upsert(
                 asset_id=int(asset_id or 0),
                 kind=str(f.get('kind') or 'role'), name=str(f.get('name') or ''),
                 description=str(f.get('description') or ''),
                 visual_prompt=str(f.get('visual_prompt') or ''),
-                image_path=str(f.get('image_path') or ''))
+                image_path=str(f.get('image_path') or ''),
+                work_id=wid, work_kind=wk, work_title=wtitle)
             return {'ok': True, 'msg': '已保存', 'data': {'id': aid}}
         return self._call(run)
 
@@ -7095,20 +7265,29 @@ class Bridge:
         return self._call(run)
 
     def al_pull_from_project(self, project_id) -> dict:
-        """分镜作品资产 → 素材库批量收藏(同名同类型只更新不重复建)。"""
+        """分镜作品资产 → 素材库批量收藏(同名同类型只更新不重复建)。
+
+        2026-12-23(第三十三批): 收藏时记下"属于哪个剧本/作品", 这样剧本资产库里
+        就能按剧本分组看。
+        """
         def run():
             pid = int(project_id or 0)
             assets = self._sb.list_assets(pid)
+            title = ''
+            try:
+                title = str((self._sb.get_project(pid) or {}).get('title') or '')
+            except Exception:  # noqa: BLE001
+                title = ''
             n = 0
             for a in assets:
                 try:
-                    self._assets.save_from_sb_asset(a)
+                    self._assets.save_from_sb_asset(a, work_id=pid, work_title=title)
                     n += 1
                 except ValueError:  # 名称空/超限跳过, 不中断整批
                     continue
             bridge_log('分镜作品 #%d 资产已收藏入素材库: %d/%d 条' % (pid, n, len(assets)))
-            return {'ok': True, 'msg': '已收藏 %d 条素材到全局素材库' % n,
-                    'data': {'count': n, 'total': len(assets)}}
+            return {'ok': True, 'msg': '已收藏 %d 条素材到《%s》' % (n, title or ('作品 %d' % pid)),
+                    'data': {'count': n, 'total': len(assets), 'work': 'sb:%d' % pid}}
         return self._call(run)
 
     # ── 全局素材库出基准图(2026-12-22 第二十一批) ──

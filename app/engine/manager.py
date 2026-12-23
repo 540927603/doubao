@@ -60,7 +60,8 @@ def _alive(page) -> bool:
         return False
 
 
-def _move_window(context, page, on: bool, fullscreen: bool = False) -> dict:
+def _move_window(context, page, on: bool, fullscreen: bool = False,
+                 guard: bool = True) -> dict:
     """用 CDP 把 context 的浏览器窗口移到屏幕内/收回屏幕外(不重启浏览器)。
 
     问题3(2026-10-28): 从 set_scratch_on_screen 抽出, 供 scratch 与账号窗口共用。
@@ -103,14 +104,14 @@ def _move_window(context, page, on: bool, fullscreen: bool = False) -> dict:
                             'windowState': 'normal'})
         # 关闭守卫(只随"在屏上"状态挂/摘; 先摘后挂, 幂等)
         try:
-            page.evaluate(r"""(on) => {
+            page.evaluate(r"""(o) => {
                 try { window.removeEventListener('beforeunload', window.__t15CloseGuard); } catch (e) {}
                 window.__t15CloseGuard = null;
-                if (on) {
+                if (o.on && o.guard) {
                     window.__t15CloseGuard = (e) => { e.preventDefault(); e.returnValue = ' '; };
                     window.addEventListener('beforeunload', window.__t15CloseGuard);
                 }
-            }""", bool(on))
+            }""", {'on': bool(on), 'guard': bool(guard)})
         except Exception:  # noqa: BLE001 守卫失败不影响调屏
             pass
         try:
@@ -120,6 +121,51 @@ def _move_window(context, page, on: bool, fullscreen: bool = False) -> dict:
         return {'ok': True}
     except Exception as e:  # noqa: BLE001
         return {'ok': False, 'msg': '移动窗口失败: %s' % str(e)[:120]}
+
+
+def _minimize_window(context, page) -> dict:
+    """把浏览器窗口**最小化到任务栏**(context 不关)。
+
+    2026-12-23(第三十三批): 豆包账号改用浏览器登录后, 登录完成不能关 Chrome ——
+    豆包后续的对话要用这个已登录的浏览器。所以这里只"收起", 不"关闭"。
+    """
+    try:
+        cdp = context.new_cdp_session(page)
+        win = cdp.send('Browser.getWindowForTarget')
+        wid = win.get('windowId')
+        if wid is None:
+            return {'ok': False, 'msg': '未找到浏览器窗口'}
+        cdp.send('Browser.setWindowBounds',
+                 {'windowId': wid, 'bounds': {'windowState': 'minimized'}})
+        return {'ok': True}
+    except Exception as e:  # noqa: BLE001
+        return {'ok': False, 'msg': str(e)[:120]}
+
+
+def _browser_gone(page, context) -> bool:
+    """浏览器是不是被客户手动关掉了(同 rb_browser._browser_gone 口径)。
+
+    登录窗口挂着"防误关"守卫会让客户关不掉 → 登录窗口不挂守卫(guard=False),
+    这里就能如实告诉用户"你把浏览器关了, 已取消登录"。
+    """
+    try:
+        if page.is_closed():
+            return True
+    except Exception:  # noqa: BLE001 连接已断 → 页面必然不在了
+        return True
+    try:
+        pages = context.pages
+    except Exception:  # noqa: BLE001 context 已随浏览器一起销毁
+        return True
+    if pages is None:
+        return True
+    try:
+        br = getattr(context, 'browser', None)
+        if br is not None and not br.is_connected():
+            return True
+    except Exception:  # noqa: BLE001
+        return True
+    return False
 
 
 def bring_to_front(context, page) -> dict:
@@ -645,6 +691,8 @@ class AccountManager:
         # LRU 轮换下账号可能刚被回收又要冷启动(约 7 秒), 用户批量跑任务时
         # 回收反而拖慢派发; 只在真正空闲(用户没在跑活)时才释放内存。
         self._busy_check = busy_check
+        # 2026-12-23(第三十三批): 浏览器登录后那个"收起来但不关"的 Chrome 归哪个账号
+        self._scratch_login_key = ''
 
     def _worker(self, key: str) -> AccountWorker:
         with self._lock:
@@ -953,6 +1001,104 @@ class AccountManager:
     # 旧页面/旧 SPA 状态多次干扰首扫(点不开面板/出不了码/出码后等不到登录确认)。
     # 现在「扫码登录」时按需现开 + 全新 page, 冷启动成本(~6s)由登录流程自身消化,
     # 换取链路确定性; profile 缓存仍在, 二次扫码依然秒开。
+
+    # ── 浏览器登录(RB 式, 2026-12-23 第三十三批) ──────────────────
+    def browser_login(self, timeout: int = 300, on_status=None) -> dict:
+        """弹一个真正的 Chrome 窗口让客户登录豆包账号(RB 那套「浏览器登录」的路子)。
+
+        跟 RB 唯一的不同(用户 2026-12-23 明确要求): **登录成功后不关 Chrome**,
+        只把它收起到任务栏 —— 豆包后续的对话要用这个已登录的浏览器。
+        """
+        def job(w: AccountWorker):
+            from playwright.sync_api import sync_playwright
+            _t0 = time.time()
+            if w._pw is None:
+                w._pw = sync_playwright().start()
+                w._chromium_exe = chromium_mod.ensure(log=self._log)
+            context, page = w.ensure_scratch()
+            pg = w.fresh_scratch_page()
+            if pg is not None:
+                page = pg
+            # 窗口开到屏幕上, 客户能看见能点(guard=False: 登录窗口不挂"防误关",
+            # 客户手动关掉时我们要能如实告诉他"已取消登录")
+            _move_window(context, page, True, guard=False)
+            try:
+                page.goto('https://www.doubao.com/chat/',
+                          wait_until='domcontentloaded', timeout=60000)
+            except Exception as e:  # noqa: BLE001 页面打不开也继续等(可能是网络抖动)
+                self._log('浏览器登录: 打开豆包页失败(继续等登录): %s' % e)
+            if on_status:
+                on_status('请在弹出的浏览器窗口里登录豆包账号(登录成功后窗口会自动收起)')
+            deadline = time.time() + max(60, int(timeout or 300))
+            last_note = 0.0
+            while time.time() < deadline:
+                try:
+                    ps = doubao_auth.passport_session(page)
+                except Exception:  # noqa: BLE001 页面还在跳转
+                    ps = {}
+                if ps.get('state') == 'ok':
+                    self._log('浏览器登录: 服务端已确认登录(uid=%s…, %.1fs)'
+                              % (str(ps.get('uid') or '')[:6], time.time() - _t0))
+                    try:
+                        lst = doubao_auth.wait_login_cookies(context)
+                    except Exception as e:  # noqa: BLE001
+                        self._log('浏览器登录: 收尾 cookie 失败(继续): %s' % e)
+                        lst = None
+                    for _ in range(2):
+                        try:
+                            if doubao_auth.dismiss_popups(page) == 0:
+                                break
+                        except Exception:  # noqa: BLE001
+                            break
+                        page.wait_for_timeout(600)
+                    rec = doubao_auth.collect_record(context, page, cookie_list=lst,
+                                                     nick=str(ps.get('name') or ''))
+                    rec['login_mode'] = 'browser'
+                    key = doubao_auth.save_account(rec)
+                    # ★ 收起到任务栏, 窗口不关 —— 豆包对话要用它
+                    mini = _minimize_window(context, page)
+                    self._scratch_login_key = key
+                    self._log('浏览器登录完成: key=%s 窗口已收起(未关闭) ok=%s 耗时=%.1fs'
+                              % (key, mini.get('ok'), time.time() - _t0))
+                    return {'key': key, 'name': rec.get('name') or '',
+                            'avatar': rec.get('avatar') or '',
+                            'minimized': bool(mini.get('ok'))}
+                if _browser_gone(page, context):
+                    raise RuntimeError('浏览器窗口已被关闭, 已取消登录'
+                                       '(要继续请重新点「浏览器登录」)')
+                now = time.time()
+                if now - last_note > 10:
+                    last_note = now
+                    if on_status:
+                        on_status('等待登录…(还剩 %d 秒)' % max(0, int(deadline - now)))
+                time.sleep(2)
+            raise RuntimeError('浏览器登录超时(%d 秒), 没检测到登录成功; '
+                               '请确认在弹出的窗口里完成了登录' % int(timeout or 300))
+        return self.dispatch(LOGIN_WORKER, job,
+                             timeout=max(180, int(timeout or 300) + 120))
+
+    def show_login_browser(self, key: str) -> dict:
+        """把浏览器登录时留下的那个 Chrome 叫回屏幕(豆包对话要用)。"""
+        key = str(key or '')
+        with self._lock:
+            owner = self._scratch_login_key
+        if owner and key and owner != key:
+            return {'ok': False,
+                    'msg': '当前登录浏览器属于另一个账号(%s), 先用它或重新登录一次'
+                           % owner[:10]}
+        def job(w: AccountWorker):
+            if w._scratch_ctx is None:
+                return {'ok': False, 'msg': '登录用的浏览器已经关闭了, 请重新登录一次'}
+            page = w._scratch_ctx.pages[0] if w._scratch_ctx.pages \
+                else w._scratch_ctx.new_page()
+            r = _move_window(w._scratch_ctx, page, True, guard=False)
+            if r.get('ok'):
+                try:
+                    page.bring_to_front()
+                except Exception:  # noqa: BLE001
+                    pass
+            return r
+        return self.dispatch(LOGIN_WORKER, job, timeout=60)
 
     def set_scratch_on_screen(self, on: bool) -> dict:
         def job(w: AccountWorker):

@@ -118,7 +118,10 @@ def list_accounts() -> list:
             rec = load_account(fn[:-5])
             out.append({'key': rec['key'], 'name': rec.get('name') or rec['key'],
                         'avatar': rec.get('avatar') or '', 'saved_at': rec.get('saved_at') or 0,
-                        'chat_mode': rec.get('chat_mode') or ''})
+                        'chat_mode': rec.get('chat_mode') or '',
+                        # 2026-12-23 第三十三批: 登录方式(browser=浏览器登录, 那个
+                        # 收起的 Chrome 还在, 前端给「显示浏览器」按钮)
+                        'login_mode': rec.get('login_mode') or ''})
         except Exception as e:  # noqa: BLE001 单条损坏不影响列表
             log('account', '读取账号 %s 失败: %s' % (fn, e))
     return out
@@ -1179,6 +1182,11 @@ def detect_chat_mode(page) -> dict:
     # 办公 cookie 是旁证(绑了飞书租户才有)—— 只记日志, 不当判据
     log('mode', '账号模式探测: mode=%s raw=%s' % (mode or '未知', json.dumps(raw, ensure_ascii=False)))
     return {'mode': mode, 'raw': raw}
+
+
+def collect_record(context, page, cookie_list: list = None, nick: str = None) -> dict:
+    """公开别名(2026-12-23 第三十三批: 浏览器登录链路在 manager 里调用)。"""
+    return _collect_record(context, page, cookie_list=cookie_list, nick=nick)
 
 
 def _collect_record(context, page, cookie_list: list = None, nick: str = None) -> dict:

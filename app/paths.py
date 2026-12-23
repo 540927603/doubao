@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """客户端本地数据目录: %LOCALAPPDATA%\\doubaoClient (Linux 兜底 ~/.doubaoclient)。"""
+import json
 import os
 import re
 import sys
@@ -56,8 +57,83 @@ def profiles_dir(account_key: str) -> str:
     return data_dir(os.path.join('profiles', account_key))
 
 
-def downloads_dir() -> str:
+# ── 客户端本地设置(2026-12-23 第三十三批) ──
+#   下载目录等"这台机器的偏好"存这里: 重开 EXE 还在, 不用每次重设。
+_SETTINGS_FILE = 'client_settings.json'
+_settings_cache = {'sig': None, 'data': {}}
+
+
+def settings_file() -> str:
+    return os.path.join(data_dir(), _SETTINGS_FILE)
+
+
+def _load_settings() -> dict:
+    """读本地设置(带 mtime 缓存 —— downloads_dir() 在热路径上被调很多次)。"""
+    try:
+        st = os.stat(settings_file())
+        sig = (st.st_mtime_ns, st.st_size)
+    except Exception:  # noqa: BLE001 没有就是没设过
+        return {}
+    if _settings_cache['sig'] == sig:
+        return _settings_cache['data']
+    try:
+        with open(settings_file(), 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            data = {}
+    except Exception:  # noqa: BLE001 文件坏/读不了 → 当没设过
+        data = {}
+    _settings_cache['sig'] = sig
+    _settings_cache['data'] = data
+    return data
+
+
+def _save_settings(data: dict) -> bool:
+    try:
+        with open(settings_file(), 'w', encoding='utf-8') as f:
+            json.dump(data or {}, f, ensure_ascii=False, indent=2)
+        _settings_cache['sig'] = None   # 让下一次读盘重新加载
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def default_downloads_dir() -> str:
+    """默认下载目录(改之前的行为, 一个字没动)。"""
     return data_dir('downloads')
+
+
+def get_download_dir() -> str:
+    """客户自定义的下载目录(空串=没改过, 用默认)。"""
+    return str(_load_settings().get('download_dir') or '').strip()
+
+
+def set_download_dir(path: str) -> str:
+    """设置下载目录; 传空串=恢复默认。返回生效后的路径。"""
+    p = str(path or '').strip()
+    if p:
+        try:
+            os.makedirs(p, exist_ok=True)
+        except Exception:  # noqa: BLE001 建不了就用原样路径, 后面写文件会报错
+            pass
+    data = dict(_load_settings())
+    if p:
+        data['download_dir'] = p
+    else:
+        data.pop('download_dir', None)
+    _save_settings(data)
+    return downloads_dir()
+
+
+def downloads_dir() -> str:
+    """下载目录: 客户在「卡密」旁边改过就用客户的, 没改用默认。
+
+    自定义目录被删了/换盘了 → 退回默认, 别让下载直接失败。
+    """
+    custom = str(_load_settings().get('download_dir') or '').strip()
+    if custom and os.path.isdir(custom):
+        return custom
+    return default_downloads_dir()
 
 
 def db_file() -> str:
