@@ -374,10 +374,155 @@ def _sniff_media_ext(path: str) -> str:
     return ''
 
 
+# ── 在线升级安装目录(第三十九批): 首次装到哪, 自动升级就装到哪 ──
+# 背景: 安装器 setup.iss 里 DefaultDirName={autopf}\doubaoClient 且 UsePreviousAppDir=no
+#       → 自动升级永远装到 C:\Program Files\doubaoClient, 不管客户当初装在哪。
+#       结果: 客户装在 D 盘, 升级后新版本跑到 C 盘, 快捷方式指哪边全看运气,
+#             旧版本还赖在原目录 → 客户说的"升级了怎么还是旧版"。
+# 改法: 客户端把"这次要装到哪"告诉安装器(/DIR=...), 目录取自本机记录的首次安装路径。
+#   记录: 客户端启动时落盘(LOCALAPPDATA\doubaoClient\install_dir.txt)
+#   取值: 当前主 exe 所在目录(客户就是从这儿启动的 = 实际安装目录)
+#         → 记录的首次安装目录(当前目录不像安装目录时的兜底)
+#         → 都没有就不传 /DIR, 让安装器用默认目录(绝不瞎猜)
+INSTALL_DIR_FILE = 'install_dir.txt'
+
+
+def _client_exe_dir() -> str:
+    """当前运行的主 exe 所在目录(打包后 = 安装目录)。"""
+    try:
+        exe = os.path.abspath(sys.executable)
+    except Exception:  # noqa: BLE001
+        return ''
+    return os.path.dirname(exe)
+
+
+def _dir_has_exe(d: str) -> bool:
+    """这个目录里有没有 exe —— 用它判定"这确实是个程序安装目录"。"""
+    if not d or not os.path.isdir(d):
+        return False
+    try:
+        for fn in os.listdir(d):
+            if fn.lower().endswith('.exe'):
+                return True
+    except OSError:
+        return False
+    return False
+
+
+def _looks_abs(d: str) -> bool:
+    """是不是绝对路径(Windows 盘符/UNC; 非 Windows 上自检台架也认)。"""
+    if not d:
+        return False
+    if os.name == 'nt':
+        return os.path.isabs(d)
+    # 非 Windows(自检台架)也认 POSIX 绝对路径与 Windows 盘符/UNC
+    if d.startswith('/'):
+        return True
+    if len(d) > 2 and d[1] == ':' and d[2] in ('\\', '/'):
+        return True
+    return d.startswith('\\\\')
+
+
+def _norm_install_dir(install_dir: str) -> str:
+    """规整安装目录: 去尾部反斜杠(尾部 \ 会把引号吃掉 → Inno 解析错目录)。"""
+    d = str(install_dir or '').strip().rstrip('\\')
+    return d if _looks_abs(d) else ''
+
+
+def install_dir_file() -> str:
+    """首次安装目录的记录文件路径。"""
+    try:
+        return os.path.join(paths.data_dir(), INSTALL_DIR_FILE)
+    except Exception:  # noqa: BLE001
+        return ''
+
+
+def read_install_dir() -> str:
+    """读本机记录的首次安装目录(没有就是空串)。"""
+    f = install_dir_file()
+    if not f or not os.path.isfile(f):
+        return ''
+    try:
+        with open(f, 'r', encoding='utf-8') as fp:
+            return fp.read().strip()
+    except OSError:
+        return ''
+
+
+def write_install_dir(d: str) -> None:
+    """记录首次安装目录。"""
+    d = _norm_install_dir(d)
+    f = install_dir_file()
+    if not d or not f:
+        return
+    try:
+        with open(f, 'w', encoding='utf-8') as fp:
+            fp.write(d)
+    except OSError:
+        pass
+
+
+def remember_install_dir() -> str:
+    """客户端启动时记下"首次安装目录"(已记且有效就不改)。
+
+    返回记上的目录(空串 = 没记上)。
+    """
+    rec = read_install_dir()
+    if _dir_has_exe(rec):
+        return rec
+    cur = _client_exe_dir()
+    if _dir_has_exe(cur):
+        write_install_dir(cur)
+        return cur
+    return rec
+
+
+def resolve_install_dir() -> str:
+    """自动升级要安装到的目录(空串 = 不指定, 交给安装器默认目录)。
+
+    客户诉求(2026-12-23): 「首次安装到哪, 自动更新就安装到哪」。
+    当前 exe 所在目录优先 —— 客户就是从那儿点开程序的, 那儿才是他真正在用的位置。
+    """
+    cur = _client_exe_dir()
+    rec = read_install_dir()
+    if _dir_has_exe(cur):
+        if not _dir_has_exe(rec):
+            write_install_dir(cur)   # 首次记录(或旧记录已失效 → 重新记)
+        return cur
+    if _dir_has_exe(rec):
+        return rec
+    return ''
+
+
+def installer_dir_arg(install_dir: str = '') -> list:
+    """只带 /DIR 的参数(手动安装用 —— 要显示完整向导, 不加 /SILENT)。"""
+    d = _norm_install_dir(install_dir)
+    return ['/DIR=' + d] if d else []
+
+
+def installer_argv(install_dir: str = '') -> list:
+    """静默安装参数(Popen 用; 路径含空格由 list2cmdline 自动加引号)。"""
+    return ['/SILENT', '/NORESTART'] + installer_dir_arg(install_dir)
+
+
+def installer_params(install_dir: str = '') -> str:
+    """静默安装参数(ShellExecuteW 用的整串; /DIR 的路径必须自己加引号)。"""
+    parts = ['/SILENT', '/NORESTART']
+    d = _norm_install_dir(install_dir)
+    if d:
+        parts.append('/DIR="%s"' % d)
+    return ' '.join(parts)
+
+
 class Bridge:
     def __init__(self, brand: dict, dev_api_base: str = '',
                  dev_id: str = '', dev_name: str = ''):
         self._brand = brand
+        # 2026-12-23(第三十九批): 首次启动就记下"安装目录" —— 自动升级要装回这里
+        try:
+            remember_install_dir()
+        except Exception:  # noqa: BLE001 记录失败绝不阻断启动
+            pass
         self._dev_id = dev_id or device_id()
         self._api = ApiClient(brand.get('api_base') or dev_api_base,
                               device_id=self._dev_id,
@@ -3241,6 +3386,11 @@ class Bridge:
         self._update_state_write(dest, tgt)
         self._update_journal('install_launched', target=tgt,
                              installer=os.path.basename(dest))
+        # 2026-12-23(第三十九批): 安装目录跟着首次安装路径走(安装器默认目录
+        #   {autopf}\doubaoClient 是写死的, 客户装在 D 盘时升级会装到 C 盘,
+        #   旧版本还赖在原目录 → "升级了怎么还是旧版")
+        install_dir = resolve_install_dir()
+        update_log('自动安装目标目录: %s' % (install_dir or '(安装器默认目录)'))
         try:
             self._push('update_progress', {'phase': 'install', 'percent': 100,
                                            'msg': '正在启动安装程序…'})
@@ -3248,7 +3398,7 @@ class Bridge:
             flags = 0
             if hasattr(subprocess, 'DETACHED_PROCESS'):
                 flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
-            proc = subprocess.Popen([dest, '/SILENT', '/NORESTART'],
+            proc = subprocess.Popen([dest] + installer_argv(install_dir),
                                     creationflags=flags, close_fds=True)
             # 2026-11-20 存活检测: 等 2s 再 poll, 秒退(杀软拦截/包损坏)当场抓出
             time.sleep(2.0)
@@ -3279,7 +3429,7 @@ class Bridge:
                 self._push('update_progress',
                            {'phase': 'install', 'percent': 100,
                             'msg': '需要管理员授权: 屏幕中央将弹出授权窗口, 请点「是」…'})
-                if self._shell_execute_runas(dest, '/SILENT /NORESTART'):
+                if self._shell_execute_runas(dest, installer_params(install_dir)):
                     update_log('UAC 授权通过, 安装器已拉起, 客户端 %.1fs 后自退' % 4.0)
                     self._schedule_upgrade_exit(4.0)
                     launched_ok = True
@@ -3325,8 +3475,14 @@ class Bridge:
                 pass
             if best:
                 try:
-                    os.startfile(best)  # noqa: S606 仅 Windows 打包环境运行
-                    update_log('手动安装: 已拉起 %s' % best)
+                    # 手动安装同样把目录预置成首次安装路径(带 /DIR 就不用在向导里改目录)
+                    mdir = resolve_install_dir()
+                    if mdir:
+                        subprocess.Popen([best] + installer_dir_arg(mdir))
+                        update_log('手动安装: 已拉起 %s (目标目录=%s)' % (best, mdir))
+                    else:
+                        os.startfile(best)  # noqa: S606 仅 Windows 打包环境运行
+                        update_log('手动安装: 已拉起 %s' % best)
                     return {'ok': True, 'msg': '安装包已启动, 请按安装向导完成升级'
                             '(装完自动打开新版本)', 'data': {'path': best}}
                 except Exception as e:  # noqa: BLE001 非 Windows 无 startfile 等一律按失败走目录兜底
