@@ -155,10 +155,15 @@ class SeriesOrch:
                     break
                 pid = int(ep['id'])
                 # 每集开跑前再拉齐一次(客户中途改过剧集规格也能跟上)
+                # ⚠ spec 是 start() 的局部变量, 这里(另一个方法)根本取不到 ——
+                #   原来直接引用它, 一进循环就 NameError, "一键跑完整部剧"必崩。
+                #   (2026-12-23 GitHub 构建 run#393 的构建闸门把它拦下来了。)
+                #   这里自己拉一次剧集规格, 跟 start() 里那次对齐同一份口径。
                 try:
+                    _spec = self._sb.series_spec(sid) or {}
                     self._sb.apply_series_spec(
-                        sid, ratio=str(spec.get('ratio') or '') or None,
-                        style=str(spec.get('style') or '') or None)
+                        sid, ratio=str(_spec.get('ratio') or '') or None,
+                        style=str(_spec.get('style') or '') or None)
                 except Exception:  # noqa: BLE001
                     pass
                 self._set_ep(sid, i, stage='ai', status='running')
