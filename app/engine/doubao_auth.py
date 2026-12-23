@@ -425,15 +425,93 @@ PASSPORT_SESSION_JS = r"""async () => {
 }"""
 
 
+# 2026-12-23(第四十批): 页面跳转瞬间 evaluate 会抛这类错误 —— 是**瞬时**现象,
+# 老版一律按 error 落日志, 客户日志里全是吓人的红字, 实际几秒后就登录成功了。
+_NAV_ERR_MARKERS = ('Execution context was destroyed',
+                    'Execution context is not available',
+                    'Cannot find context',
+                    'Target closed',
+                    'Target page, context or browser has been closed',
+                    'Frame was detached')
+
+
+def _is_navigating_error(msg: str) -> bool:
+    """是不是"页面正在跳转"这类瞬时错误(可重试, 不是真失败)。"""
+    m = str(msg or '')
+    for k in _NAV_ERR_MARKERS:
+        if k in m:
+            return True
+    return False
+
+
 def passport_session(page) -> dict:
-    """服务端权威登录态判定; 页面失效/接口异常返回 {'state':'error'}。"""
-    try:
-        got = page.evaluate(PASSPORT_SESSION_JS)
-        if isinstance(got, dict) and got.get('state'):
-            return got
-    except Exception as e:  # noqa: BLE001
-        log('passport', '查询失败(按 error 处理): %s' % str(e)[:80])
+    """服务端权威登录态判定; 页面失效/接口异常返回 {'state':'error'}。
+
+    2026-12-23(第四十批): 命中"页面正在跳转"类错误就重试一次(最多 2 次),
+    仍失败才落日志, 且措辞降级 —— 不再把一次瞬时抖动写成吓人的 ERROR。
+    """
+    last = ''
+    for _attempt in range(2):
+        try:
+            got = page.evaluate(PASSPORT_SESSION_JS)
+            if isinstance(got, dict) and got.get('state'):
+                return got
+            last = '返回内容异常'
+        except Exception as e:  # noqa: BLE001
+            msg = str(e)
+            last = msg
+            if _is_navigating_error(msg):
+                log('passport', '页面正在跳转, 稍后重试一次(%s)' % msg.split(':')[0][:60])
+                try:
+                    page.wait_for_timeout(800)
+                except Exception:  # noqa: BLE001
+                    pass
+                continue
+            log('passport', '查询失败(按 error 处理): %s' % msg[:80])
+            return {'state': 'error', 'uid': '', 'name': ''}
+    log('passport', '页面切换中没取到登录态(继续等待): %s' % last[:80])
     return {'state': 'error', 'uid': '', 'name': ''}
+
+
+LOGIN_DIALOG_VISIBLE_JS = r"""() => {
+  const vis = (el) => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    if (!r || r.width < 60 || r.height < 60) return false;
+    const s = getComputedStyle(el);
+    if (!s) return false;
+    if (s.visibility === 'hidden' || s.display === 'none') return false;
+    if (s.opacity !== '' && parseFloat(s.opacity) < 0.15) return false;
+    return true;
+  };
+  const cands = ['.semi-modal', '.semi-modal-content', '[class*="login-modal"]',
+                 '[class*="modal-wrap"]', '[class*="loginDialog"]',
+                 '[class*="login-container"]', '[class*="LoginPanel"]',
+                 '[class*="qrcode"]', '[class*="qr-code"]'];
+  for (const c of cands) {
+    const el = document.querySelector(c);
+    if (vis(el)) return c;
+  }
+  for (const cv of document.querySelectorAll('canvas')) {
+    if (vis(cv)) return 'canvas';
+  }
+  return '';
+}"""
+
+
+def login_dialog_visible(page) -> str:
+    """登录弹层是否真的出现在页面上(返回命中的选择器, 空串 = 没弹出来)。
+
+    2026-12-23(第四十批): open_login_panel_verified 用"页面文案"判面板是否打开,
+    而豆包首页本身就带「扫码登录」等字样 → 会把"没弹框"误判成"已打开"。
+    这里独立按"可见的弹层/二维码容器"判定, 给浏览器登录链路一个独立的确认口。
+    """
+    try:
+        r = page.evaluate(LOGIN_DIALOG_VISIBLE_JS)
+        return str(r or '')
+    except Exception as e:  # noqa: BLE001
+        log('browserlogin', '登录框检测失败: %s' % str(e)[:80])
+        return 
 
 
 # ── 扫码登录 ─────────────────────────────────────────────────────

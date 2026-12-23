@@ -14364,8 +14364,9 @@ const app = createApp({
       if (r.ok) { toast('已删除', 'success'); loadAccounts(); }
       else toast(r.msg || '删除失败', 'error');
     }
-    // 2026-12-23(第三十三批): 浏览器登录豆包账号 —— 弹一个 Chrome 窗口让客户自己登录,
-    //   登录成功后窗口收起到任务栏(不关), 豆包对话要用它。
+    // 2026-12-23(第三十三批 / 第四十批): 浏览器登录豆包账号 —— 弹一个 Chrome 窗口
+    //   让客户自己登录(会自动点「登录」把登录框弹出来); 登录成功后**这个窗口直接关闭**,
+    //   账号 cookie 已存好, 账号自己的浏览器随后另起一个。
     async function startBrowserLogin() {
       if (state.blLoading) return toast('浏览器登录正在进行中, 请在弹出的窗口里完成登录', 'warn');
       state.blLoading = true;
@@ -14378,17 +14379,11 @@ const app = createApp({
           return;
         }
         state.blMsg = '';
-        toast(r.msg || '登录成功 · 浏览器已收起到任务栏', 'success');
+        toast(r.msg || '登录成功 · 登录窗口已关闭, 账号浏览器已启动', 'success');
         loadAccounts();
       } finally {
         state.blLoading = false;
       }
-    }
-    // 把收起来的浏览器叫回屏幕(继续跟豆包对话)
-    async function showLoginBrowser(key) {
-      const r = await callApi('doubao_show_login_browser', key);
-      if (!r.ok) return toast(r.msg || '没能把浏览器叫回来', 'error');
-      toast(r.msg || '浏览器已叫回屏幕', 'success');
     }
     function startQrLogin() {
       // 防排队风暴(2026-11-03 慢机实测): 引擎侧扫码任务是单线程序列, 弹窗开着/
@@ -14451,22 +14446,33 @@ const app = createApp({
         if (!r.ok) toast(r.msg || '打不开下载目录, 请检查文件夹是否还在本机', 'error');
       });
     }
+    // 2026-12-23(第四十批): 打开/调屏/全屏三个动作都点名单个账号 —— 之前错误提示
+    // 不带账号名, 客户分不清是哪个号出的问题(尤其多账号时)。
+    function accLabel(key) {
+      const list = state.accounts || [];
+      const row = list.find(a => a && a.key === key) || null;
+      return (row && (row.name || row.key.slice(0, 8))) || String(key || '').slice(0, 8);
+    }
     function openAccount(key) {
+      const label = accLabel(key);
       callApi('doubao_open_account', key).then(r => {
-        r.ok ? toast('浏览器已打开该账号(屏幕外), 可正常派发任务', 'success')
-             : toast(r.msg || '打开失败', 'error');
+        r.ok ? toast('账号「' + label + '」的浏览器已打开(屏幕外), 可正常派发任务', 'success')
+             : toast('账号「' + label + '」打开失败: ' + (r.msg || '未知原因'), 'error');
+        loadAccounts();
       });
     }
     function toggleAccountScreen(key) {
+      const label = accLabel(key);
       callApi('set_window_on_screen', key).then(r => {
-        if (r.ok) { toast(r.msg || '已切换', 'success'); loadAccounts(); }
-        else toast(r.msg || '操作失败', 'error');
+        if (r.ok) { toast(r.msg || ('账号「' + label + '」已切换'), 'success'); loadAccounts(); }
+        else toast('账号「' + label + '」: ' + (r.msg || '操作失败'), 'error');
       });
     }
     function toggleAccountFull(key) {
+      const label = accLabel(key);
       callApi('set_window_fullscreen', key).then(r => {
-        if (r.ok) { toast(r.msg || '已切换', 'success'); loadAccounts(); }
-        else toast(r.msg || '操作失败', 'error');
+        if (r.ok) { toast(r.msg || ('账号「' + label + '」已切换'), 'success'); loadAccounts(); }
+        else toast('账号「' + label + '」: ' + (r.msg || '操作失败'), 'error');
       });
     }
     // 2026-12-20 九宫格人机校验: 客户点「确定」→ 引擎把该账号的豆包浏览器调到
@@ -15267,7 +15273,7 @@ const app = createApp({
              backToLogin, openRedeem, doUpdate, updateOpenInstaller, updateOpenFolder, retryUpdate, exportDiagnose, openTutorial, tutPrev, tutNext, goPage,
              toggleGroup, groupHasOn, navOn,
              openMonitor, openLogFolder, pickDownloadDir, loadDownloadDir,
-             startBrowserLogin, showLoginBrowser,
+             startBrowserLogin,
              openAccount, accStatus, accHealthTip, toggleAccountScreen, toggleAccountFull, loadAccounts,
              captchaConfirm, captchaClose, captchaRetract,
              // fsg(豆包飞书账号)模块

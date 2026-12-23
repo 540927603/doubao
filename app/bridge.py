@@ -1244,6 +1244,9 @@ class Bridge:
         'merge_list', 'merge_thumb', 'merge_tools', 'merge_pick', 'merge_pick_asset',
         'tool_status', 'tool_list', 'tool_get', 'tool_pick',
         'bv_status', 'bv_build_plan',
+        # 2026-12-23(第四十批): nav_badges 前端每 3 秒轮一次, 不加白名单会把
+        # client.log 刷成一条一条 "api nav_badges ok(0.0s)" 的噪音。
+        'nav_badges',
     }
 
     def _call(self, fn, *args, **kwargs) -> dict:
@@ -1454,6 +1457,9 @@ class Bridge:
                 st = states.get(a['key']) or {}
                 a['on_screen'] = bool(st.get('on_screen'))
                 a['fullscreen'] = bool(st.get('fullscreen'))
+                # 2026-12-23(第四十批): 该账号的 Chrome 到底开没开 —— UI 据此决定
+                # 「打开浏览器」按钮显不显示(已经开着的账号不该再给这个按钮)。
+                a['win_open'] = bool(st.get('open'))
                 # 2026-11-19 账号健康管理: 每账号注入健康快照(当日用量/连续失败/冷却)
                 try:
                     a['health'] = account_health.state(a['key'])
@@ -1829,8 +1835,11 @@ class Bridge:
                 if str(key or '') in ('_scratch', '_login') and on is not None:
                     self._scratch_on_screen = bool(on)
                 on_v = r.get('on')
+                # 2026-12-23(第四十批): 文案点名账号 —— 客户要一眼确认调出来的是哪个号
+                label = r.get('name') or str(key or '')[:8]
                 return {'ok': True,
-                        'msg': '窗口已调到屏幕上, 可直接操作' if on_v else '窗口已收回屏幕外',
+                        'msg': ('账号「%s」的窗口已调到屏幕上, 可直接操作' % label) if on_v
+                               else ('账号「%s」的窗口已收回屏幕外' % label),
                         'data': {'on': on_v}}
             return {'ok': False, 'msg': r.get('msg') or '操作失败'}
         return self._call(run)
@@ -1847,8 +1856,10 @@ class Bridge:
                 if str(key or '') in ('_scratch', '_login'):
                     self._scratch_on_screen = True
                 fs = bool(r.get('fullscreen'))
+                label = r.get('name') or str(key or '')[:8]
                 return {'ok': True,
-                        'msg': '窗口已全屏' if fs else '窗口已退出全屏',
+                        'msg': ('账号「%s」的窗口已全屏' % label) if fs
+                               else ('账号「%s」的窗口已退出全屏' % label),
                         'data': {'on': True, 'fullscreen': fs}}
             return {'ok': False, 'msg': r.get('msg') or '操作失败'}
         return self._call(run)
@@ -1869,8 +1880,11 @@ class Bridge:
         """浏览器登录豆包账号(RB 式, 2026-12-23 第三十三批)。
 
         弹一个真正的 Chrome 窗口到豆包登录页, 客户在窗口里正常登录(账号密码 /
-        抖音 / 手机扫码都行)。登录成功后 **Chrome 不关, 只收起到任务栏** ——
-        豆包后续的对话要用这个已登录的浏览器(用户 2026-12-23 明确要求)。
+        抖音 / 手机扫码都行)。打开豆包页后会自动点一下「登录」把登录框弹出来。
+
+        2026-12-23(第四十批, 用户明确要求): 登录成功后**这个 Chrome 直接关闭** ——
+        账号 cookie 已经收进账号记录, 随后会另外启动该账号专属的浏览器; 留着
+        登录窗口只会让客户看到两个 Chrome。
         """
         def run():
             if not self._qr_gate.acquire(blocking=False):
@@ -1884,15 +1898,17 @@ class Bridge:
                     timeout=int(timeout or 300),
                     on_status=lambda t: self._push('doubao_bl', {'stage': 'waiting',
                                                                  'msg': str(t or '')}))
-                # 登录用的 Chrome 要留着给对话用 → 不自动回收 scratch
-                self._scratch_pinned = True
+                # 2026-12-23(第四十批): 登录用的 Chrome 登录成功后**直接关闭**
+                # (引擎里已关), 这里不再 pin scratch —— 留着只会多一个 Chrome 占内存。
+                self._scratch_pinned = False
+                self._scratch_on_screen = False
                 self._push('doubao_bl', {'stage': 'done',
-                                         'msg': '登录成功 · 浏览器已收起到任务栏'})
+                                         'msg': '登录成功 · 登录窗口已关闭, 账号浏览器已启动'})
                 # 账号自己的窗口也预热(豆包自动对话走它)
                 threading.Thread(target=self._warm_open_account, args=(data.get('key'),),
                                  name='t15-bl-warmopen', daemon=True).start()
                 return {'ok': True,
-                        'msg': '登录成功 · 浏览器已收起到任务栏(对话要用它, 别关)',
+                        'msg': '登录成功 · 登录窗口已关闭, 账号浏览器已启动',
                         'data': data}
             except Exception as e:  # noqa: BLE001 登录失败/超时 → 可读提示
                 return {'ok': False, 'msg': str(e)[:200]}
@@ -1902,12 +1918,14 @@ class Bridge:
         return self._call(run)
 
     def doubao_show_login_browser(self, key: str) -> dict:
-        """把浏览器登录时收起来的 Chrome 叫回屏幕(继续跟豆包对话)。"""
+        """2026-12-23(第四十批): 登录用的 Chrome 登录成功后已自动关闭, 这个入口作废。
+
+        方法保留(不删)是为了让老前端调它也有明确回执, 而不是报"方法不存在"。
+        """
         def run():
-            r = self._engine.show_login_browser(str(key or ''))
-            if not r.get('ok'):
-                return {'ok': False, 'msg': r.get('msg') or '没能把浏览器叫回来'}
-            return {'ok': True, 'msg': '浏览器已叫回屏幕, 可以直接跟豆包对话'}
+            return {'ok': False,
+                    'msg': '登录用的浏览器窗口已自动关闭(账号浏览器会另外启动); '
+                            '要用请点账号行的「打开浏览器」'}
         return self._call(run)
 
     def doubao_import_login(self, cookie_json: str, user_agent: str = '', name: str = '') -> dict:

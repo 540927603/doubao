@@ -1200,15 +1200,16 @@
               <span class="sub">支持多账号轮换生成 · 单账号同时 1 个任务</span>
             </div>
             <div class="row">
-              <button title="正在等扫码, 等一下" class="btn primary" :disabled="qrLoading" @click="startQrLogin">
-                <span v-if="qrLoading" class="spin"></span><x-ico v-else n="smartphone" :s="15"></x-ico>{{ qrLoading ? '等待扫码…' : '扫码登录' }}
-              </button>
-              <button title="弹出一个浏览器窗口, 在里面正常登录豆包; 登录成功后窗口会收起到任务栏(不关, 后续对话要用它)"
-                      class="btn" :disabled="blLoading" @click="startBrowserLogin">
+              <!-- 2026-12-23(第四十批): 扫码登录降级为备用入口 —— 浏览器登录更稳
+                   (自动弹登录框, 账号密码/抖音/手机号都能用)。主按钮只留浏览器登录。 -->
+              <button title="弹出一个浏览器窗口, 在里面正常登录豆包; 登录成功后该窗口会自动关闭, 并为你启动该账号专属的浏览器"
+                      class="btn primary" :disabled="blLoading" @click="startBrowserLogin">
                 <span v-if="blLoading" class="spin"></span><x-ico v-else n="play" :s="15"></x-ico>{{ blLoading ? '浏览器登录中…' : '浏览器登录' }}
               </button>
               <button class="btn" @click="cookieDlg=true"><x-ico n="cookie" :s="15"></x-ico>导入 Cookie</button>
               <span class="spacer"></span>
+              <button class="lnk" :disabled="qrLoading" title="浏览器登录用不了时再用扫码登录(备用入口)"
+                      @click="startQrLogin">{{ qrLoading ? '扫码登录中…' : '扫码登录(备用)' }}</button>
               <button class="btn sm" @click="loadAccounts"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
             </div>
             <div class="vhint mt8" v-if="blMsg">{{ blMsg }}</div>
@@ -1236,21 +1237,26 @@
                 </span>
                 <span class="c dim">{{ fmtTime(row.saved_at) }}</span>
                 <span class="c acts">
-                  <button class="lnk" @click="openAccount(row.key)">打开浏览器</button>
-                  <button class="lnk" v-if="row.login_mode==='browser'"
-                          title="浏览器登录的账号: 登录后那个 Chrome 被收起到任务栏了, 点这里把它叫回来继续对话"
-                          @click="showLoginBrowser(row.key)">显示浏览器</button>
-                  <button class="lnk" :class="{ok: row.on_screen}" @click="toggleAccountScreen(row.key)">
+                  <!-- 2026-12-23(第四十批): 按钮按账号窗口的真实状态显隐 ——
+                       · 浏览器没开 → 只给「打开浏览器」
+                       · 浏览器开着   → 给「调到屏幕 / 收回屏幕」
+                       · 已在屏幕上   → 追加「全屏 / 退出全屏」
+                       「显示浏览器」已删除(与「调到屏幕」重复, 客户 2026-12-23 要求)。 -->
+                  <button class="lnk" v-if="!row.win_open" @click="openAccount(row.key)">打开浏览器</button>
+                  <button class="lnk" v-if="row.win_open" :class="{ok: row.on_screen}"
+                          :title="row.on_screen ? '把这个账号的浏览器收回屏幕外' : '把这个账号的浏览器调到屏幕最前面'"
+                          @click="toggleAccountScreen(row.key)">
                     {{ row.on_screen ? '收回屏幕' : '调到屏幕' }}
                   </button>
-                  <button class="lnk" :class="{ok: row.fullscreen}" @click="toggleAccountFull(row.key)">
+                  <button class="lnk" v-if="row.on_screen" :class="{ok: row.fullscreen}"
+                          @click="toggleAccountFull(row.key)">
                     {{ row.fullscreen ? '退出全屏' : '全屏' }}
                   </button>
                   <button class="lnk danger" @click="delAccount(row)">删除</button>
                 </span>
               </div>
             </div>
-            <div class="tbl-empty" v-else>暂无账号<br>先「扫码登录」或「导入 Cookie」添加第一个豆包账号</div>
+            <div class="tbl-empty" v-else>暂无账号<br>先「浏览器登录」或「导入 Cookie」添加第一个豆包账号</div>
           </div>
         </div>
 

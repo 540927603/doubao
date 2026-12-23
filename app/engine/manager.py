@@ -123,6 +123,42 @@ def _move_window(context, page, on: bool, fullscreen: bool = False,
         return {'ok': False, 'msg': '移动窗口失败: %s' % str(e)[:120]}
 
 
+def _auto_open_login_panel(page, log_fn=None):
+    """打开豆包页后自动点一下「登录」, 把登录框弹出来(2026-12-23 第四十批)。
+
+    客户要求: 浏览器登录时打开豆包页面就自动把登录框弹出来, 不用自己找入口。
+    这里做三件事:
+      1. 调 doubao_auth.open_login_panel_verified(多策略点击 + 每次点击后验证);
+      2. 再用 login_dialog_visible 独立确认"弹层真的出现了" ——
+         open_login_panel_verified 的判据是页面文案, 而豆包首页导航里本来就
+         可能带「扫码登录」字样, 会误判成"已打开";
+      3. 两轮都没弹出来 → 返回 False, 由调用方提示客户手动点右上角「登录」。
+         绝不假装成功, 免得客户对着没有登录框的页面干等。
+    """
+    _log = log_fn or log
+    for attempt in range(3):
+        try:
+            hit = doubao_auth.open_login_panel_verified(
+                page, log_fn=lambda tag, msg: _log('browserlogin', msg),
+                deadline_ts=time.time() + 18)
+        except Exception as e:  # noqa: BLE001
+            _log('browserlogin', '自动弹登录框异常(继续): %s' % str(e)[:100])
+            hit = False
+        if hit:
+            sel = doubao_auth.login_dialog_visible(page)
+            if sel:
+                _log('browserlogin', '已自动弹出登录框(%s)' % sel)
+                return True
+            _log('browserlogin', '点了「登录」但没检测到弹层, 重试')
+        else:
+            _log('browserlogin', '未能自动点开登录框(第 %d 次), 重试' % (attempt + 1))
+        try:
+            page.wait_for_timeout(2000)
+        except Exception:  # noqa: BLE001
+            break
+    return False
+
+
 def _minimize_window(context, page) -> dict:
     """把浏览器窗口**最小化到任务栏**(context 不关)。
 
@@ -806,13 +842,38 @@ class AccountManager:
 
         key='_scratch'(豆包浏览器/扫码窗口) 或 账号 key。不传 on = 取反。
         只操作已存在的窗口(不为移动新建浏览器)。返回 {ok, on?, msg?}。
+
+        2026-12-23(第四十批, 客户反馈"点调到屏幕总是调出第一个账号"):
+        根因不是 z 序, 是**那个账号的 Chrome 根本没开** —— 这里直接报错
+        ("该账号浏览器还没打开"), 客户屏幕上原本就开着第一个账号的 Chrome,
+        于是误以为"调出来的是第一个账号"。改三处:
+        ① 账号浏览器没开 → 先自动把**这个账号**的浏览器打开(冷启动约 7s),
+           再调屏 —— 点哪个账号就一定调出哪个账号;
+        ② 同屏互斥: 调 A 上屏时, 其它还在屏上的账号窗口自动收回屏幕外,
+           屏幕上永远只有一个账号 Chrome, 不会认错;
+        ③ 返回值/日志点名账号(备注名 + key), 客户一眼确认调的是谁。
         """
         target = LOGIN_WORKER if key in (LOGIN_WORKER, '_scratch') else key
         with self._lock:
             w = self._workers.get(target)
-            if not w or not w.is_alive():
+            alive = bool(w is not None and w.is_alive())
+        if not alive and target != LOGIN_WORKER:
+            # ① 浏览器没开 → 自动打开这个账号的浏览器(不是别人的)
+            rec = self._account_record(target)
+            if not rec:
                 return {'ok': False,
-                        'msg': '该浏览器窗口还没打开(扫码登录或提交任务后才有)'}
+                        'msg': '找不到账号「%s」的登录态, 请重新登录' % str(target)[:12]}
+            try:
+                self.dispatch(target, lambda wk: wk.ensure_open(dict(rec)), timeout=150)
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False,
+                        'msg': '账号「%s」的浏览器打开失败: %s'
+                               % (str(target)[:12], str(e)[:80])}
+            with self._lock:
+                w = self._workers.get(target)
+        if not w or not w.is_alive():
+            return {'ok': False,
+                    'msg': '该浏览器窗口还没打开(扫码登录或提交任务后才有)'}
 
         def job(wk: AccountWorker):
             if target == LOGIN_WORKER:
@@ -825,10 +886,61 @@ class AccountManager:
                 r = wk.set_account_on_screen((not cur) if on is None else bool(on))
             if r.get('ok'):
                 r['on'] = (not cur) if on is None else bool(on)
+                r['name'] = self._label(target, wk)
             self._log('调屏 key=%s on=%s ok=%s msg=%s'
                       % (key, r.get('on'), r.get('ok'), r.get('msg') or ''))
             return r
-        return w.submit(job, timeout=30)
+        r = w.submit(job, timeout=90)
+        # ② 同屏互斥: 刚调上来的那个独占屏幕, 其它在屏窗口收回屏幕外
+        if isinstance(r, dict) and r.get('ok') and r.get('on') and target != LOGIN_WORKER:
+            self._hide_other_windows(target)
+        return r
+
+    def _label(self, key: str, wk=None) -> str:
+        """账号显示名(优先备注名), 供日志/toast 点名用。"""
+        try:
+            if wk is not None and getattr(wk, 'record', None):
+                nm = str(wk.record.get('name') or '')
+                if nm:
+                    return '%s(%s)' % (nm, str(key)[:8])
+        except Exception:  # noqa: BLE001
+            pass
+        return str(key)[:8]
+
+    def _account_record(self, key: str):
+        """按 key 取账号落盘记录(供"自动打开该账号浏览器"用)。"""
+        try:
+            rec = doubao_auth.load_account(key)
+            if rec:
+                return rec
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            for rec in doubao_auth.list_accounts() or []:
+                if str(rec.get('key')) == str(key):
+                    return rec
+        except Exception:  # noqa: BLE001
+            pass
+        return None
+
+    def _hide_other_windows(self, keep_key: str):
+        """同屏互斥: 把其它还在屏幕上的账号窗口收回屏幕外。
+
+        2026-12-23(第四十批): 多个账号窗口都调过屏幕时会叠在同一坐标, 屏幕上
+        看着像"一直是第一个账号" —— 只留刚调上来的那个在屏, 其余收回。
+        """
+        with self._lock:
+            others = [(k, w) for k, w in list(self._workers.items())
+                      if k != keep_key and w is not None and w.is_alive()
+                      and w.context is not None]
+        for k, w in others:
+            try:
+                if not w._on_screen:
+                    continue
+                w.submit(lambda wk: wk.set_account_on_screen(False), timeout=20)
+                self._log('调屏互斥: 账号 %s 的窗口已收回屏幕外' % str(k)[:12])
+            except Exception as e:  # noqa: BLE001
+                self._log('收回账号 %s 窗口失败(忽略): %s' % (str(k)[:12], e))
 
     def set_window_fullscreen(self, key: str, on: bool = None) -> dict:
         """2026-10-29 问题3: 按 key 把某个浏览器窗口全屏/退出全屏(on=None=取反)。
@@ -848,6 +960,8 @@ class AccountManager:
                 r = wk.set_scratch_fullscreen(on)
             else:
                 r = wk.set_account_fullscreen(on)
+            if r.get('ok'):
+                r['name'] = self._label(target, wk)
             self._log('全屏 key=%s fullscreen=%s ok=%s msg=%s'
                       % (key, r.get('fullscreen'), r.get('ok'), r.get('msg') or ''))
             return r
@@ -866,10 +980,14 @@ class AccountManager:
                     continue
                 if key == LOGIN_WORKER:
                     out['_scratch'] = {'on_screen': bool(w._scratch_on_screen),
-                                       'fullscreen': bool(w._scratch_fullscreen)}
+                                       'fullscreen': bool(w._scratch_fullscreen),
+                                       'open': w._scratch_ctx is not None}
                 else:
+                    # 2026-12-23(第四十批): 补 open —— UI 要知道"这个账号的 Chrome
+                    # 到底开没开", 才能决定「打开浏览器」按钮该不该出现(已开就别重复给)。
                     out[key] = {'on_screen': bool(w._on_screen),
-                                'fullscreen': bool(w._fullscreen)}
+                                'fullscreen': bool(w._fullscreen),
+                                'open': w.context is not None}
         return out
 
     def snapshot_all(self) -> list:
@@ -1027,8 +1145,20 @@ class AccountManager:
                           wait_until='domcontentloaded', timeout=60000)
             except Exception as e:  # noqa: BLE001 页面打不开也继续等(可能是网络抖动)
                 self._log('浏览器登录: 打开豆包页失败(继续等登录): %s' % e)
+            # 2026-12-23(第四十批): 打开豆包页后自动点一下「登录」, 把登录框弹出来
+            # (客户要求: 不用自己满屏找登录入口)。弹不出来也不影响登录流程 ——
+            # 客户仍可手动点, 只是状态提示里会写清楚。
+            try:
+                page.wait_for_timeout(1500)
+            except Exception:  # noqa: BLE001
+                pass
+            popped = _auto_open_login_panel(page, self._log)
             if on_status:
-                on_status('请在弹出的浏览器窗口里登录豆包账号(登录成功后窗口会自动收起)')
+                if popped:
+                    on_status('已自动弹出登录框, 请在弹出的浏览器窗口里完成登录')
+                else:
+                    on_status('请在弹出的浏览器窗口里点右上角「登录」完成登录'
+                              '(没能自动弹出登录框)')
             deadline = time.time() + max(60, int(timeout or 300))
             last_note = 0.0
             while time.time() < deadline:
@@ -1055,14 +1185,23 @@ class AccountManager:
                                                      nick=str(ps.get('name') or ''))
                     rec['login_mode'] = 'browser'
                     key = doubao_auth.save_account(rec)
-                    # ★ 收起到任务栏, 窗口不关 —— 豆包对话要用它
-                    mini = _minimize_window(context, page)
-                    self._scratch_login_key = key
-                    self._log('浏览器登录完成: key=%s 窗口已收起(未关闭) ok=%s 耗时=%.1fs'
-                              % (key, mini.get('ok'), time.time() - _t0))
+                    # ★ 2026-12-23(第四十批): 登录用的 Chrome **直接关闭** ——
+                    #   账号 cookie 已经收进账号记录了, 账号自己的浏览器随后另起一个,
+                    #   留着这个登录窗口只会让客户看到两个 Chrome(客户 2026-12-23 反馈)。
+                    self._scratch_login_key = ''
+                    closed_ok = True
+                    try:
+                        w._close_scratch()          # 关 context + 清掉 scratch profile
+                    except Exception as e:  # noqa: BLE001
+                        closed_ok = False
+                        self._log('浏览器登录: 关闭登录窗口异常(忽略): %s' % str(e)[:80])
+                    w._scratch_on_screen = False
+                    w._scratch_fullscreen = False
+                    self._log('浏览器登录完成: key=%s 登录窗口已关闭 ok=%s 耗时=%.1fs'
+                              % (key, closed_ok, time.time() - _t0))
                     return {'key': key, 'name': rec.get('name') or '',
                             'avatar': rec.get('avatar') or '',
-                            'minimized': bool(mini.get('ok'))}
+                            'closed': bool(closed_ok)}
                 if _browser_gone(page, context):
                     raise RuntimeError('浏览器窗口已被关闭, 已取消登录'
                                        '(要继续请重新点「浏览器登录」)')
