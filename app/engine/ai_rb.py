@@ -69,7 +69,22 @@ def _task_account_name(task) -> str:
         return ''
 
 
-def _cancel_miss_text(client, tid) -> str:
+def _cancel_state(client, tid):
+    """查这条 RH 任务现在的状态 → (status, running)。查不到 → ('', None)。"""
+    try:
+        state_fn = getattr(client, 'task_state', None)
+        if callable(state_fn):
+            st, running = state_fn(tid)
+            return str(st or ''), running
+        running_fn = getattr(client, 'task_running_state', None)
+        if callable(running_fn):
+            return '', running_fn(tid)
+    except Exception:  # noqa: BLE001
+        return '', None
+    return '', None
+
+
+def _cancel_miss_text(client, tid, state=None) -> str:
     """cancel_task 返回 False —— 分辨「已经结束了(不用取消)」与「还在跑但取消不掉」。
 
     2026-12-23: 客户看到「取消未成功(可能已终态)」完全不知道发生了什么。
@@ -77,15 +92,31 @@ def _cancel_miss_text(client, tid) -> str:
       · 还在跑但取消不掉 → 「取消失败(还在跑)」: 这才是要客户关注的问题;
       · 查不到状态      → 「状态未知」: 如实说不知道, 别猜。
     """
-    try:
-        running = client.task_running_state(tid)
-    except Exception:  # noqa: BLE001
-        running = None
+    st, running = state if state is not None else _cancel_state(client, tid)
     if running is True:
         return '取消失败(任务还在跑, 没停掉)'
     if running is False:
         return '已结束(不用取消)'
     return '取消未成功(状态未知, 可稍后在 RH 网页上确认)'
+
+
+def _cancel_probe(client, tid, state=None) -> str:
+    """取消没成功 → 把 RH 那边的情况查清楚(这一行就是客户要发回来给我们看的)。
+
+    2026-12-23 客户原话: 「你也留点日志吧? 不然我都不知道发什么给你调试?」
+    这行里带齐: RH 上这条任务的当前状态 + 是不是还在跑 + 判定结论。
+    """
+    st, running = state if state is not None else _cancel_state(client, tid)
+    bits = []
+    if st:
+        bits.append('RH上当前状态=%s' % st)
+    else:
+        bits.append('RH上当前状态=查不到(任务列表里没有它)')
+    bits.append('判定=%s' % ('还在跑(取消没生效, 需要人工处理)'
+                              if running is True
+                              else ('已结束(不用取消, 属正常)'
+                                    if running is False else '查不到(状态未知)')))
+    return ' / '.join(bits)
 
 
 def _drop_rh_task(client, task_id, task=None, reason='', account_name=''):
@@ -108,28 +139,59 @@ def _drop_rh_task(client, task_id, task=None, reason='', account_name=''):
     # 2026-12-22: 带平台 —— 国内版/国际版清的是不同站点的任务, 别混
     ptag = platform_short(str(getattr(client, 'platform', '') or 'rh_cn'))
     # ① 取消: 还在跑的实例先停掉(取消失败不影响删除)
+    cancel_extra = ''
     try:
-        cancelled = bool(client.cancel_task(tid))
+        # 优先用带原始返回的版本(取消失败时把 RH 的 code/msg 写进日志)
+        detail_fn = getattr(client, 'cancel_task_detail', None)
+        if callable(detail_fn):
+            ok, code, msg = detail_fn(tid)
+            cancelled = bool(ok)
+            api_txt = ('接口返回 code=%s msg=%s' % (code or '-', msg or '-')) if not cancelled else ''
+        else:
+            cancelled = bool(client.cancel_task(tid))
+            api_txt = ''
         if cancelled:
             cancel_txt = '取消成功'
         else:
             # ★ 2026-12-23: 以前一律写「取消未成功(可能已终态)」→ 客户分不清
-            #   「早就跑完了(正常)」还是「还在跑但取消不掉(真有问题)」。分开写。
-            cancel_txt = _cancel_miss_text(client, tid)
+            #   「早就跑完了(正常)」还是「还在跑但取消不掉(真有问题)」。分开写,
+            #   并把 RH 那边的情况查清楚写进日志(客户发回来我们就能定位)。
+            # 状态只查一次(RH 的 /task/list 别打三次)
+            st, running = _cancel_state(client, tid)
+            cancel_txt = _cancel_miss_text(client, tid, (st, running))
+            # 还在跑 = 真失败; 已结束/查不到 = 不算失败, 换个词, 别让客户白紧张
+            label = '取消失败明细' if running is True else '取消未成功明细'
+            cancel_extra = ' | %s: %s' % (label,
+                                          _cancel_probe(client, tid, (st, running)))
+            if api_txt:
+                cancel_extra += ' | %s' % api_txt
+            if running is True:
+                # 还在跑 → 再试一次取消(有时第一次是 RH 侧瞬时没生效)
+                try:
+                    retry_ok = bool(client.cancel_task(tid))
+                    cancel_extra += ' | 重试取消: %s' % ('成功' if retry_ok else '仍失败')
+                except Exception as e:  # noqa: BLE001
+                    cancel_extra += ' | 重试取消异常(%s)' % str(e)[:80]
     except Exception as e:  # noqa: BLE001
         cancelled = False
         cancel_txt = '取消异常(%s)' % str(e)[:80]
+        cancel_extra = ' | 取消异常明细: %s' % str(e)[:160]
     # ② 删除: 从任务列表里删掉
     try:
         ok = bool(client.delete_task(tid))
         delete_txt = '删除成功' if ok else '删除未成功'
     except Exception as e:  # noqa: BLE001
-        log_fn('[RH清理]%s 任务 #%s%s RH 任务 %s | %s | 删除异常(%s)(忽略)'
-               % (ptag, (task or {}).get('id'), who, tid, cancel_txt, str(e)[:120]))
+        log_fn('[RH清理]%s 任务 #%s%s RH 任务 %s | %s%s | 删除异常(%s)(忽略)'
+               % (ptag, (task or {}).get('id'), who, tid, cancel_txt, cancel_extra,
+                  str(e)[:120]))
         return False
-    log_fn('[RH清理]%s 任务 #%s%s RH 任务 %s | %s | %s%s'
+    reason_txt = ('(%s)' % reason) if reason else ''
+    if reason_txt and cancel_extra:
+        # 有取消明细时, 原因另起一段, 别跟明细粘成一坨
+        reason_txt = ' | ' + reason_txt
+    log_fn('[RH清理]%s 任务 #%s%s RH 任务 %s | %s | %s%s%s'
            % (ptag, (task or {}).get('id'), who, tid, cancel_txt, delete_txt,
-              ('(%s)' % reason) if reason else ''))
+              cancel_extra, reason_txt))
     return ok
 
 
