@@ -2440,7 +2440,7 @@ const app = createApp({
 
     // RB 任务页当前平台(国内版 rh_cn / 国际版 rh_intl)
     function rbFormPlatform() { return RB_FORM_PLATFORM[state.page] || 'rh_cn'; }
-    // RB 任务页走不走免费通道(1 = 免费通道, 0 = 客户自己的积分)
+    // RB 任务页走不走退积分通道(1 = 退积分模式, 0 = 用客户自己的积分)
     function rbFormFree() {
       const v = RB_FORM_FREE[state.page];
       return v === undefined ? 1 : v;
@@ -3953,7 +3953,7 @@ const app = createApp({
       if (a.banned) return '已封号';
       if (h && h.health === 'expired') return '登录态过期';
       if (h && h.health === 'error') return '检测异常';
-      if (h && h.health === 'limited') return '额度已用完';
+      if (h && h.health === 'limited') return '赠送桶已空';
       return (a.status || 'idle');
     }
     function rbStateCls(a) {
