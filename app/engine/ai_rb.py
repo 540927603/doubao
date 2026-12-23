@@ -112,7 +112,7 @@ def _cancel_probe(client, tid, state=None) -> str:
         bits.append('RH上当前状态=%s' % st)
     else:
         bits.append('RH上当前状态=查不到(任务列表里没有它)')
-    bits.append('判定=%s' % ('还在跑(取消没生效, 需要人工处理)'
+    bits.append('判定=%s' % ('还在跑(取消没生效)'
                               if running is True
                               else ('已结束(不用取消, 属正常)'
                                     if running is False else '查不到(状态未知)')))
@@ -169,7 +169,12 @@ def _drop_rh_task(client, task_id, task=None, reason='', account_name=''):
                 # 还在跑 → 再试一次取消(有时第一次是 RH 侧瞬时没生效)
                 try:
                     retry_ok = bool(client.cancel_task(tid))
-                    cancel_extra += ' | 重试取消: %s' % ('成功' if retry_ok else '仍失败')
+                    if retry_ok:
+                        # 重试成功了 -> 任务已经停掉, 别再让客户以为还有僵尸任务要处理
+                        cancel_txt = '取消失败(重试后已停掉, 不用人工处理)'
+                        cancel_extra += ' | 重试取消: 成功(已停掉, 不用人工处理)'
+                    else:
+                        cancel_extra += ' | 重试取消: 仍失败(任务还在跑, 需要人工处理)'
                 except Exception as e:  # noqa: BLE001
                     cancel_extra += ' | 重试取消异常(%s)' % str(e)[:80]
     except Exception as e:  # noqa: BLE001
