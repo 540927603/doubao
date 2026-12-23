@@ -52,6 +52,11 @@ TYPES = ('chat', 'image', 'video', 'ai_image', 'ai_dh', 'ai_music',
 # t15_xcdh_upstream_gate), 还白占 worker 槽把豆包浏览器任务饿死。
 # 这里按上游真实容量给上限, 超出的留在 pending 按 id 顺序排(先提交先排)。
 _RELAY_TYPE_LIMITS = {'ai_xcdh': 2, 'ai_xcdh_img': 1, 'ai_agnes': 2}
+# 2026-12-23(第三十五批): 云端中转族(提交后占着 worker 槽轮询上游, 最长 2 小时)
+#   没有类型级上限 → 3 单就能把 3 个 worker 槽全占死, 豆包浏览器任务全饿死。
+#   下面按"全局并发 - 1"给云端族封顶, 永远给豆包留一个槽。
+#   (上游本来就有 30 秒一次 + 12 次/小时的提交频控, 多占一个槽也没用。)
+_CLOUD_TYPES = ('ai_h3', 'ai_h3s', 'ai_h3s25', 'ai_h3s26', 'ai_happywan', 'ai_pixverse')
 # 中转任务在"等上游任务位"时写的进度文案特征(引擎侧: '任务位已满, 排队等待中…'
 # / '上游队列已满, 排队等待中…')。带这个特征的 running 任务只是睡着等位,
 # 不算并发占用(见 _eff_limit)。
@@ -281,8 +286,13 @@ class QueueManager:
                    'ai_agnes': 6 * 3600}
     STALE_DEFAULT = 120 * 60
 
-    def sweep_stale(self) -> list:
-        """把跑超时的任务判失败(前端耗时冻结, 队列也不再占着)。"""
+    def sweep_stale(self, pending_too: bool = True) -> list:
+        """把跑超时的任务判失败(前端耗时冻结, 队列也不再占着)。
+
+        pending_too=False: 只判 running 僵死, 不碰"排队超过 15 分钟"那条。
+            调度线程定时巡检用这个(排队超时仍由任务列表那条路判定)——
+            否则队列一忙, 排在后面的正常任务会被误判超时。
+        """
         now = int(time.time())
         out = []
         try:
@@ -294,8 +304,17 @@ class QueueManager:
         # 排队超过阈值还没被派发 → 判失败(豆包类: 没有可用账号可派发)
         # 中转类(视频专区-H3/图片/排队多)例外: 排队等上游任务位是正常业务态,
         # 不能按时间判死(2026-12-19 修「提交 6 条只发出 3 条」—— 后面几单就是被这里判死的)。
-        for row in c.execute("SELECT id, type, created_at, status FROM tasks "
-                             "WHERE status='pending'").fetchall():
+        # 排队超时判定(第三十五批收紧): 只有"当前一条都没在跑"时才判超时。
+        #   原来不看队列里有没有在跑的任务 —— 一个豆包账号串行跑 5 条视频时,
+        #   第 2~5 条是在正常等号(账号级并发=1), 却在 15 分钟后被判死,
+        #   客户的任务白排了(用户 2026-12-23 明确: 一个账号本来就该一个一个排)。
+        #   现在: 只要还有任务在跑, 排队的就继续等; 一条都没在跑(池子真的
+        #   派不出活了)才按原逻辑判超时。
+        _running_n = len(rows)
+        _pend = (c.execute("SELECT id, type, created_at, status FROM tasks "
+                            "WHERE status='pending'").fetchall()
+                 if (pending_too and _running_n == 0) else [])
+        for row in _pend:
             created = int(row['created_at'] or 0)
             if not created:
                 continue
@@ -321,6 +340,14 @@ class QueueManager:
             limit = self.STALE_LIMIT.get(rtype, self.STALE_DEFAULT)
             if now - started <= limit:
                 continue
+            # ★ 2026-12-23(第三十五批 P0-1): 僵死判定先看**工作线程还活着没** ——
+            #   原来只看"跑了多久"、不看线程死活: 线程其实还在驱动浏览器(只是慢),
+            #   这边先把 DB 判成 failed → 账号从 busy_accounts 里消失 →
+            #   新任务被派给同一个还在干活的账号 → 一个豆包号同时挂两个任务。
+            #   (中转类本来就有这个检查, 现在豆包类也补上。)
+            th = self._workers.get(int(row['id']))
+            if th is not None and th.is_alive():
+                continue          # 线程还活着(只是慢), 别动它
             # ★ 2026-12-19: 中转类任务**不判失败**, 改回队列重新续查。
             #   params 里存着上游任务号(_xcdh_no), 引擎 run_video 见到它就走"断点续查"
             #   (只查状态 + 下载成片, 绝不重新提交, 不烧上游额度)。
@@ -334,9 +361,6 @@ class QueueManager:
                     no = str(p.get('_xcdh_no') or '') or str(p.get('_agnes_no') or '')
                 except Exception:  # noqa: BLE001 坏 JSON 当没有
                     no = ''
-                th = self._workers.get(int(row['id']))
-                if th is not None and th.is_alive():
-                    continue          # 线程还活着(只是慢), 别动它
                 try:
                     if no:
                         # ⚠ started_at 也要清: 不清的话前端 fmtDur 会把"排队这段"
@@ -576,6 +600,22 @@ class QueueManager:
         out['all'] = sum(out.values())
         return out
 
+    def type_pending_counts(self) -> dict:
+        """按类型统计「排队中 + 生成中」的任务数(左侧菜单角标用)。
+
+        2026-12-23(第三十五批): 菜单角标原来用的是**全局** counts.pending ——
+        客户在哪个菜单旁边看到的都是全部任务的排队数, 十几个菜单一起亮同一个
+        数字, 完全看不出是哪个菜单在排。这里按类型分开, 哪个菜单有任务就只亮哪个。
+        """
+        out = {t: 0 for t in TYPES}
+        with self._conn() as c:
+            for r in c.execute(
+                    "SELECT type, COUNT(*) n FROM tasks "
+                    "WHERE status IN ('pending','running') GROUP BY type"):
+                out[r['type']] = r['n']
+        out['all'] = sum(out.values())
+        return out
+
     # ── 异常账号暂停(P1) ──
     def pause_account(self, key: str, reason: str = ''):
         with self._paused_lock:
@@ -680,6 +720,10 @@ class QueueManager:
         for r in running:
             if r['type'] in _RELAY_TYPE_LIMITS:
                 relay_running[r['type']] = relay_running.get(r['type'], 0) + 1
+        # 云端中转族占用统计(第三十五批): 这类任务提交后一直占着槽轮询上游,
+        #   必须给豆包任务留一个槽, 否则 3 单 h3 就能把队列堵死。
+        cloud_running = sum(1 for r in running if r['type'] in _CLOUD_TYPES)
+        _cloud_cap = (self.workers_limit - 1) if self.workers_limit > 1 else 0
         # 等上游任务位的中转任务不算并发占用(见 _eff_limit): 否则几单 h3 排队
         # 就能把 worker 槽占死, 豆包浏览器任务全部派不出去。
         _waiting = sum(1 for r in running
@@ -726,6 +770,10 @@ class QueueManager:
                 # 避免几单一起进去抢同一个上游位, 也避免把 worker 槽占死。
                 _relay_cap = _RELAY_TYPE_LIMITS.get(row['type'])
                 if _relay_cap and relay_running.get(row['type'], 0) >= _relay_cap:
+                    continue
+                # 云端中转族已占满配额(第三十五批) → 这条继续排队,
+                # 把剩下的槽留给豆包任务(不然豆包任务会被云端长轮询饿死)。
+                if _cloud_cap and row['type'] in _CLOUD_TYPES and cloud_running >= _cloud_cap:
                     continue
                 # 秒数成本(2026-11-24 秒数配额与清晰度调度): 按本任务预估秒数卡
                 # 剩余额度 —— 放到"阻塞判断"之后算, 被占用的号不必白估一遍
@@ -913,12 +961,24 @@ class QueueManager:
         return self.workers_limit + waiting
 
     def _schedule_loop(self):
+        _sweep_tick = 0
         while not self._stop_evt.is_set():
             try:
                 # 先收割已完成的工作线程(异常在此兜底, 不让调度线程死掉)
                 for tid, th in list(self._workers.items()):
                     if not th.is_alive():
                         self._workers.pop(tid, None)
+                # ★ 2026-12-23(第三十五批 P1-2): 僵死判定自己跑 ——
+                #   原来 sweep_stale 只在 list_tasks(前端拉任务列表)里触发,
+                #   客户不开任务列表 → running 僵死任务永远不判 → 账号被长期占住。
+                #   现在每 10 拍(约 10 秒)扫一次(只扫 running)。
+                _sweep_tick += 1
+                if _sweep_tick >= 10:
+                    _sweep_tick = 0
+                    try:
+                        self.sweep_stale(pending_too=False)
+                    except Exception as e:  # noqa: BLE001 巡检异常不影响调度
+                        self._log('僵死巡检异常(忽略): %s' % e)
                 # 一拍内把并发槽占满(突发入队不用等 1s/个)
                 if self._executor:
                     while len(self._workers) < self._eff_limit():

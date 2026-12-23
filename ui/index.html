@@ -1040,7 +1040,8 @@
             <div v-show="navOpen[n.key] !== false" class="nav-sub">
                 <div v-for="c in n.children" :key="c.key" class="nav-i nav-sub-i" :class="{on: navOn(c.key)}" @click="goPage(c.key)">
                   <span class="ico"><x-ico :n="c.ico" :s="14"></x-ico></span><span class="lb">{{ navLabel(c.label) }}</span>
-                  <span v-if="typePages[c.key] && (taskCounts.pending || 0) > 0" class="bdg">{{ taskCounts.pending }}</span>
+                  <span v-if="navBadge(c.key) > 0" class="bdg"
+                :title="'本菜单排队中/生成中 ' + navBadge(c.key) + ' 条'">{{ navBadge(c.key) }}</span>
                 </div>
             </div>
           </template>
@@ -1048,7 +1049,8 @@
           <!-- 剧本资产库与短剧/漫剧制作共用同一页(不同子页签) → 激活态按子页签分 -->
           <div v-else class="nav-i" :class="{on: navOn(n.key), solo: n.solo}" @click="goPage(n.key)">
             <span class="ico"><x-ico :n="n.ico" :s="17"></x-ico></span><span class="lb">{{ n.label }}</span>
-            <span v-if="typePages[n.key] && (taskCounts.pending || 0) > 0" class="bdg">{{ taskCounts.pending }}</span>
+            <span v-if="navBadge(n.key) > 0" class="bdg"
+                  :title="'本菜单排队中/生成中 ' + navBadge(n.key) + ' 条'">{{ navBadge(n.key) }}</span>
           </div>
         </template>
       </nav>

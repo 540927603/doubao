@@ -1952,7 +1952,19 @@ class Bridge:
             return {'ok': True,
                     'data': {'tasks': tasks,
                              'counts': self._queue.counts(),
-                             'type_counts': self._queue.type_counts()}}
+                             'type_counts': self._queue.type_counts(),
+                             # 2026-12-23(第三十五批): 菜单角标要「按类型分开」的排队数
+                             'type_pending': self._queue.type_pending_counts()}}
+        return self._call(run)
+
+    def nav_badges(self) -> dict:
+        """左侧菜单角标: 每个菜单自己的「排队中 + 生成中」任务数。
+
+        2026-12-23(第三十五批): 单独开一个轻量接口 —— 只查本地任务库做分组统计,
+        不取任务列表、不触发 RB 账号补齐(那步会问服务端), 3 秒轮询一次也不费劲。
+        """
+        def run():
+            return {'ok': True, 'data': {'type_pending': self._queue.type_pending_counts()}}
         return self._call(run)
 
     def _fill_rb_accounts(self, tasks: list) -> None:

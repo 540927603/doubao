@@ -581,6 +581,8 @@ const app = createApp({
       assetCaret: { s: null, e: null },        // 浮层打开瞬间记下的光标(点按钮会失焦)
       accounts: [],
       taskCounts: {},
+      // 2026-12-23(第三十五批): 按类型分的「排队中+生成中」数(左侧菜单角标)
+      taskPending: {},
       // ── 个人中心 · 算力(只读查询, 计费全部在服务端) ──
       power: { balance: '0.00', total_granted: '0.00', total_used: '0.00', types: [], loading: false, loadedAt: 0 },
       powerLogQ: { biz_type: '', ai_type: '' }, powerLogPage: 1, powerLogSize: 10,
@@ -1694,13 +1696,30 @@ const app = createApp({
       // 而不是把「图片」两个字拆开(短名字保持原样, 不多占地方)
       return t.length > 8 ? t.replace(/\//g, ' / ') : t;
     }
+    // 2026-12-23(第三十五批): 菜单角标 = 这个菜单自己的「排队中 + 生成中」任务数。
+    //   原来用的是全局 counts.pending → 十几个菜单同时亮同一个数字, 看不出
+    //   是哪个菜单在排。哪个菜单有任务就只亮哪个。
+    function navBadge(key) {
+      return Number((state.taskPending || {})[key] || 0);
+    }
+    // 轻量刷新: 只查本地库分组统计, 3 秒轮询也不费劲(不取任务列表)
+    let _badgeSeq = 0;
+    async function loadNavBadges() {
+      const seq = ++_badgeSeq;
+      const r = await callApi('nav_badges');
+      if (seq !== _badgeSeq) return;
+      if (r && r.ok) state.taskPending = (r.data && r.data.type_pending) || {};
+    }
     function isTypePage(p) { return !!state.typePages[p]; }
     let _statsSeq = 0;
     async function loadWorkStats() {
       const seq = ++_statsSeq;
       const r = await callApi('task_list', 1, 0, '', '');
       if (seq !== _statsSeq) return;
-      if (r.ok) state.taskCounts = (r.data && r.data.counts) || {};
+      if (r.ok) {
+        state.taskCounts = (r.data && r.data.counts) || {};
+        state.taskPending = (r.data && r.data.type_pending) || {};
+      }
     }
     // ── 个人中心 · 算力 ──
     // 60s 内复用同一份生效单价 + 并发请求合并: H3/Seedance 页来回切换不再重复打接口;
@@ -4237,6 +4256,7 @@ const app = createApp({
         if (pol && pol.ok) extra.push.apply(extra, (pol.data && pol.data.tasks) || []);
         state.typeTasks[t] = sortQueueRows(extra.length ? rows.concat(extra) : rows);
         state.taskCounts = (r.data && r.data.counts) || {};
+        state.taskPending = (r.data && r.data.type_pending) || {};
         state.typeHasMore[t] = state.typeTasks[t].length >= lim;
       }
     }
@@ -4540,6 +4560,8 @@ const app = createApp({
           // 后台挂机不再每 3s 白跑一遍任务列表+暂停账号查询
           if (document.hidden) return;
           if (state.view === 'work' && !state.kicked) {
+            // 2026-12-23(第三十五批): 菜单角标按类型分开刷新(轻量本地查询)
+            loadNavBadges();
             if (isTypePage(state.page)) loadTypeTasks(state.page);
             // RB 的页面(rb_free / rb_tasks)不是 typePage → 以前从不刷新,
             // 任务跑完/失败了列表状态要切菜单才更新(客户 2026-12-16 报的)
@@ -15179,6 +15201,7 @@ const app = createApp({
 
     return { ...toRefs(state), memberActive, memberLockOn, memberPerm, dlEta, greeting, freeFeatures, accountOptions, imageRatioOptions, videoRatioOptions, aiRatioOptions,
              xcdhPresetOptions, loadXcdhPresets, loadXcdhSub, xcdhSubOpen, xcdhSubBuy, navLabel, navVisible,
+             navBadge, loadNavBadges,
              xcdhMaxImg, xcdhOptRun, xcdhOptGoAcc, xcdhOptDone,
              xcdhPolishRun, xcdhPolishDone, xcdhMats, xcdhSixSection, xcdhIsSix,
              xcdhOptOverlay, xcdhOptOverlayBack,
