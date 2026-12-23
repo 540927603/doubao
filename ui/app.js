@@ -96,12 +96,12 @@ const NAV_LABELS = {
   // 2026-12-20(云端视频中转新增 3 个视频模型): 同中转同协议, 一律按秒计费
   ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7',
   // 2026-12-06(无限量视频/图片专区): 中转通道
-  ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区',
+  ai_xcdh: 'H3 视频专区', ai_xcdh_img: 'H3 图片专区', grp_xcdh: '云端无限量专区',
   // 2026-12-08(视频专区-排队多): 中转通道
   ai_agnes: '视频专区-排队多',
   // 2026-12-10(视频专区-豆包): 豆包游客通道(直连豆包画布, 不占豆包账号)
   ai_db_guest: '视频专区-豆包',
-  grp_create: '豆包无限量专区', grp_tools: '视频工具',
+  grp_create: '豆包创作专区', grp_tools: '视频工具',
   grp_asset: '素材灵感', grp_ai: 'AI 应用', grp_dsd: '带货/探店短剧',
   // 2026-12-22(第十批 菜单归拢): 「短剧/漫剧制作」分组标题(组内: 短剧/漫剧 / 剧本分镜 / 剧本资产库)
   grp_drama: '短剧/漫剧制作',
@@ -111,7 +111,7 @@ const NAV_LABELS = {
   // 2026-12-13: RB工作流(RunningHub 国内/国际 + 爱思 + Vidu)
   // 2026-12-14(改名): RH国内 → RB国内版账号; 免费额度 → RB国内版任务(画布);
   //                   账号池 / 额度与积分 / 授权与配置 三个菜单下线
-  grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片',
+  grp_rb: 'RB 工作流专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片',
   // 2026-12-22: RB国际版(RunningHub 国际版 runninghub.ai) —— 流程与国内版完全一致,
   //   只是登录网址/接口域名不同; 工作流与档位共用同一批内置 JSON。
   rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片',
@@ -323,7 +323,7 @@ const FREE_FEATURES = [
 // 2026-12-13(RB工作流): 菜单分组工厂 —— 总后台停用时整组从导航里摘掉, 启用时再放回去
 function rbNavGroup() {
   return {
-    key: 'grp_rb', ico: 'package', label: 'RB无限量专区', children: [
+    key: 'grp_rb', ico: 'package', label: 'RB 工作流专区', children: [
       { key: 'rb_cn', ico: 'film', label: 'RB国内版账号' },
       // 2026-12-14: 「RB国内版任务」= 画布(参考素材 + H3 三档工作流生成)
       // 2026-12-19: RB国内版任务拆成两个菜单(视频/图片), 页面里选项按档位分流
@@ -398,6 +398,8 @@ const app = createApp({
             health: { list: [], loading: false },
             // 2026-12-15: RB国内版任务表单(跟「视频专区-H3」同款: 参数+提示词+素材+任务列表)
             form: { preset: 'h3_fast', ratio: '16:9 (Widescreen)', quality: '1.0 MP',
+                    // 2026-12-24: 客户自己选过画幅 = true → 换档位也不覆盖
+                    ratioUserSet: false,
                     // 成片清晰度档位(2026-12-19): 生成固定 1.0 MP = 720P 档,
                     // 1080P/2K/4K 是视频回来后在本机 ffmpeg 超分
                     resolution: '720P',
@@ -425,8 +427,8 @@ const app = createApp({
         // 2026-11-02(算力计费): 个人中心 = 余额 + 4类单价 + 算力流水(紧跟工作台, 2026-11-03)
         { key: 'profile', ico: 'avatar', label: '个人中心' },
         // 2026-12-07: 无限量专区(视频/图片)按要求改名并移到「豆包账号」下面
-        { key: 'grp_xcdh', ico: 'mlink', label: '无限量专区', children: [
-          { key: 'ai_xcdh', ico: 'film', label: '视频专区-H3' },
+        { key: 'grp_xcdh', ico: 'mlink', label: '云端无限量专区', children: [
+          { key: 'ai_xcdh', ico: 'film', label: 'H3 视频专区' },
           // 2026-12-08(视频专区-排队多): 通道, 逻辑与视频专区一致(排队/下载到本机)
           { key: 'ai_agnes', ico: 'film', label: '视频专区-排队多' },
           // 2026-12-10(视频专区-豆包): 豆包游客通道, 直连豆包画布(不占豆包账号)
@@ -436,7 +438,7 @@ const app = createApp({
           //   ⇒ 服务端拒绝, 客户端绕不过。代码全套保留(见 app/engine/db_guest.py),
           //   豆包恢复后把下面这行取消注释即可。
           // { key: 'ai_db_guest', ico: 'film', label: '视频专区-豆包' },
-          { key: 'ai_xcdh_img', ico: 'image', label: '图片专区' },
+          { key: 'ai_xcdh_img', ico: 'image', label: 'H3 图片专区' },
         ]},
         // 2026-12-04(飞书账号): 原「豆包飞书账号」组移到豆包账号下面并改名; key 不变,
         // 代理后台 nav_labels / 已展开状态 / 各页跳转全部无感
@@ -475,7 +477,7 @@ const app = createApp({
           { key: 'dsd', ico: 'bag', label: '带货短剧' },
           { key: 'tds', ico: 'store', label: '探店短剧' },
         ]},
-        { key: 'grp_create', ico: 'chat', label: '豆包无限量专区', children: [
+        { key: 'grp_create', ico: 'chat', label: '豆包创作专区', children: [
           // 2026-12-21(第七批-7): 「豆包账号」从一级挪进「豆包创作」组, 组名改「豆包无限量专区」
           { key: 'accs', ico: 'users', label: '豆包账号' },
           // 2026-11-16(小说/法务智能体): 结构化提示词 → 豆包对话采集 → .md 产物落本机
@@ -547,7 +549,11 @@ const app = createApp({
         pendingAll: '', pendingRound: '', reworkList: '', pendingMerge: '',
         rejectInput: '', notice: '', busy: '', tutOpen: false,
       },
-      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '③ 单集工作台', sb_series: '① 一部剧总控台', manga: '② 写小说/剧本', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片' },
+      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: 'H3 视频专区', ai_xcdh_img: 'H3 图片专区', grp_xcdh: '云端无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '③ 单集工作台', sb_series: '① 一部剧总控台', manga: '② 写小说/剧本', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB 工作流专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片',
+                       drama: '短剧二创', manga_lib: '④ 角色场景道具',
+                       grp_drama: '短剧/漫剧制作', grp_dsd: '带货/探店短剧',
+                       grp_create: '豆包创作专区', grp_tools: '视频工具',
+                       grp_asset: '素材灵感', grp_ai: 'AI 应用' },
       // 初始值先占位: get_brand 回来前 cvImgSrc() 拿不到域名会返回裸相对路径(裂图)
       brand: { app_name: 'AI工作台', version: '', agent_code: '',
                site_url: '', api_base: '', icon_png_url: '' },
@@ -1007,9 +1013,9 @@ const app = createApp({
         ai_pixverse: { noun: '云端PixVerse V7', hint: '画面描述(可选参考图≤30/参考音频≤5, 不收参考视频) → PixVerse V7 一次出片(10~60 秒), 自动下载到本机, 无需豆包账号',
                     ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
         // 2026-12-06(无限量视频/图片专区): 中转通道, 档位动态下发(拉取一次)
-        ai_xcdh: { noun: '视频专区-H3', hint: '画面描述(可选参考图/视频/音频) → 免费档 H3 一次出片, 自动下载到本机, 无需豆包账号',
+        ai_xcdh: { noun: 'H3 视频专区', hint: '画面描述(可选参考图/视频/音频) → 免费档 H3 一次出片, 自动下载到本机, 无需豆包账号',
                    ph: '输入视频画面描述, 如: 一只橘猫在窗台伸懒腰, 阳光洒进来, 电影感…' },
-        ai_xcdh_img: { noun: '图片专区', hint: '画面描述 → 免费档出图, 自动下载到本机, 无需豆包账号',
+        ai_xcdh_img: { noun: 'H3 图片专区', hint: '画面描述 → 免费档出图, 自动下载到本机, 无需豆包账号',
                        ph: '输入画面描述, 如: 清晨的海边木栈道, 穿白裙的女孩背影, 暖色晨光, 胶片质感…' },
         // 2026-12-08(视频专区-排队多): 通道, 逻辑与视频专区一致
         ai_agnes: { noun: '视频专区-排队多', hint: '画面描述(可选参考图/视频/音频) → 一次出片, 自动下载到本机, 无需豆包账号',
@@ -2463,7 +2469,9 @@ const app = createApp({
     }
     // ── RB工作流(2026-12-13) ──
     // 客户自带账号: 本机登录 → 凭据回传服务器 → 总后台「Rb工作流」按代理商分页查看
-    const RB_PLATFORM_PAGE = { rb_cn: 'rh_cn', rb_intl: 'rh_intl', rb_aisi: 'aisi', rb_vidu: 'vidu' };
+    // 2026-12-24(第四十五批): 爱思/Vidu 的账号页早下线了(rb_aisi/rb_vidu 这两个键
+    //   客户端菜单树和服务端菜单树里都没有) → 留着就是僵尸键, 去掉。
+    const RB_PLATFORM_PAGE = { rb_cn: 'rh_cn', rb_intl: 'rh_intl' };
     const RB_PLATFORM_NAME = { rh_cn: 'RB国内版', rh_intl: 'RB国际版', aisi: '爱思', vidu: 'Vidu' };
     // 2026-12-22: RB 任务页(视频/图片)的平台表 —— 与账号页的 RB_PLATFORM_PAGE 分开:
     //   任务页复用同一个表单模板, 不能跟账号页抢 v-if 分支。
@@ -3363,31 +3371,73 @@ const app = createApp({
       return '';
     }
     // 六段式模板(素材编号按本表单的素材顺序)
+    // 2026-12-24(第四十六批): 档位自带模板时(数字口播 / 视频带货)按档位的写法来 ——
+    //   模板与写法都在服务端 PRESETS 里(挂在工作流图的 t15_meta 上), presets() 下发,
+    //   客户端照它拼 → 客户端与服务端永远同一份文案。
+    //   没有模板的档位走下面那套通用写法(行为完全不变)。
+    // 画幅下拉的回调(2026-12-24): 记下「客户自己选过」→ 换档位时不覆盖
+    function rbFormPickRatio(v) {
+      const f = state.rb.form;
+      f.ratio = v;
+      f.ratioUserSet = true;
+    }
+
     function rbFormTemplate() {
       const f = state.rb.form;
+      const p = rbPreset() || {};
       const pics = f.refImages || [];
       const vids = f.refVideos || [];
       const auds = f.refAudios || [];
       const subjects = [];
       const retention = [];
+      const subLines = p.subject_lines || [];
+      const retLines = p.retention_lines || [];
       pics.forEach((a, i) => {
-        subjects.push('<Subject ' + (i + 1) + '> 是 <Picture ' + (i + 1) + '> 里的主体'
-          + '(脸部、发型、服装、体型、配色都按这张图来, 不要重新设计)。');
-        retention.push('<Subject ' + (i + 1) + '>: fully_preserved。'
-          + '保持身份、造型与配色, 允许自然表情、肢体动作与物理合理的衣料运动。');
+        const n = i + 1;
+        const tag = '<Picture ' + n + '>';
+        const sl = subLines.length ? (subLines[i] || subLines[subLines.length - 1]) : '';
+        const rl = retLines.length ? (retLines[i] || retLines[retLines.length - 1]) : '';
+        subjects.push(sl
+          ? sl.replace(/\{n\}/g, String(n)).replace(/\{tag\}/g, tag)
+          : '<Subject ' + n + '> 是 ' + tag + ' 里的主体'
+            + '(脸部、发型、服装、体型、配色都按这张图来, 不要重新设计)。');
+        retention.push(rl
+          ? rl.replace(/\{n\}/g, String(n)).replace(/\{tag\}/g, tag)
+          : '<Subject ' + n + '>: fully_preserved。'
+            + '保持身份、造型与配色, 允许自然表情、肢体动作与物理合理的衣料运动。');
       });
       vids.forEach((a, i) => {
         subjects.push('<Video ' + (i + 1) + '> 是参考视频 ' + (i + 1) + '(只参考它的动作与节奏)。');
         retention.push('<Video ' + (i + 1) + '>: 动作与节奏参考它, 画面按上面的主体走。');
       });
       auds.forEach((a, i) => {
-        subjects.push('<Audio ' + (i + 1) + '> 是参考音频 ' + (i + 1) + '(按它的情绪与节奏走)。');
-        retention.push('<Audio ' + (i + 1) + '>: 情绪与节奏参考它。');
+        // 档位给了音频写法(口播/带货要强调口型跟配音对齐)就用档位的, 没给用通用写法。
+        // 服务端那行写的是 <Audio 1>, 这里按实际序号改掉。
+        const as = p.audio_line_subject || '';
+        const ar = p.audio_line_retention || '';
+        const atag = '<Audio ' + (i + 1) + '>';
+        subjects.push(as
+          ? as.replace(/\{n\}/g, String(i + 1)).replace(/<Audio 1>/g, atag)
+          : '<Audio ' + (i + 1) + '> 是参考音频 ' + (i + 1) + '(按它的情绪与节奏走)。');
+        retention.push(ar
+          ? ar.replace(/\{n\}/g, String(i + 1)).replace(/<Audio 1>/g, atag)
+          : '<Audio ' + (i + 1) + '>: 情绪与节奏参考它。');
       });
       const dur = Number(f.duration) || 15;
       const cut1 = Math.max(2, Math.round(dur / 3));
       const cut2 = Math.max(cut1 + 1, Math.round(dur * 2 / 3));
       const ratioTxt = (f.ratio || '').indexOf('9:16') === 0 ? '竖屏' : '横屏';
+      // 档位自带模板 → 按模板拼(占位符 {subjects} {retention} {dur} {ratio} {c1} {c2})
+      if (p.prompt_template) {
+        f.prompt = String(p.prompt_template)
+          .replace(/\{subjects\}/g, subjects.join('\n'))
+          .replace(/\{retention\}/g, retention.join('\n'))
+          .replace(/\{dur\}/g, String(dur))
+          .replace(/\{ratio\}/g, ratioTxt)
+          .replace(/\{c1\}/g, String(cut1))
+          .replace(/\{c2\}/g, String(cut2));
+        return;
+      }
       f.prompt = [
         'subject_definitions:',
         subjects.length ? subjects.join('\n') : '<Subject 1> 是画面里的主角。',
@@ -3617,6 +3667,9 @@ const app = createApp({
       if (rbFormMaxImages() > 0) bits.push('参考图最多 ' + rbFormMaxImages() + ' 张');
       if (rbFormMaxVideos() > 0) bits.push('参考视频 ' + rbFormMaxVideos() + ' 段');
       if (rbFormMaxAudios() > 0) bits.push('参考音频 ' + rbFormMaxAudios() + ' 段');
+      // 2026-12-24(第四十六批): 档位自己的素材说明(口播/带货怎么摆图、音频要不要传)
+      const hint = p.material_hint || '';
+      if (hint) bits.push(hint);
       if (!bits.length) return '这个档位不需要任何参考素材';
       return bits.join(' · ');
     }
@@ -3645,6 +3698,11 @@ const app = createApp({
         state.rb.canvas.duration = 0;
         state.rb.canvas.preset = p.key;
         return;
+      }
+      // 2026-12-24(第四十六批): 画幅跟档位走(口播/带货 = 竖屏 9:16, 其余 16:9)。
+      //   客户自己选过画幅的**不覆盖**(跟时长一个口径: 选过的保留, 没选过的跟档位)。
+      if (p.default_ratio && !f.ratioUserSet) {
+        f.ratio = p.default_ratio;
       }
       // 画质固定: 生成分辨率统一 1.0 MP(2026-12-19 用户定的口径), 页面不给客户选
       f.quality = p.default_quality || '1.0 MP';
@@ -4368,8 +4426,8 @@ const app = createApp({
       if (row.type === 'ai_h3s26') return 'AI云端';
       if (row.type === 'ai_happywan') return 'AI云端';
       if (row.type === 'ai_pixverse') return 'AI云端';
-      if (row.type === 'ai_xcdh') return '视频专区-H3'; // 视频专区-H3 不占豆包账号
-      if (row.type === 'ai_xcdh_img') return '无限量图片'; // 无限量图片专区不占豆包账号
+      if (row.type === 'ai_xcdh') return 'H3 视频专区'; // 视频专区-H3 不占豆包账号
+      if (row.type === 'ai_xcdh_img') return 'H3 图片专区'; // 无限量图片专区不占豆包账号
       if (row.type === 'ai_agnes') return '视频专区-排队多'; // 视频专区-排队多不占豆包账号
       if (row.type === 'ai_db_guest') return '豆包VIP通道'; // 视频专区-豆包不占豆包账号
       if (row.account_name) return row.account_name;
@@ -4707,7 +4765,12 @@ const app = createApp({
       if (!n) return;
       const first = (n.children && n.children[0]) || null;
       if (n.solo && first) {
+        // 2026-12-24(第四十五批): 原来是「切换展开 + 跳第一个子页」, 但 goPage 里
+        //   会把所在分组重新展开 → 点了永远收不起来(体检发现的 bug)。
+        //   现在: 展开时跳这个组的第一个子页; 已经展开着 → 只收起, 留在当前页。
+        const wasOpen = state.navOpen[n.key] !== false;
         toggleGroup(n.key);
+        if (wasOpen) return;
         goPage(first.key);
         return;
       }
@@ -5385,6 +5448,16 @@ const app = createApp({
           '逐字节 ' + (d.byte_exact_ok) + '/' + (d.byte_exact_ok + d.byte_exact_bad) +
           ', 行为失败 ' + (d.behavior_fails);
       }
+    }
+
+    // 页头标题(2026-12-24 第四十五批): 「② 写小说/剧本」页里还有「角色场景道具」页签,
+    //   页头一直写 ② → 客户在④里却看着②的标题, 以为自己在错的地方。按当前页签给名字。
+    function pageTitle() {
+      const p = state.page;
+      if (p === 'manga' && state.manga && state.manga.tab === 'lib') {
+        return state.pageNames['manga_lib'] || '④ 角色场景道具';
+      }
+      return state.pageNames[p] || '';
     }
 
     function goPage(p, skipDsdGuard) {
@@ -15423,7 +15496,7 @@ const app = createApp({
              aiBatchCount,
              prodNowmFiles, prodWmFiles, prodText, fmtWait, taskChip, localFileUrl,
              toast, toastIcon, toastIcoName, doLogin, doRegister, doLogout, doRedeem, doChangePwd, refreshMe,
-             backToLogin, openRedeem, doUpdate, updateOpenInstaller, updateOpenFolder, retryUpdate, exportDiagnose, openTutorial, tutPrev, tutNext, goPage,
+             backToLogin, openRedeem, doUpdate, updateOpenInstaller, updateOpenFolder, retryUpdate, exportDiagnose, openTutorial, tutPrev, tutNext, goPage, pageTitle,
              toggleGroup, groupHasOn, navOn,
              openMonitor, openLogFolder, pickDownloadDir, loadDownloadDir,
              startBrowserLogin,
@@ -15484,7 +15557,7 @@ const app = createApp({
              rbFormPlatform, rbFormFree, rbTaskPlatform,
              rbTaskKind, rbPixelEq, rbMpNumber, rbScaleOf, rbFormPresetRows,
              isRbTask, rbFailInfo, failAccName,
-             rbFormDurations, rbFormHasAspect, rbFormSyncPreset,
+             rbFormDurations, rbFormHasAspect, rbFormSyncPreset, rbFormPickRatio,
              rbFormTemplate, rbFormSmartPrompt, rbFormSubmit, rbFormReset, rbEdRetryOpen,
              rbMats, rbPromptFix, rbPromptOptRun, rbPromptPolishRun,
              rbPromptOptDone, rbPromptPolishDone, rbPromptLintRun,

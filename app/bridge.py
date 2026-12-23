@@ -157,10 +157,10 @@ NAV_LABEL_DEFAULTS = {
     'ai_h3s25': '云端Seedance 2.5',
     # 2026-12-20: 云端视频中转新增 3 个视频模型
     'ai_h3s26': '云端Seedance 2.6', 'ai_happywan': '云端HappyWan', 'ai_pixverse': '云端PixVerse V7',
-    'grp_create': '豆包无限量专区', 'grp_tools': '视频工具',
+    'grp_create': '豆包创作专区', 'grp_tools': '视频工具',
     'grp_asset': '素材灵感', 'grp_ai': 'AI 应用',
     # 2026-12-06(无限量视频/图片专区): 中转通道
-    'ai_xcdh': '视频专区-H3', 'ai_xcdh_img': '图片专区', 'grp_xcdh': '无限量专区',
+    'ai_xcdh': 'H3 视频专区', 'ai_xcdh_img': 'H3 图片专区', 'grp_xcdh': '云端无限量专区',
     # 2026-12-08(视频专区-排队多): 中转通道
     'ai_agnes': '视频专区-排队多',
     # 2026-12-10(视频专区-豆包): 豆包VIP通道, 直连豆包画布, 不占豆包账号
@@ -170,7 +170,7 @@ NAV_LABEL_DEFAULTS = {
     # 2026-12-19: 分组改名「RB无限量专区」; RH国际/爱思/Vidu/工作流库/任务与日志
     #             五个菜单下线 → 白名单同步删键
     #             (前端不认的键留在白名单里 = fsg 菜单改名门禁直接失败, 构建挂)
-    'grp_rb': 'RB无限量专区',
+    'grp_rb': 'RB 工作流专区',
     'rb_cn': 'RB国内版账号',
     # 2026-12-19: RB国内版任务拆成「RB任务-视频 / RB任务-图片」两个菜单
     'rb_video': 'RB任务-视频', 'rb_image': 'RB任务-图片',

@@ -1065,7 +1065,7 @@
     <div class="stage">
       <header class="topbar">
         <div class="tb-title">
-          <span class="tb-name">{{ pageNames[page] || '' }}</span>
+          <span class="tb-name">{{ pageTitle() }}</span>
           <span class="tb-eyebrow">{{ page==='home' ? 'OVERVIEW' : page==='accs' ? 'ACCOUNTS' : page==='merge' ? 'LOCAL MERGE · 100% OFFLINE' : page==='subtitle' ? 'LOCAL SUBTITLE · SPEECH TO TEXT' : page==='slice' ? 'LOCAL SLICER · 100% OFFLINE' : page==='tools' ? 'LOCAL TOOLBOX · 100% OFFLINE' : typePages[page] ? 'GENERATE · ' + typePages[page].noun.toUpperCase() : '' }}</span>
         </div>
         <div class="spacer"></div>
@@ -1141,13 +1141,16 @@
               <div class="hh-actions">
                 <button class="btn primary" @click="goPage('video')"><x-ico n="film" :s="15"></x-ico>去生成视频<span class="btn-fee fee-dou">豆包额度</span></button>
                 <button class="btn ghost" @click="goPage('image')"><x-ico n="image" :s="15"></x-ico>去生成图片<span class="btn-fee fee-dou">豆包额度</span></button>
-                <button class="btn ghost" @click="goPage('ai_image')"><x-ico n="brush" :s="15"></x-ico>AI 绘图(云端)<span class="btn-fee fee-dou">云端额度</span></button>
+                <!-- 2026-12-24(第四十五批): 云端功能一律用「扣算力」角标(fee-pow);
+                     之前 AI 绘图用了 fee-dou(豆包额度色) → 颜色用错, 客户以为走豆包账号。
+                     金额按服务端下发的单价走 typePageFee(); 价没到位时它只写「扣算力」。 -->
+                <button class="btn ghost" @click="goPage('ai_image')"><x-ico n="brush" :s="15"></x-ico>AI 绘图(云端)<span class="btn-fee fee-pow">{{ typePageFee('ai_image') }}</span></button>
                 <!-- 2026-11-20(AI数字人下架): 侧边导航已先行隐藏(app.js nav), 工作台快捷入口同步下架 ——
                      页面代码/任务链路原样保留, 重新上架放开本行 + app.js nav 里的 ai_dh 即可 -->
                 <!-- <button class="btn ghost" @click="goPage('ai_dh')"><x-ico n="avatar" :s="15"></x-ico>AI 数字人</button> -->
-                <button class="btn ghost" @click="goPage('ai_music')"><x-ico n="music" :s="15"></x-ico>AI 音乐</button>
-                <button class="btn ghost" @click="goPage('novel')"><x-ico n="book" :s="15"></x-ico>小说智能体</button>
-                <button class="btn ghost" @click="goPage('legal')"><x-ico n="scale" :s="15"></x-ico>法务智能体</button>
+                <button class="btn ghost" @click="goPage('ai_music')"><x-ico n="music" :s="15"></x-ico>AI 音乐<span class="btn-fee fee-pow">{{ typePageFee('ai_music') }}</span></button>
+                <button class="btn ghost" @click="goPage('novel')"><x-ico n="book" :s="15"></x-ico>小说智能体<span class="btn-fee fee-dou">豆包额度</span></button>
+                <button class="btn ghost" @click="goPage('legal')"><x-ico n="scale" :s="15"></x-ico>法务智能体<span class="btn-fee fee-dou">豆包额度</span></button>
                 <!-- 2026-12-21(审查 E1): 首屏全是花钱的云端入口, 本地免费功能一个都看不到。
                      补 3 个**完全本地、不花算力**的入口, 让客户一眼知道自己不用花钱也能干活。 -->
                 <button class="btn ghost" @click="goPage('merge')"><x-ico n="layers" :s="15"></x-ico>视频拼接<span class="btn-fee fee-free">本地免费</span></button>
@@ -1832,8 +1835,10 @@
                 <button class="refpick-btn" type="button" @mousedown.prevent="assetOpen(assetCtxForm('ai_image'), $event)">
                   <span class="refpick-at">@</span>引入素材
                 </button>
-              <span class="vhint" style="margin-left:8px" v-if="page==='ai_xcdh' || page==='ai_agnes'">挑素材 → 自动挂到参考图, 并在提示词光标处插 @图片1 / @视频1 / @音频1</span>
-              <span class="vhint" style="margin-left:8px" v-else>挑素材 → 自动挂到参考图, 并在提示词光标处插 @图片N</span>
+              <!-- 2026-12-24(第四十五批): 原来这里按 page==='ai_xcdh' || page==='ai_agnes' 分两套文案,
+                   但这段是**AI 绘图页**的素材行, page 永远不是那两个 → 条件恒假,
+                   "@图片1 / @视频1 / @音频1" 那套文案永远出不来。改成写死 AI 绘图的正确说法。 -->
+              <span class="vhint" style="margin-left:8px">挑素材 → 自动挂到参考图, 并在提示词光标处插 @图片N</span>
               </div>
               <!-- 批量出图提示词(2026-11-13): 每行一张图, 整批共用模式/比例/参考图 -->
               <div class="inp-wrap mt12" v-show="typeForms.ai_image.batchTab==='batch'">
@@ -3977,6 +3982,10 @@
               </div>
               <div class="dm-hero-acts">
                 <span class="spacer"></span>
+                <!-- 2026-12-24(第四十五批): ① → ② 的主线是断的 —— 总控台里除了「新建/进某部剧」
+                     没有任何入口能去「② 写小说/剧本」(全仓跳 ② 的地方是零), 客户卡在第一步。
+                     这里补一个直达按钮, ①→②→③→④ 才连得起来。 -->
+                <button class="btn ghost" @click="goPage('manga')"><x-ico n="book" :s="14"></x-ico>去②写小说/剧本</button>
                 <button class="btn primary" v-if="sbSeriesNext().actText" @click="sbSeriesNext().act()">{{ sbSeriesNext().actText }}</button>
               </div>
             </div>
@@ -5471,6 +5480,9 @@
             <div class="panel-hd"><span class="t">写小说 / 剧本</span>
               <span class="sub">第 ② 步: 把故事写成剧本 · 要做完整部剧, 先从「① 一部剧总控台」开始</span>
               <span class="right">
+                <!-- 2026-12-24(第四十五批): 文案里写了「先从①开始」, 但页面上没有按钮 →
+                     客户只能回侧栏找。补一个直达按钮。 -->
+                <button class="btn sm ghost" @click="goPage('sb_series')"><x-ico n="layers" :s="13"></x-ico>去①一部剧总控台</button>
                 <span class="chip ok"><span class="d"></span>编辑 · 拆镜 · 导出 免费</span>
                 <span class="chip"><span class="d"></span>AI 生成用豆包额度</span>
                 <span class="chip gold"><span class="d"></span>AI 分镜扣算力</span>
@@ -7971,13 +7983,13 @@
           <div class="panel panel-pad mb12">
             <div class="panel-hd">
               <span class="t">{{ pageNames[page] || 'RB无限量专区' }}</span>
-              <span class="sub">RB 无限量专区 v{{ rb.cfg.version || '—' }} · 客户自带账号(本机登录, 凭据回传服务器)</span>
+              <span class="sub">RB 工作流专区 v{{ rb.cfg.version || '—' }} · 客户自带账号(本机登录, 凭据回传服务器)</span>
               <span class="right">
                 <button class="btn sm" @click="loadRbAccounts(); loadRbConfig()"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
               </span>
             </div>
             <div class="banner" v-if="rb.cfg.enabled === false" style="margin-top:12px;margin-bottom:0">
-              <span class="bmsg"><x-ico n="lock" :s="14"></x-ico>RB 无限量专区已被总后台停用, 请联系管理员</span>
+              <span class="bmsg"><x-ico n="lock" :s="14"></x-ico>RB 工作流专区已被总后台停用, 请联系管理员</span>
             </div>
           </div>
 
@@ -8115,8 +8127,8 @@
                 <x-select :model-value="rb.form.preset" style="width:200px" placeholder="选择档位"
                           :options="rbFormPresets().map(p => ({value: p.key, label: p.label || p.name}))"
                           @update:model-value="rb.form.preset = $event; rbFormSyncPreset()"></x-select>
-                <x-select v-model="rb.form.ratio" style="width:150px" placeholder="画幅" v-if="rbFormHasAspect()"
-                          :options="RB_RATIOS"></x-select>
+                <x-select :model-value="rb.form.ratio" style="width:150px" placeholder="画幅" v-if="rbFormHasAspect()"
+                          :options="RB_RATIOS" @update:model-value="rbFormPickRatio($event)"></x-select>
                 <x-select v-model="rb.form.resolution" style="width:110px" placeholder="分辨率" v-if="(rbPreset() || {}).kind !== 'image'"
                           :options="RB_RES_TIERS"></x-select>
                 <x-select v-model="rb.form.duration" style="width:86px" placeholder="时长" v-if="(rbPreset() || {}).kind !== 'image'"
@@ -8363,7 +8375,7 @@
           <template v-else-if="page === 'rb_tasks'">
             <div class="panel panel-pad">
               <div class="panel-hd"><span class="t">任务与日志</span>
-                <span class="sub">RB 无限量专区生成任务(走本机任务队列)</span>
+                <span class="sub">RB 工作流专区生成任务(走本机任务队列)</span>
               </div>
               <div class="tbl" v-if="rbTasks.length">
                 <div class="tbl-row tbl-hd" style="grid-template-columns: .5fr 1.4fr .8fr .8fr 1fr">

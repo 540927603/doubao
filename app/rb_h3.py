@@ -122,6 +122,7 @@ PRESETS = {
         'scene': '通用最快档: 双时钟采样(一采 8 步 + 二采 12 步), 画质三档现成, 14 个 LoRA 覆盖战斗、去油、运动修复、电影质感。想快速出片、反复试效果选它。',
         'tech': '267 节点 · 一采 8 步 / 二采 12 步 + 细节混合 · 参考图 9 张 / 参考视频 3 段 / 参考音频 3 段 · 时长 4–15 秒 · 工作流内自带「文戏 / 武戏」二采 Turbo 切换(当前停在文戏)',
         'file': 'default_workflow.json',
+        'default_ratio': '16:9 (Widescreen)',
         'desc': 'H3 双时钟一采/二采 · 4–15 秒 · 成片 720P 档',
         'quality_note': '生成固定 1.0 MP(约 1376×768, 720P 档); 这一档工作流里自带的潜空间超分已关掉(scale 1.0), 保证四个档位输出尺寸一致。',
         'min_duration': 4,
@@ -142,6 +143,7 @@ PRESETS = {
         'scene': '厂商旗舰图: 不挂任何 LoRA, 出片最"原味"; 时长能到 1 秒。想要干净画面、不想要风格干预选它。',
         'tech': '98 节点 · SamplerCustomAdvanced + er_sde · 参考图 9 / 视频 3 / 音频 3 · 时长 1–15 秒(厂商默认 14) · 直接按目标像素生成, 没有放大步骤',
         'file': 'h3-bf16.json',
+        'default_ratio': '16:9 (Widescreen)',
         'desc': 'H3 满血(厂商旗舰图) · 1–15 秒 · 成片 720P 档',
         'min_duration': 1,
         'max_duration': 15,          # 厂商 h3-bf16-controls: 1~15 秒 step 1
@@ -157,6 +159,7 @@ PRESETS = {
         'scene': '顶级画质 + 电影感: 只挂 Turbo 8step 与电影感 LoRA, 画面质感最好。对话、氛围、情绪戏选它。',
         'tech': '100 节点 · er_sde + SamplerCustomAdvanced · LoRA: Turbo 8step 0.75 → 电影感 LoRA 1.0 · 参考图 9 / 视频 3 / 音频 3 · 时长 4–15 秒',
         'file': 'h3-quality-civil.json',
+        'default_ratio': '16:9 (Widescreen)',
         'desc': 'H3 顶级画质 · 文戏(不挂战斗 LoRA) · 4–15 秒',
         'min_duration': 4,
         'max_duration': 15,          # 厂商 quality preset: base.min ~ 15, step 1
@@ -172,6 +175,7 @@ PRESETS = {
         'scene': '顶级画质 + 战斗调校: 挂 Combat LoRA 与速度滑条(强度 6.0), 动作幅度和速度明显更猛。打斗、追逐选它。',
         'tech': '163 节点 · er_sde · LoRA ×8: FL2V Turbo 4step 1.0 → Turbo 8step 1.0 → Motion_Repair 0.30 → Combat 0.65 → 速度滑条 6.00 · 参考图 9 / 视频 3 / 音频 3 · 时长 4–15 秒',
         'file': 'h3-quality-combat.json',
+        'default_ratio': '16:9 (Widescreen)',
         'desc': 'H3 顶级画质 · 武戏(战斗 LoRA + 速度滑条) · 4–15 秒',
         'min_duration': 4,
         'max_duration': 15,
@@ -180,7 +184,48 @@ PRESETS = {
         'qualities': _fixed_quality(),
         'fixed_mp': FIXED_MP,
     },
-    # ── 图片档(厂商原图, 画布上的「H3 文生图 / H3 图像编辑 / 图片超清」三类节点) ──
+    # ── 第四十六批(2026-12-24): 两条新工作流(数字人口播 / 视频带货) ──
+    #   两条都跑 H3 Ref2VA(图 + 音 + 提示词 → 音画同步视频) —— 竞品那条
+    #   "MiniMax H3 Talking Avatars" 路线: 一张人像图 + 一段参考语音 → 口型同步。
+    #   图是从厂商旗舰图 h3-bf16.json 派生的(98 节点, 已验证可跑), 只换了
+    #   提示词槽/时长/画幅/种子四处, 退积分哨兵链原样保留。
+    #   提示词模板与素材上限挂在图自己的 t15_meta 里 → presets() 下发 →
+    #   客户端照它生成六段式, 客户端与服务端同一份文案。
+    'h3_talk': {
+        'name': 'minimax h3 数字人口播',
+        'label': 'minimax-h3 数字人口播',
+        'short': '数字人口播',
+        'scene': '数字人开口讲: 一张正脸主播形象图 + 一段口播配音, 模型按配音对口型, 出音画同步的竖屏口播视频。适合虚拟主播、知识口播、直播切片。',
+        'tech': '98 节点 · H3 Ref2VA(图 + 音 + 提示词 → 视频) · 1 张主播图 + 1 段口播音频 · 5~15 秒 · 竖屏 9:16 · 口型跟配音对齐',
+        'file': 'h3-talking-head.json',
+        'default_ratio': '9:16 (Portrait Widescreen)',
+        'desc': 'H3 数字人口播(主播图 + 口播音频) · 5~15 秒 · 竖屏',
+        'min_duration': 5,
+        'max_duration': 15,
+        'default_duration': 15,
+        'default_quality': FIXED_QUALITY,
+        'qualities': _fixed_quality(),
+        'fixed_mp': FIXED_MP,
+        # 图是满血图派生的 → 种子节点也在 129(跟 h3_bf16 同款)
+        'seed_kind': 'h3_bf16',
+    },
+    'h3_sales': {
+        'name': 'minimax h3 视频带货',
+        'label': 'minimax-h3 视频带货',
+        'short': '视频带货',
+        'scene': '带货短视频: 主播形象图(可再加一张商品图) + 一段带货口播配音, 模型出商品特写 + 主播讲解的竖屏成片。',
+        'tech': '98 节点 · H3 Ref2VA(图 + 音 + 提示词 → 视频) · 最多 2 张图(主播 + 商品) + 1 段口播音频 · 5~15 秒 · 竖屏 9:16 · 口型跟配音对齐',
+        'file': 'h3-product-sales.json',
+        'default_ratio': '9:16 (Portrait Widescreen)',
+        'desc': 'H3 视频带货(主播图 + 商品图 + 口播音频) · 5~15 秒 · 竖屏',
+        'min_duration': 5,
+        'max_duration': 15,
+        'default_duration': 15,
+        'default_quality': FIXED_QUALITY,
+        'qualities': _fixed_quality(),
+        'fixed_mp': FIXED_MP,
+        'seed_kind': 'h3_bf16',
+    },    # ── 图片档(厂商原图, 画布上的「H3 文生图 / H3 图像编辑 / 图片超清」三类节点) ──
     'h3_t2i': {
         'name': 'minimax h3 文生图',
         'label': 'minimax-h3 文生图',
@@ -188,6 +233,7 @@ PRESETS = {
         'scene': '文字直接出图, 不需要参考图。构图、主体、光线全靠提示词描述。',
         'tech': '20 节点 · MiniMaxH3ImageConditioning · 只有画幅, 没有时长也没有画质档 · 不接参考图 · 分辨率厂商写死 16 MP',
         'file': 'h3-text-image.json',
+        'default_ratio': '16:9 (Widescreen)',
         'desc': 'H3 文生图(文字出图)',
         'kind': 'image',
         'fixed_mp': 16,
@@ -204,6 +250,7 @@ PRESETS = {
         'scene': '给参考图 + 提示词, 按描述改图(换背景 / 改动作 / 改风格), 主体长相与服装保留。',
         'tech': '25 节点 · MiniMaxH3ImageConditioning · 最多接 6 张参考图 · 有画幅, 没有时长也没有画质档 · 分辨率厂商写死 6 MP',
         'file': 'h3-image-edit.json',
+        'default_ratio': '16:9 (Widescreen)',
         'desc': 'H3 图像编辑(按提示词改图, 最多 6 张参考图)',
         'kind': 'image',
         'fixed_mp': 6,
@@ -235,12 +282,49 @@ VIDEO_PRESET_KEYS = ('h3_fast', 'h3_bf16', 'h3_civil', 'h3_combat')
 IMAGE_PRESET_KEYS = ('h3_t2i', 'h3_edit', 'h3_upscale')
 
 
+def _limit(meta, key, default):
+    """档位自己限的素材上限(数字口播只给 1 张图 / 1 段音频…); 没写就用图里的槽位数。"""
+    if not isinstance(meta, dict):
+        return default
+    val = meta.get(key)
+    if val is None:
+        return default
+    try:
+        val = int(val)
+    except (TypeError, ValueError):
+        return default
+    val = max(0, val)
+    if default:
+        val = min(val, default)
+    return val
+
+
+def _graph_prompt_default(graph, slots):
+    """图里自带的默认提示词(用户一个字没写时用这张)。"""
+    node = _nodes(graph).get(str(slots.get('prompt') or ''))
+    if node is None:
+        return ''
+    widgets = node.get('widgets_values')
+    if isinstance(widgets, dict):
+        for name in ('prompt', 'text', 'value', 'string'):
+            got = widgets.get(name)
+            if isinstance(got, str) and got.strip():
+                return got
+        return ''
+    if isinstance(widgets, list):
+        for got in widgets:
+            if isinstance(got, str) and got.strip():
+                return got
+    return ''
+
 def presets():
     """给 UI 用的档位清单。"""
     out = []
     for key, conf in PRESETS.items():
         graph = template(key)
         slots = find_slots(graph)
+        # 第四十六批: 档位自己的提示词模板/素材上限(挂在图里的 t15_meta)
+        meta = graph.get('t15_meta') or {}
         out.append({
             'key': key,
             'name': conf['name'],
@@ -272,11 +356,21 @@ def presets():
             # 要不要参考图: 文生图没有图槽, 其余都要
             'need_image': bool(slots.get('images')),
             # 各档位的素材槽位数(前端按这个限制, 不再写死 9/3)
-            'max_images': len(slots.get('images') or {}),
-            'max_videos': len(slots.get('videos') or {}),
-            'max_audios': len(slots.get('audios') or {}),
+            'max_images': _limit(meta, 'limit_images', len(slots.get('images') or {})),
+            'max_videos': _limit(meta, 'limit_videos', len(slots.get('videos') or {})),
+            'max_audios': _limit(meta, 'limit_audios', len(slots.get('audios') or {})),
             # 有没有提示词槽: 图片超清(SeedVR2)没有 → 不该逼用户写
             'has_prompt': bool(slots.get('prompt')),
+            # 第四十六批: 本档位的六段式模板(数字口播 / 视频带货)
+            #   客户端照它生成提示词; 没有模板的档位走通用写法。
+            'prompt_template': meta.get('prompt_template') or '',
+            'subject_lines': list(meta.get('subject_lines') or []),
+            'retention_lines': list(meta.get('retention_lines') or []),
+            'audio_line_subject': meta.get('audio_line_subject') or '',
+            'audio_line_retention': meta.get('audio_line_retention') or '',
+            'default_ratio': conf.get('default_ratio') or meta.get('default_ratio') or '',
+            'material_hint': meta.get('material_hint') or '',
+            'prompt_default': _graph_prompt_default(graph, slots),
         })
     return out
 
@@ -1465,6 +1559,28 @@ def build_node_info_list(graph, prompt_text='', duration=None, ratio='', quality
     return items
 
 
+def _apply_media_mode_fix(graph, slots, media):
+    """★ 第四十六批: 素材加载节点按「这次有没有素材」决定跑不跑。
+
+    厂商旗舰图 h3-bf16.json 里:
+      · 6 张参考图的 LoadImage 是 mode 0(在跑) → 图里留的是厂商自己那几张,
+        客户只传 1 张图时, 厂商那几张也会一起进 H3 节点 → 出片被带跑;
+      · 3 个 LoadAudio 是 mode 4(旁路) → **音频根本进不了 H3 节点**
+        (参考音频是可选输入, 旁路 = 这条输入作废) → "口型跟配音对齐"这条就废了。
+
+    口播/带货这两档自己声明 media_mode_fix → 这次有文件的槽位 mode 0(在跑),
+    没文件的槽位 mode 4(旁路, 输入自动作废) → 只有客户真传的素材进模型。
+    没声明的老档位行为**完全不变**(厂商原图那几张照旧, 不动已验证的链路)。
+    """
+    for kind in ('images', 'videos', 'audios'):
+        files = [str(f or '') for f in (media.get(kind) or []) if str(f or '').strip()]
+        mapping = slots.get(kind) or {}
+        for index in sorted(mapping):
+            node = _nodes(graph).get(str(mapping[index]))
+            if node is None:
+                continue
+            node['mode'] = 0 if index < len(files) else 4
+
 def build(key, prompt='', duration=None, ratio='', quality='', media=None,
           with_sentinel=True):
     """按档位生成「工作流图 + RH 建单 prompt」。
@@ -1491,7 +1607,7 @@ def build(key, prompt='', duration=None, ratio='', quality='', media=None,
     #   而主输出(VHS_VideoCombine 148, save_output=True)的文件 learned_latent_*.mp4
     #   **已经存好、照样被登记** ✓ → 无水印 ✓✓✓
     #   (旁路它 → 错误节点没人消费 → 任务成功 → **白扣分** ✗ 2026-12-18 踩过)
-    _freeze_seed(graph, 'h3_bf16' if key == 'h3_bf16' else 'default')
+    _freeze_seed(graph, preset.get('seed_kind') or 'default')
     slots = find_slots(graph)
     media_map = build_media_map(media or {})
     check_media_references(prompt, media_map)
@@ -1506,6 +1622,10 @@ def build(key, prompt='', duration=None, ratio='', quality='', media=None,
     _fill_aspect(graph, slots, ratio)
     _fill_quality(graph, slots, quality, preset)
     _apply_media(graph, slots, media or {})
+    # 第四十六批: 档位声明了 media_mode_fix → 素材加载节点按"这次有没有素材"
+    #   决定跑不跑(没素材的槽位旁路 → 那条可选输入自动作废)。
+    if (graph.get('t15_meta') or {}).get('media_mode_fix'):
+        _apply_media_mode_fix(graph, slots, media or {})
     # ★ **不加嫁接链了**(2026-12-18 客户实看视频定论):
     #   我们嫁接的 CreateVideo→SaveVideo 会把视频**重新编码** → RH 的水印就烙进去了 →
     #   AnimateDiff_*.mp4 有水印 ✗; 而**厂商的主输出**(VHS_VideoCombine, save_output=True)

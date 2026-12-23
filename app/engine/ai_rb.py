@@ -2113,7 +2113,7 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
 
     accounts = _free_accounts(platform)
     if not accounts:
-        raise RuntimeError('还没有登录 %s 账号, 请先在「RB无限量专区 → %s」登录'
+        raise RuntimeError('还没有登录 %s 账号, 请先在「RB 工作流专区 → %s」登录'
                            % (PLATFORM_CN.get(platform, platform),
                               PLATFORM_PAGE_CN.get(platform, 'RB国内版账号')))
 
