@@ -15202,6 +15202,10 @@ const app = createApp({
     return { ...toRefs(state), memberActive, memberLockOn, memberPerm, dlEta, greeting, freeFeatures, accountOptions, imageRatioOptions, videoRatioOptions, aiRatioOptions,
              xcdhPresetOptions, loadXcdhPresets, loadXcdhSub, xcdhSubOpen, xcdhSubBuy, navLabel, navVisible,
              navBadge, loadNavBadges,
+             // 2026-12-23(第三十七批): navGroupClick 以前没挂到 setup 返回值 ——
+             //   模板里它是 undefined, 点一级菜单直接 "navGroupClick is not a function",
+             //   客户侧表现: 侧栏分组一个都展不开(全站子菜单都进不去)。
+             navGroupClick,
              xcdhMaxImg, xcdhOptRun, xcdhOptGoAcc, xcdhOptDone,
              xcdhPolishRun, xcdhPolishDone, xcdhMats, xcdhSixSection, xcdhIsSix,
              xcdhOptOverlay, xcdhOptOverlayBack,
