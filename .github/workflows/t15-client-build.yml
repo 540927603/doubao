@@ -277,6 +277,28 @@ jobs:
       #   后端零改动: GhBuild.php chunk() 按 index 独立落盘, complete() 才校验 1..total
       #   连续性, 天然支持乱序并发(已逐行核对: t15_build_dir() 先建目录再 is_dir 判定,
       #   没有 mkdir 竞态; 每片 sha256 单独校验, 落盘后回读大小)。
+      # 2026-12-23(第三十八批): 上传脚本的 PowerShell 语法闸门。
+      #   run#395 的教训: 上传步骤内联一大段脚本, 打包 3 分钟跑完才发现 ParserError
+      #   (单引号串里出现「反斜杠 + 单引号」→ 词法带偏 → 花括号不配对),
+      #   白等一轮。现在脚本拆成 client-src/tools/upload_chunks.ps1,
+      #   构建前先用 PowerShell 解析器过一遍, 2 秒报错并指出行号。
+      - name: PowerShell syntax gate (上传脚本必须能解析)
+        shell: pwsh
+        env:
+          PYTHONIOENCODING: 'utf-8'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $path = 'client-src/tools/upload_chunks.ps1'
+          if (-not (Test-Path -LiteralPath $path)) { throw ('缺少上传脚本: ' + $path) }
+          $tokens = $null
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $path).Path, [ref]$tokens, [ref]$errors)
+          if ($errors -and $errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Host ('PARSE ERROR line ' + $_.Extent.StartLineNumber + ': ' + $_.Message + ' | ' + $_.Extent.Text) }
+            throw '上传脚本 PowerShell 语法错误 —— 修好再构建'
+          }
+          Write-Host 'PowerShell syntax gate PASS'
+
       - name: Upload installer to server (parallel chunks, resumable)
         shell: pwsh
         env:
@@ -285,102 +307,9 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = Get-ChildItem "client-src/installer_out/doubao-*.exe" |
-            Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          if (-not $exe) { throw '未找到安装器产物 client-src/installer_out/doubao-*.exe' }
-          Write-Host ("artifact: {0} size={1}" -f $exe.Name, $exe.Length)
-          $api = "$env:SITE_URL/api/gh_build"
-          $uploadId = -join ((1..24) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
-          $fullSha = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
-          $exePath = $exe.FullName
-          $exeSize = [int64]$exe.Length
-          $chunkSize = 8MB
-          $total = [int][math]::Ceiling($exeSize / $chunkSize)
-          $token = $env:UPLOAD_TOKEN
-          $tmpDir = Join-Path $env:TEMP ("t15chunk_" + $uploadId)
-          New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
-          Write-Host ("total chunks = {0} (chunkSize={1}MB, 并发 6)" -f $total, [int]($chunkSize / 1MB))
-          $failed = [System.Collections.Concurrent.ConcurrentBag[string]]::new()
-          0..($total - 1) | ForEach-Object -Parallel {
-            $ErrorActionPreference = 'Stop'
-            $i = $_
-            $api = $using:api
-            $uploadId = $using:uploadId
-            $token = $using:token
-            $exePath = $using:exePath
-            $chunkSize = $using:chunkSize
-            $total = $using:total
-            $exeSize = $using:exeSize
-            $tmpDir = $using:tmpDir
-            $failed = $using:failed
-            $take = [int][math]::Min($chunkSize, $exeSize - $i * $chunkSize)
-            $tmp = Join-Path $tmpDir ("c{0}_{1}.bin" -f $i, $uploadId)
-            try {
-              # 按偏移 Seek 读这一片(不整读 273MB 到内存)
-              $buf = New-Object byte[] $take
-              $fs = [System.IO.File]::Open($exePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
-              try {
-                [void]$fs.Seek([int64]$i * $chunkSize, [System.IO.SeekOrigin]::Begin)
-                $off = 0
-                while ($off -lt $take) {
-                  $n = $fs.Read($buf, $off, $take - $off)
-                  if ($n -le 0) { break }
-                  $off += $n
-                }
-                if ($off -ne $take) { throw "短读: $off/$take" }
-              } finally { $fs.Dispose() }
-              [System.IO.File]::WriteAllBytes($tmp, $buf)
-              $sha = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower()
-              $tmpUrl = ($tmp -replace '\', '/')
-              $ok = $false
-              for ($a = 1; $a -le 6 -and -not $ok; $a++) {
-                try {
-                  $r = curl.exe -sS --max-time 900 -H "X-T15-Token: $token" `
-                    -F "upload_id=$uploadId" -F "index=$($i + 1)" -F "total=$total" `
-                    -F "sha256=$sha" -F "file=@$tmpUrl" "$api/chunk"
-                  if ($LASTEXITCODE -ne 0) { throw "curl exit $LASTEXITCODE" }
-                  if ($r -notmatch '"code":0') { throw "分片被拒绝: $r" }
-                  $ok = $true
-                } catch {
-                  Write-Output ("chunk {0}/{1} 第 {2} 次失败: {3}" -f ($i + 1), $total, $a, $_)
-                  if ($a -lt 6) { Start-Sleep -Seconds (10 * $a) }
-                }
-              }
-              if ($ok) {
-                Write-Output ("chunk {0}/{1} ok size={2} sha={3}" -f ($i + 1), $total, $take, $sha.Substring(0, 12)))
-              } else {
-                $failed.Add(("chunk {0}/{1} 重试耗尽" -f ($i + 1), $total))
-              }
-            } catch {
-              $failed.Add(("chunk {0}/{1} 异常: {2}" -f ($i + 1), $total, $_))
-            } finally {
-              Remove-Item $tmp -Force -ErrorAction SilentlyContinue
-            }
-          } -ThrottleLimit 6 | Out-Host
-          if ($failed.Count -gt 0) {
-            $failed | ForEach-Object { Write-Host "FAILED: $_" }
-            throw "分片上传失败 $($failed.Count) 片 —— 不执行 complete, 避免落库半个安装包"
-          }
-          Write-Host 'all chunks uploaded, completing...'
-          for ($a = 1; $a -le 6; $a++) {
-            try {
-              $r = curl.exe -sS --max-time 300 -H "X-T15-Token: $env:UPLOAD_TOKEN" `
-                -F "upload_id=$uploadId" -F "version=$env:VERSION" -F "total_chunks=$total" `
-                -F "size=$exeSize" -F "sha256=$fullSha" `
-                -F "run_url=$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" `
-                "$api/complete"
-              Write-Host $r
-              if ($LASTEXITCODE -ne 0) { throw "curl exit $LASTEXITCODE" }
-              if ($r -notmatch '"code":0') { throw "合并入库失败: $r" }
-              break
-            } catch {
-              Write-Host "complete attempt $a failed: $_"
-              if ($a -lt 6) { Start-Sleep -Seconds (10 * $a) }
-              if ($a -eq 6) { throw "合并入库重试耗尽" }
-            }
-          }
-          Remove-Item $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
-          Write-Host 'master template uploaded to server OK'
+          # runner 默认执行策略会拦未签名的本地 ps1, 这里只放开当前进程
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+          & ./client-src/tools/upload_chunks.ps1 -Api ($env:SITE_URL + '/api/gh_build') -Token $env:UPLOAD_TOKEN -Version $env:VERSION
 
       - name: Upload artifact backup
         if: always()
