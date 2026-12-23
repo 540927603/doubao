@@ -10566,6 +10566,19 @@ const app = createApp({
         actText: '进《' + name + '》',
         act: function () { sbSeriesOvOpen(first); } };
     }
+    // 2026-12-23(第四十二批): 首屏 hero 的统计条 —— 一部剧/集/镜/待出片/缺基准图
+    function sbSeriesStats() {
+      const list = (state.sb && state.sb.seriesOv && state.sb.seriesOv.list) || [];
+      let eps = 0, shots = 0, done = 0, noimg = 0;
+      list.forEach(function (s) {
+        eps += Number(s.work_count) || 0;
+        shots += Number(s.shot_count) || 0;
+        done += Number(s.done_count) || 0;
+        noimg += Number(s.asset_noimg) || 0;
+      });
+      return { series: list.length, eps: eps, shots: shots, done: done, noimg: noimg,
+               pending: Math.max(0, shots - done) };
+    }
     function sbSeriesFocusNew() {
       const el = document.querySelector('#sbSeriesNewName');
       if (el && el.focus) { el.focus(); return; }
@@ -15536,7 +15549,7 @@ const app = createApp({
               sbSeriesLoad, sbSeriesFilter, sbSeriesOpen, sbSeriesSave, sbSeriesDel,
               sbSeriesOpts, sbScriptOpts, sbScriptHint, sbScriptsLoad,
               sbSeriesOvLoad, sbSeriesOvOpen, sbSeriesOvBack, sbSeriesOvCreate,
-              sbSeriesNext, sbSeriesFocusNew,
+              sbSeriesNext, sbSeriesFocusNew, sbSeriesStats,
               sbSeriesCtx, sbGoSeriesOvCur, sbGoSeriesOv, sbGoSeriesOvNew,
               sbSeriesOvRename, sbSeriesOvRenameSave, sbSeriesOvDel,
               sbSeriesOvNewEp, sbSeriesPct, sbEpOpen, sbEpOrch,

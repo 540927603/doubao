@@ -915,6 +915,7 @@
   }
   .rb-prev-bd { padding: 14px; }
 </style>
+<link rel="stylesheet" href="vendor/t15-drama.css">
 </head>
 <body>
 <div id="app" v-cloak>
@@ -3959,14 +3960,22 @@
           <template v-if="!sb.seriesOv.cur">
             <!-- 2026-12-23(第四十一批): 第一屏先给结论 —— 客户进来第一眼就知道该干嘛,
                  不用自己在菜单里找(客户 2026-12-23 21:54: "流程还是乱")。 -->
-            <div class="mn-cur mb12" :class="'st-' + sbSeriesNext().state">
-              <div class="mn-cur-hd">
-                <span class="mn-cur-tag">现在该做</span>
-                <span class="mn-cur-tt">{{ sbSeriesNext().title }}</span>
-                <span class="mn-state" :class="'st-' + sbSeriesNext().state">{{ sbSeriesNext().stateText }}</span>
+            <div class="dm-hero">
+              <div class="dm-hero-hd">
+                <span class="dm-hero-tag">现在该做</span>
+                <span class="dm-hero-tt">{{ sbSeriesNext().title }}</span>
+                <span class="dm-hero-badge" :class="'st-' + sbSeriesNext().state">{{ sbSeriesNext().stateText }}</span>
               </div>
-              <div class="mn-cur-ds">{{ sbSeriesNext().tip }}</div>
-              <div class="mn-cur-acts">
+              <div class="dm-hero-tip">{{ sbSeriesNext().tip }}</div>
+              <div class="dm-hero-stats" v-if="sbSeriesStats().series">
+                <span class="dm-stat">本机共 <b>{{ sbSeriesStats().series }}</b> 部剧</span>
+                <span class="dm-stat">共 <b>{{ sbSeriesStats().eps }}</b> 集</span>
+                <span class="dm-stat">共 <b>{{ sbSeriesStats().shots }}</b> 镜</span>
+                <span class="dm-stat">已出片 <b>{{ sbSeriesStats().done }}</b> 镜</span>
+                <span class="dm-stat warn" v-if="sbSeriesStats().pending"><b>{{ sbSeriesStats().pending }}</b> 镜待出</span>
+                <span class="dm-stat bad" v-if="sbSeriesStats().noimg"><b>{{ sbSeriesStats().noimg }}</b> 张基准图没补</span>
+              </div>
+              <div class="dm-hero-acts">
                 <span class="spacer"></span>
                 <button class="btn primary" v-if="sbSeriesNext().actText" @click="sbSeriesNext().act()">{{ sbSeriesNext().actText }}</button>
               </div>
@@ -3987,26 +3996,36 @@
               <div class="tbl-empty" v-else-if="!sb.seriesOv.list.length" style="margin-top:12px">
                 还没有剧 · 上面填个剧名点「新建一部剧」, 进去就能一集一集写剧本、拆分镜、出视频, 最后拼成整部剧
               </div>
-              <div class="sb-ov-grid" v-else>
-                <div class="sb-ov-card" v-for="s in sb.seriesOv.list" :key="s.id" @click="sbSeriesOvOpen(s)">
-                  <div class="sc-hd">
-                    <span class="sc-t">{{ s.name || '未命名剧' }}</span>
-                    <span class="chip" v-if="s.id===0">未归组</span>
+              <div class="dm-wall sb-ov-grid" v-else>
+                <div class="dm-card sb-ov-card" v-for="(s, si) in sb.seriesOv.list" :key="s.id" @click="sbSeriesOvOpen(s)">
+                  <div class="dm-card-top" :class="'p' + (si % 6)">
+                    <span class="dm-c-name">{{ s.name || '未命名剧' }}</span>
+                    <span class="dm-c-pct">{{ sbSeriesPct(s) }}%</span>
                   </div>
-                  <div class="sc-meta">{{ s.id ? (s.ratio || '9:16') : '—' }} · {{ s.work_count }} 集 · {{ s.shot_count }} 镜 · 已出片 {{ s.done_count }}</div>
-                  <div class="sc-bar"><div class="sc-bar-in" :style="{width: sbSeriesPct(s) + '%'}"></div></div>
-                  <div class="sc-meta2">
-                    <span>资产 {{ s.asset_count }} 个</span>
-                    <span :class="{warn: s.asset_noimg}">缺基准图 {{ s.asset_noimg }}</span>
+                  <div class="dm-card-body">
+                    <div class="dm-card-chips">
+                      <span class="chip" v-if="s.id===0">未归组</span>
+                      <span class="chip">{{ s.id ? (s.ratio || '9:16') : '—' }}</span>
+                      <span class="chip">{{ s.work_count }} 集</span>
+                      <span class="chip">{{ s.shot_count }} 镜</span>
+                      <span class="chip">已出片 {{ s.done_count }}</span>
+                      <span class="chip warn" v-if="s.asset_noimg">缺基准图 {{ s.asset_noimg }}</span>
+                    </div>
+                    <div class="sc-bar dm-card-bar"><div class="sc-bar-in" :style="{width: sbSeriesPct(s) + '%'}"></div></div>
+                    <div class="dm-card-foot">
+                      <span>资产 {{ s.asset_count }} 个</span>
+                      <span class="dm-go">进入 →</span>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </template>
 
-          <!-- ② 某一部剧的集列表 -->
+          <!-- ② 某一部剧的集列表(第四十二批: 双栏重排) -->
+
           <template v-else>
-            <div class="panel panel-pad">
+            <div class="panel panel-pad dm-head">
               <div class="panel-hd">
                 <span class="t" v-if="!sb.seriesOv.renaming">{{ sb.seriesOv.cur.name || '未命名剧' }}</span>
                 <input class="inp" style="max-width:260px" v-else v-model="sb.seriesOv.renameName"
@@ -4033,55 +4052,16 @@
                   <button class="btn primary sm" @click="sbSeriesOvNewEp"><x-ico n="plus" :s="13"></x-ico>新建一集</button>
                 </span>
               </div>
-              <div class="panel panel-pad mt12" v-if="sb.seriesOv.cur && sb.seriesOv.cur.id">
-                <div class="panel-hd"><span class="t">整部剧规格</span>
-                  <span class="sub">一部剧一套规格 · 每一集的每一个分镜都按它出片 · 改完自动把整剧拉齐</span>
-                  <span class="right">
-                    <button class="btn primary sm" @click="sbSeriesSpecSave" :disabled="sb.seriesSpecSaving"
-                            title="保存后把这部剧的每一集都改成这个规格(已经出好的片子不会变)">
-                      <span v-if="sb.seriesSpecSaving" class="spin"></span>{{ sb.seriesSpecSaving ? '保存中…' : '保存并统一全剧' }}</button>
-                  </span>
-                </div>
-                <div class="vrow mt12">
-                  <div class="vf"><span class="lb">画面比例 <i class="opt">整剧统一</i></span>
-                    <x-select v-model="sb.seriesSpec.ratio" :options="sbRatioOpts"></x-select></div>
-                  <div class="vf wide"><span class="lb">画面风格 <i class="opt">拼进每一镜的提示词</i></span>
-                    <input class="inp" v-model="sb.seriesSpec.style" maxlength="200"
-                           placeholder="如: 国风水墨, 淡雅留白, 画面无文字"></div>
-                  <div class="vf"><span class="lb">单镜时长</span>
-                    <span class="chip">15 秒 · 豆包/H3 固定</span></div>
-                </div>
-                <div class="vhint mt8" v-if="(sb.seriesOv.cur.ratio_mismatch || []).length">
-                  <span style="color:#ff6b6b">{{ sb.seriesOv.cur.ratio_mismatch.length }} 集的比例跟整部剧规格不一样</span>
-                  ({{ (sb.seriesOv.cur.ratio_mismatch || []).map(x => (x.title || '') + '(' + x.ratio + ')').join('、') }})
-                  · 点「保存并统一全剧」就能全部拉齐(拼整剧时不会再出黑边)
-                </div>
-                <div class="vhint mt8" v-else>
-                  整剧 {{ sb.seriesOv.cur.work_count || 0 }} 集规格一致 · 每一镜都是 {{ sb.seriesSpec.ratio }} · 拼整剧不会出黑边
-                </div>
+                        </div>
+
+          <div class="dm-layout">
+            <!-- 主区: 干活的地方 -->
+            <div class="dm-main">
+              <div class="dm-sec">
+                <span class="dm-t">集列表</span>
+                <span class="dm-s">每集 = 一份剧本 + 一组分镜 + 一条成片 · 点「进工作台」继续这一集</span>
               </div>
-              <div class="sb-ov-sum">
-                <span class="os">全剧 <b>{{ sb.seriesOv.cur.work_count }}</b> 集</span>
-                <span class="os">共 <b>{{ sb.seriesOv.cur.shot_count }}</b> 镜 · 已出片 <b>{{ sb.seriesOv.cur.done_count }}</b></span>
-                <span class="os">待出片 <b>{{ (sb.seriesOv.cur.shot_count || 0) - (sb.seriesOv.cur.done_count || 0) }}</b> 镜</span>
-                <span class="os">资产 <b>{{ sb.seriesOv.cur.asset_count }}</b> 个</span>
-                <span class="os">可拼接 <b>{{ sbSeriesVideoCount() }}</b> 段视频</span>
-                <span class="os" :class="{warn: sb.seriesOv.cur.asset_noimg}">缺基准图 <b>{{ sb.seriesOv.cur.asset_noimg }}</b> 张</span>
-                <span class="spacer"></span>
-                <span class="fee-chip fee-pow" v-if="sb.seriesOv.cur.asset_noimg">
-                  补齐缺图按张扣算力(每张 {{ shortFee('ai_image_t2i') }})</span>
-              </div>
-              <!-- 全剧阶段条(第二十四批): 六个阶段各完成几集 —— 一部剧走到哪一步一眼看到 -->
-              <div class="sb-ov-stages" v-if="sb.seriesOv.cur.work_count">
-                <div class="os-stage" v-for="st in sbSeriesStages()" :key="st.key"
-                     :class="{done: st.done >= st.total && st.total > 0}">
-                  <span class="os-n">{{ st.name }}</span>
-                  <span class="os-v">{{ st.done }} / {{ st.total }} 集</span>
-                  <span class="os-bar"><span class="os-in" :style="{width: st.pct + '%'}"></span></span>
-                </div>
-              </div>
-              <!-- 整部剧一键全流程的进度(第二十六批) -->
-              <div class="sb-ov-orch" v-if="sb.seriesOv.orch && sb.seriesOv.orch.total">
+<div class="sb-ov-orch" v-if="sb.seriesOv.orch && sb.seriesOv.orch.total">
                 <div class="or-hd">
                   <span class="or-t">{{ sb.seriesOv.orch.running ? '整部剧进行中'
                         : (sb.seriesOv.orch.stage === 'done' ? '整部剧已完成' : '整部剧状态') }}</span>
@@ -4102,25 +4082,11 @@
                 <div class="or-err" v-if="sb.seriesOv.orch.error">{{ sb.seriesOv.orch.error }}</div>
               </div>
               <!-- 全剧待办: 哪一集还差什么, 点一下直达那一集 -->
-              <div class="sb-ov-todo" v-if="sbSeriesTodo().length">
-                <span class="td-lb">待办</span>
-                <button type="button" class="td-item" v-for="t in sbSeriesTodo()" :key="t.id"
-                        @click="sbEpOpen(t.ep)" :title="'进「' + t.title + '」这一集的工作台'">
-                  <span class="td-ep">{{ t.title }}</span><span class="td-msg">{{ t.msg }}</span>
-                </button>
+                            <div class="dm-sec">
+                <span class="dm-t">各集进度</span>
+                <span class="dm-s">六盏灯 = 剧本 / 分镜 / 资产 / 基准图 / 首帧图 / 视频</span>
               </div>
-              <!-- 整剧交付包(第二十八批): 一部剧做完, 客户要的是一个能直接发出去的文件夹 -->
-              <div class="sb-ov-export"
-                   v-if="sb.seriesOv.export && (sb.seriesOv.export.running || sb.seriesOv.export.path || sb.seriesOv.export.error)">
-                <span class="ex-t">{{ sb.seriesOv.export.running ? '正在打包整剧交付包…'
-                      : (sb.seriesOv.export.error ? '交付包导出失败' : '整剧交付包已生成') }}</span>
-                <span class="ex-p" v-if="sb.seriesOv.export.path">{{ sb.seriesOv.export.path }}</span>
-                <span class="ex-e" v-if="sb.seriesOv.export.error">{{ sb.seriesOv.export.error }}</span>
-                <span class="spacer"></span>
-                <button class="btn sm ghost" v-if="sb.seriesOv.export.path"
-                        @click="sbSeriesExportOpenPath">打开所在目录</button>
-              </div>
-              <div class="tbl-empty" v-if="!sb.seriesOv.cur.episodes.length" style="margin-top:12px">
+<div class="tbl-empty" v-if="!sb.seriesOv.cur.episodes.length" style="margin-top:12px">
                 这部剧还没有集 · 点右上角「新建一集」, 可以直接写剧本正文, 也可以挂一个已有剧本
               </div>
               <div class="sb-ov-eps" v-else>
@@ -4150,6 +4116,79 @@
                 </div>
               </div>
             </div>
+
+            <!-- 侧栏: 这部剧的状态与待办 -->
+            <div class="dm-rail">
+              <div class="dm-sec"><span class="dm-t">整部剧进度</span></div>
+<div class="sb-ov-sum">
+                <span class="os">全剧 <b>{{ sb.seriesOv.cur.work_count }}</b> 集</span>
+                <span class="os">共 <b>{{ sb.seriesOv.cur.shot_count }}</b> 镜 · 已出片 <b>{{ sb.seriesOv.cur.done_count }}</b></span>
+                <span class="os">待出片 <b>{{ (sb.seriesOv.cur.shot_count || 0) - (sb.seriesOv.cur.done_count || 0) }}</b> 镜</span>
+                <span class="os">资产 <b>{{ sb.seriesOv.cur.asset_count }}</b> 个</span>
+                <span class="os">可拼接 <b>{{ sbSeriesVideoCount() }}</b> 段视频</span>
+                <span class="os" :class="{warn: sb.seriesOv.cur.asset_noimg}">缺基准图 <b>{{ sb.seriesOv.cur.asset_noimg }}</b> 张</span>
+                <span class="spacer"></span>
+                <span class="fee-chip fee-pow" v-if="sb.seriesOv.cur.asset_noimg">
+                  补齐缺图按张扣算力(每张 {{ shortFee('ai_image_t2i') }})</span>
+              </div>
+              <!-- 全剧阶段条(第二十四批): 六个阶段各完成几集 —— 一部剧走到哪一步一眼看到 -->
+              <div class="sb-ov-stages" v-if="sb.seriesOv.cur.work_count">
+                <div class="os-stage" v-for="st in sbSeriesStages()" :key="st.key"
+                     :class="{done: st.done >= st.total && st.total > 0}">
+                  <span class="os-n">{{ st.name }}</span>
+                  <span class="os-v">{{ st.done }} / {{ st.total }} 集</span>
+                  <span class="os-bar"><span class="os-in" :style="{width: st.pct + '%'}"></span></span>
+                </div>
+              </div>
+              <!-- 整部剧一键全流程的进度(第二十六批) -->
+                            <div class="dm-sec"><span class="dm-t">待办与交付</span></div>
+<div class="sb-ov-todo" v-if="sbSeriesTodo().length">
+                <span class="td-lb">待办</span>
+                <button type="button" class="td-item" v-for="t in sbSeriesTodo()" :key="t.id"
+                        @click="sbEpOpen(t.ep)" :title="'进「' + t.title + '」这一集的工作台'">
+                  <span class="td-ep">{{ t.title }}</span><span class="td-msg">{{ t.msg }}</span>
+                </button>
+              </div>
+              <!-- 整剧交付包(第二十八批): 一部剧做完, 客户要的是一个能直接发出去的文件夹 -->
+              <div class="sb-ov-export"
+                   v-if="sb.seriesOv.export && (sb.seriesOv.export.running || sb.seriesOv.export.path || sb.seriesOv.export.error)">
+                <span class="ex-t">{{ sb.seriesOv.export.running ? '正在打包整剧交付包…'
+                      : (sb.seriesOv.export.error ? '交付包导出失败' : '整剧交付包已生成') }}</span>
+                <span class="ex-p" v-if="sb.seriesOv.export.path">{{ sb.seriesOv.export.path }}</span>
+                <span class="ex-e" v-if="sb.seriesOv.export.error">{{ sb.seriesOv.export.error }}</span>
+                <span class="spacer"></span>
+                <button class="btn sm ghost" v-if="sb.seriesOv.export.path"
+                        @click="sbSeriesExportOpenPath">打开所在目录</button>
+              </div>
+              <div class="panel panel-pad mt12" v-if="sb.seriesOv.cur && sb.seriesOv.cur.id">
+                <div class="panel-hd"><span class="t">整部剧规格</span>
+                  <span class="sub">一部剧一套规格 · 每一集的每一个分镜都按它出片 · 改完自动把整剧拉齐</span>
+                  <span class="right">
+                    <button class="btn primary sm" @click="sbSeriesSpecSave" :disabled="sb.seriesSpecSaving"
+                            title="保存后把这部剧的每一集都改成这个规格(已经出好的片子不会变)">
+                      <span v-if="sb.seriesSpecSaving" class="spin"></span>{{ sb.seriesSpecSaving ? '保存中…' : '保存并统一全剧' }}</button>
+                  </span>
+                </div>
+                <div class="vrow mt12">
+                  <div class="vf"><span class="lb">画面比例 <i class="opt">整剧统一</i></span>
+                    <x-select v-model="sb.seriesSpec.ratio" :options="sbRatioOpts"></x-select></div>
+                  <div class="vf wide"><span class="lb">画面风格 <i class="opt">拼进每一镜的提示词</i></span>
+                    <input class="inp" v-model="sb.seriesSpec.style" maxlength="200"
+                           placeholder="如: 国风水墨, 淡雅留白, 画面无文字"></div>
+                  <div class="vf"><span class="lb">单镜时长</span>
+                    <span class="chip">15 秒 · 豆包/H3 固定</span></div>
+                </div>
+                <div class="vhint mt8" v-if="(sb.seriesOv.cur.ratio_mismatch || []).length">
+                  <span style="color:#ff6b6b">{{ sb.seriesOv.cur.ratio_mismatch.length }} 集的比例跟整部剧规格不一样</span>
+                  ({{ (sb.seriesOv.cur.ratio_mismatch || []).map(x => (x.title || '') + '(' + x.ratio + ')').join('、') }})
+                  · 点「保存并统一全剧」就能全部拉齐(拼整剧时不会再出黑边)
+                </div>
+                <div class="vhint mt8" v-else>
+                  整剧 {{ sb.seriesOv.cur.work_count || 0 }} 集规格一致 · 每一镜都是 {{ sb.seriesSpec.ratio }} · 拼整剧不会出黑边
+                </div>
+              </div>
+                          </div>
+          </div>
           </template>
 
           <!-- ── 弹窗: 整剧题材(第二十七批) ──
@@ -4210,12 +4249,14 @@
               </div>
               <!-- 2026-12-23(第四十一批): sb 工作台原来是个"孤岛" —— 不知道自己在
                    哪部剧第几集, 也不知道做完怎么回去拼整剧。现在把归属和回路都摆出来。 -->
-              <div class="vhint mt8" v-if="sbSeriesCtx()"
-                   style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-                <span>属于《<b>{{ sbSeriesCtx().name }}</b>》· 第 <b>{{ sbSeriesCtx().ep }}</b> 集 / 共 {{ sbSeriesCtx().total }} 集</span>
+              <div class="dm-bar-l1" v-if="sbSeriesCtx()">
+                <span class="dm-who">属于《<b>{{ sbSeriesCtx().name }}</b>》· 第 <b>{{ sbSeriesCtx().ep }}</b> 集 / 共 {{ sbSeriesCtx().total }} 集</span>
                 <span class="dim">这一集做完, 回总控台就能拼整部剧</span>
                 <span class="spacer"></span>
                 <button class="btn sm" @click="sbGoSeriesOvCur">← 回「① 一部剧总控台」</button>
+              </div>
+              <div class="dm-bar-l1" v-else>
+                <span class="dim">这一集还没挂到任何一部剧 —— 可以单独做, 也可以回「① 一部剧总控台」开一部新的</span>
               </div>
             </div>
 
@@ -4273,12 +4314,15 @@
               <!-- 2026-12-23(第四十一批): 单集工作台也要带归属 —— 客户在这一集里做完片子,
                    必须知道「这是哪部剧第几集」「做完回哪拼整剧」。
                    (原来归属条只挂在作品列表视图, 进了工作台反而看不到 —— 自检 B7c 当场抓出) -->
-              <div class="vhint mt8" v-if="sbSeriesCtx()"
-                   style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-                <span>属于《<b>{{ sbSeriesCtx().name }}</b>》· 第 <b>{{ sbSeriesCtx().ep }}</b> 集 / 共 {{ sbSeriesCtx().total }} 集</span>
+              <div class="dm-bar">
+              <div class="dm-bar-l1" v-if="sbSeriesCtx()">
+                <span class="dm-who">属于《<b>{{ sbSeriesCtx().name }}</b>》· 第 <b>{{ sbSeriesCtx().ep }}</b> 集 / 共 {{ sbSeriesCtx().total }} 集</span>
                 <span class="dim">这一集做完, 回总控台就能拼整部剧</span>
                 <span class="spacer"></span>
                 <button class="btn sm" @click="sbGoSeriesOvCur">← 回「① 一部剧总控台」</button>
+              </div>
+              <div class="dm-bar-l1" v-else>
+                <span class="dim">这一集还没挂到任何一部剧 —— 可以单独做, 也可以回「① 一部剧总控台」开一部新的</span>
               </div>
               <!-- 集 tab 条(2026-12-11): 连续剧在同剧集作品间左右翻, 不用回列表页 -->
               <div class="sb-ep-tabs" v-if="sb.siblings.length > 1">
@@ -4310,6 +4354,7 @@
                   <div><div class="tt">{{ st.title }}</div><div class="dd">{{ st.desc }}</div></div>
                 </div>
               </div>
+              </div><!-- /dm-bar -->
               <!-- 作品头: 名称 / 风格 / 比例 / 片头 / 发起条 -->
               <div class="panel panel-pad mb12">
                 <div class="panel-hd"><span class="t">{{ sb.proj.title || ('作品 #' + sb.id) }}</span>

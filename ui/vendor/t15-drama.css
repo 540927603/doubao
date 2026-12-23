@@ -1,0 +1,300 @@
+/* ═══════════════════════════════════════════════════════════════════
+   第四十二批 · 短剧/漫剧「制作台」视觉系统
+   -------------------------------------------------------------------
+   用户 2026-12-23: "这个菜单已经优化不知道多少钱了, 能不能这次帮我好好完整
+   完美的弄好啊? UI 可以全部重写, 给我弄好看, 弄完整了。"
+
+   前面四轮都在**调文案 / 挪入口**, 页面本身还是"一屏一堆同权重面板"的
+   数据堆 —— 功能全, 但看着像后台表格, 不像"做一部剧"的地方。
+   这一批给这条线单独写一套视觉语言, 只服务 4 个页面:
+     ① 一部剧总控台   ② 写小说/剧本   ③ 单集工作台   ④ 角色场景道具
+
+   规则:
+     · 沿用产品现有令牌(--a1/--a2/--a3 + --ok/--warn/--bad + 语义状态色),
+       不另起炉灶, 浅色/深色两套自动跟随;
+     · 一切用 dm- 前缀, 不改老类名 —— 老自检(ui_ops 257 项)按类名定位,
+       改名就会假红;
+     · 层级只有三级: 主行动(hero) > 进度(bar/steps) > 内容(card/section)。
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── 令牌 ───────────────────────────────────────────────────────── */
+:root {
+  --dm-r-lg: 18px;
+  --dm-r-md: 13px;
+  --dm-r-sm: 9px;
+  --dm-gap: 14px;
+  --dm-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -14px rgba(15, 23, 42, .22);
+  --dm-shadow-hi: 0 2px 4px rgba(15, 23, 42, .05), 0 18px 40px -18px rgba(15, 23, 42, .30);
+}
+html[data-theme="light"] {
+  --dm-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 8px 22px -14px rgba(15, 23, 42, .18);
+  --dm-shadow-hi: 0 2px 6px rgba(15, 23, 42, .06), 0 20px 44px -20px rgba(15, 23, 42, .28);
+}
+html[data-theme="light"] {
+  --dm-hair: rgba(15, 23, 42, .09);
+  --dm-tint: rgba(124, 92, 240, .06);
+  --dm-tint-2: rgba(124, 92, 240, .12);
+}
+
+/* ── 一、通用零件 ───────────────────────────────────────────────── */
+
+/* 小节标题: 一根竖色条 + 标题 + 说明 */
+.dm-sec { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; }
+.dm-sec::before { content: ""; width: 3px; height: 14px; border-radius: 2px;
+  background: var(--grad); align-self: center; flex: 0 0 auto; }
+.dm-sec .dm-t { font-size: 14px; font-weight: 700; color: var(--text); letter-spacing: .2px; }
+.dm-sec .dm-s { font-size: 12px; color: var(--muted); }
+.dm-sec .dm-r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+/* 统计小方块: 用于 hero / 侧栏 */
+.dm-stats { display: flex; flex-wrap: wrap; gap: 8px; }
+.dm-stat { display: flex; align-items: baseline; gap: 5px; padding: 6px 10px;
+  border-radius: var(--dm-r-sm); background: var(--dm-tint, rgba(124, 92, 240, .06));
+  border: 1px solid var(--dm-hair, var(--line-soft)); font-size: 12px; color: var(--muted); }
+.dm-stat b { font-size: 15px; font-weight: 750; color: var(--text); letter-spacing: -.2px; }
+.dm-stat.warn { color: var(--warn-t); background: var(--warn-b); border-color: var(--warn-s); }
+.dm-stat.warn b { color: var(--warn-t); }
+.dm-stat.bad  { color: var(--bad-t);  background: var(--bad-b);  border-color: var(--bad-s); }
+.dm-stat.bad b { color: var(--bad-t); }
+
+/* 空态: 一句人话 + 一条能走的路 */
+.dm-empty { text-align: center; padding: 26px 18px; border-radius: var(--dm-r-md);
+  border: 1px dashed var(--dm-hair, var(--line)); background: var(--dm-tint, rgba(124,92,240,.04)); }
+.dm-empty .dm-e-t { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 5px; }
+.dm-empty .dm-e-s { font-size: 12.5px; color: var(--muted); line-height: 1.8; }
+
+/* ── 二、首屏结论卡(hero)─────────────────────────────────────────── */
+.dm-hero { position: relative; overflow: hidden; border-radius: var(--dm-r-lg);
+  padding: 20px 22px 18px; margin-bottom: var(--dm-gap);
+  border: 1px solid var(--dm-hair, var(--line));
+  background:
+    radial-gradient(120% 130% at 100% 0%, var(--dm-tint-2, rgba(124,92,240,.14)) 0%, transparent 58%),
+    var(--panel);
+  box-shadow: var(--dm-shadow); }
+.dm-hero::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px;
+  background: var(--grad); }
+.dm-hero::after { content: ""; position: absolute; right: -70px; top: -70px; width: 200px; height: 200px;
+  border-radius: 50%; background: radial-gradient(circle, var(--dm-tint-2, rgba(124,92,240,.18)) 0%, transparent 68%);
+  pointer-events: none; }
+.dm-hero-hd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; position: relative; }
+.dm-hero-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+  border-radius: 999px; font-size: 11.5px; font-weight: 700; letter-spacing: .3px;
+  background: var(--dm-tint-2, rgba(124,92,240,.14)); color: var(--a1); }
+.dm-hero-tt { font-size: 21px; font-weight: 750; color: var(--text); letter-spacing: -.4px;
+  line-height: 1.35; }
+.dm-hero-badge { margin-left: auto; font-size: 12px; font-weight: 700; padding: 4px 10px;
+  border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.dm-hero-badge.st-doing { color: var(--info-t); background: var(--info-b); border-color: var(--info-s); }
+.dm-hero-badge.st-done  { color: var(--ok-t);   background: var(--ok-b);   border-color: var(--ok-s); }
+.dm-hero-tip { position: relative; margin-top: 7px; font-size: 12.5px; color: var(--text2);
+  line-height: 1.85; max-width: 880px; }
+.dm-hero-stats { position: relative; margin-top: 13px; display: flex; flex-wrap: wrap; gap: 8px; }
+.dm-hero-acts { position: relative; margin-top: 15px; display: flex; align-items: center; gap: 10px; }
+.dm-hero-acts .btn.primary { padding: 9px 18px; font-size: 13.5px; font-weight: 700;
+  box-shadow: var(--glow-v); }
+.dm-hero-acts .spacer { flex: 1 1 auto; }
+
+/* ── 三、剧目卡墙 ───────────────────────────────────────────────── */
+.dm-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+  gap: 14px; margin-top: 12px; }
+.dm-card { position: relative; overflow: hidden; cursor: pointer; border-radius: var(--dm-r-md);
+  border: 1px solid var(--dm-hair, var(--line)); background: var(--panel);
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
+.dm-card:hover { transform: translateY(-2px); box-shadow: var(--dm-shadow-hi);
+  border-color: var(--dm-tint-2, rgba(124,92,240,.3)); }
+.dm-card-top { position: relative; height: 74px; padding: 11px 14px;
+  display: flex; align-items: flex-end; color: #fff; }
+.dm-card-top.p0 { background: linear-gradient(120deg, #7c5cf0, #22b8ff); }
+.dm-card-top.p1 { background: linear-gradient(120deg, #22b8ff, #2ee6a8); }
+.dm-card-top.p2 { background: linear-gradient(120deg, #f59e0b, #ff5d7a); }
+.dm-card-top.p3 { background: linear-gradient(120deg, #0ea5e9, #7c5cf0); }
+.dm-card-top.p4 { background: linear-gradient(120deg, #14a866, #7dd3fc); }
+.dm-card-top.p5 { background: linear-gradient(120deg, #e2454e, #f59e0b); }
+.dm-card-top .dm-c-name { font-size: 15px; font-weight: 700; letter-spacing: -.2px;
+  text-shadow: 0 1px 3px rgba(0,0,0,.22); max-width: 78%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-card-top .dm-c-pct { margin-left: auto; font-size: 17px; font-weight: 750; letter-spacing: -.6px;
+  text-shadow: 0 1px 3px rgba(0,0,0,.22); }
+.dm-card-body { padding: 11px 14px 13px; }
+.dm-card-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
+.dm-card-chips .chip { font-size: 11px; padding: 2px 8px; }
+.dm-card-chips .chip.warn { color: var(--warn-t); background: var(--warn-b); border-color: var(--warn-s); }
+.dm-card-bar { height: 6px; border-radius: 999px; background: var(--dm-hair, var(--line));
+  overflow: hidden; }
+.dm-card-bar > i { display: block; height: 100%; border-radius: 999px; background: var(--grad); }
+.dm-card-lamps { display: flex; gap: 4px; margin-top: 9px; }
+.dm-card-lamps > i { width: 100%; height: 4px; border-radius: 999px; background: var(--dm-hair, var(--line)); }
+.dm-card-lamps > i.on { background: var(--ok); }
+.dm-card-lamps > i.cur { background: var(--warn); }
+.dm-card-foot { margin-top: 9px; display: flex; align-items: center; gap: 8px;
+  font-size: 11.5px; color: var(--muted); }
+.dm-card-foot .dm-go { margin-left: auto; color: var(--a1); font-weight: 700; }
+
+/* ── 四、详情页双栏 ─────────────────────────────────────────────── */
+.dm-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px;
+  align-items: start; margin-top: 12px; }
+.dm-main { min-width: 0; }
+.dm-rail { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 1180px) { .dm-layout { grid-template-columns: minmax(0, 1fr); }
+  .dm-rail { position: static; } }
+.dm-rail .panel { margin-top: 0 !important; }
+
+/* 侧栏里的汇总条: 竖排小卡 */
+.dm-rail .sb-ov-sum { flex-direction: column; align-items: stretch; gap: 0; margin-top: 0;
+  border-radius: var(--dm-r-md); overflow: hidden; }
+.dm-rail .sb-ov-sum .os { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px;
+  border-bottom: 1px solid var(--dm-hair, var(--line-soft)); font-size: 12px; }
+.dm-rail .sb-ov-sum .os:last-of-type { border-bottom: 0; }
+.dm-rail .sb-ov-sum .os b { margin-left: auto; font-size: 14px; }
+.dm-rail .sb-ov-sum .spacer { display: none; }
+.dm-rail .sb-ov-sum .fee-chip { margin: 8px 12px 10px; }
+
+/* 侧栏里的六阶段条: 竖排 */
+.dm-rail .sb-ov-stages { grid-template-columns: 1fr; gap: 6px; margin-top: 0; }
+.dm-rail .sb-ov-stages .os-stage { padding: 9px 11px; border-radius: var(--dm-r-sm);
+  background: var(--dm-tint, rgba(124,92,240,.05)); }
+.dm-rail .sb-ov-stages .os-stage .os-n { display: inline-block; min-width: 56px; }
+
+/* ── 五、集列表(卡片化)───────────────────────────────────────────── */
+.dm-eps { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px; margin-top: 12px; }
+.dm-ep { display: flex; gap: 12px; padding: 13px 14px; border-radius: var(--dm-r-md);
+  border: 1px solid var(--dm-hair, var(--line)); background: var(--panel);
+  transition: border-color .16s ease, box-shadow .16s ease; }
+.dm-ep:hover { border-color: var(--dm-tint-2, rgba(124,92,240,.3)); box-shadow: var(--dm-shadow); }
+.dm-ep-no { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 750; color: #fff;
+  background: linear-gradient(135deg, var(--a1), var(--a3)); }
+.dm-ep-body { min-width: 0; flex: 1 1 auto; }
+.dm-ep-t { font-size: 14px; font-weight: 700; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-ep-meta { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 4px 10px;
+  font-size: 11.5px; color: var(--muted); align-items: center; }
+.dm-ep-meta .warn { color: var(--bad-t); }
+.dm-ep-meta .ep-stage { color: var(--warn-t); font-weight: 600; }
+.dm-ep-lamps { margin-top: 8px; display: flex; gap: 4px; }
+.dm-ep-lamps > i { width: 100%; height: 5px; border-radius: 999px; background: var(--dm-hair, var(--line)); }
+.dm-ep-lamps > i.on { background: var(--ok); }
+.dm-ep-lamps > i.cur { background: var(--warn); }
+.dm-ep-act { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+
+/* ── 六、阶段步骤条(连线式)──────────────────────────────────────── */
+.dm-steps { display: flex; align-items: stretch; gap: 0; margin-top: 10px;
+  border-radius: var(--dm-r-md); overflow: hidden; border: 1px solid var(--dm-hair, var(--line)); }
+.dm-steps > .dm-st { flex: 1 1 0; min-width: 0; padding: 10px 12px; position: relative;
+  background: var(--dm-tint, rgba(124,92,240,.05)); }
+.dm-steps > .dm-st + .dm-st { border-left: 1px solid var(--dm-hair, var(--line)); }
+.dm-steps > .dm-st .dm-n { display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 750;
+  background: var(--dm-hair, var(--line)); color: var(--muted); margin-right: 7px;
+  vertical-align: -3px; }
+.dm-steps > .dm-st .dm-t { font-size: 12.5px; font-weight: 700; color: var(--text); }
+.dm-steps > .dm-st .dm-d { margin-top: 3px; font-size: 11px; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-steps > .dm-st.done { background: var(--ok-b); }
+.dm-steps > .dm-st.done .dm-n { background: var(--ok); color: #fff; }
+.dm-steps > .dm-st.on { background: var(--dm-tint-2, rgba(124,92,240,.13)); }
+.dm-steps > .dm-st.on .dm-n { background: var(--a1); color: #fff; }
+.dm-steps > .dm-st.on .dm-t { color: var(--a1); }
+
+/* ── 七、单集工作台顶部「制作进度」条(粘性)───────────────────── */
+.dm-bar { position: sticky; top: 0; z-index: 30; margin-bottom: 14px;
+  padding: 12px 16px 13px; border-radius: var(--dm-r-lg);
+  border: 1px solid var(--dm-hair, var(--line)); background: var(--panel);
+  box-shadow: var(--dm-shadow); backdrop-filter: saturate(1.4) blur(8px); }
+.dm-bar-l1 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  font-size: 12.5px; color: var(--muted); }
+.dm-bar-l1 .dm-who { font-size: 13px; color: var(--text); }
+.dm-bar-l1 .dm-who b { font-weight: 750; }
+.dm-bar-l1 .spacer { flex: 1 1 auto; }
+.dm-bar-l2 { margin-top: 9px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dm-bar-l2 .dm-step-no { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+  border-radius: 999px; font-size: 12px; font-weight: 700;
+  background: var(--dm-tint-2, rgba(124,92,240,.14)); color: var(--a1); }
+.dm-bar-l2 .dm-step-tt { font-size: 14px; font-weight: 700; color: var(--text); }
+.dm-bar-l2 .dm-step-tip { font-size: 12px; color: var(--muted); }
+.dm-bar-l2 .spacer { flex: 1 1 auto; }
+.dm-bar-steps { margin-top: 11px; }
+
+/* ── 八、通用: 卡片面板更"立体"一点 ─────────────────────────────── */
+.dm-body .panel { box-shadow: var(--dm-shadow); }
+.dm-body .panel-hd { padding-bottom: 10px; border-bottom: 1px solid var(--dm-hair, var(--line-soft)); }
+
+/* 键值对(规格 / 交付区)统一成小卡 */
+.dm-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.dm-kv > .dm-k { padding: 10px 12px; border-radius: var(--dm-r-sm);
+  background: var(--dm-tint, rgba(124,92,240,.05));
+  border: 1px solid var(--dm-hair, var(--line-soft)); }
+.dm-kv > .dm-k .dm-k-l { font-size: 11.5px; color: var(--muted); }
+.dm-kv > .dm-k .dm-k-v { margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--text); }
+
+/* 待办块: 左标签 + 可点条目 */
+.dm-todo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dm-todo .dm-td-lb { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.dm-todo .dm-td { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px;
+  border-radius: 999px; font-size: 12px; cursor: pointer;
+  border: 1px solid var(--warn-s); background: var(--warn-b); color: var(--warn-t);
+  transition: filter .15s ease; }
+.dm-todo .dm-td:hover { filter: brightness(.97); }
+.dm-todo .dm-td b { font-weight: 700; }
+
+
+/* ═══ 第四十二批 · 精修(v2): 侧栏压紧 / 集行卡片化 / 剧头换行 / manga 结论条升级 ═══ */
+
+/* 侧栏六阶段: 一行一个紧凑小卡(名字 + 数字 + 细进度条) */
+.dm-rail .sb-ov-stages .os-stage { display: grid; grid-template-columns: 1fr auto;
+  align-items: center; gap: 3px 8px; padding: 8px 11px; }
+.dm-rail .sb-ov-stages .os-stage .os-n { font-size: 12px; font-weight: 600; color: var(--text2); }
+.dm-rail .sb-ov-stages .os-stage .os-v { font-size: 12px; font-weight: 700; }
+.dm-rail .sb-ov-stages .os-stage .os-bar { grid-column: 1 / -1; margin-top: 3px; height: 3px; }
+
+/* 侧栏待办: 竖排 */
+.dm-rail .sb-ov-todo { flex-direction: column; align-items: stretch; gap: 6px; }
+.dm-rail .sb-ov-todo .td-lb { font-size: 11px; }
+
+/* 剧头: 剧名独占一行, 操作按钮另起一行右对齐 */
+.dm-head .panel-hd { flex-wrap: wrap; row-gap: 10px; }
+.dm-head .panel-hd > .t { font-size: 18px; font-weight: 750; letter-spacing: -.3px; }
+.dm-head .panel-hd > .sub { flex: 1 1 240px; }
+.dm-head .panel-hd > .right { flex: 1 1 100%; display: flex; flex-wrap: wrap;
+  gap: 8px; justify-content: flex-end; }
+
+/* 集列表: 行 → 卡片 */
+.dm-main .sb-ov-eps { margin-top: 0; }
+.dm-main .sb-ov-ep { border: 1px solid var(--dm-hair, var(--line)); border-radius: var(--dm-r-md);
+  padding: 13px 15px; background: var(--panel); margin-bottom: 10px;
+  transition: border-color .16s ease, box-shadow .16s ease; }
+.dm-main .sb-ov-ep:hover { border-color: var(--dm-tint-2, rgba(124,92,240,.3)); box-shadow: var(--dm-shadow); }
+.dm-main .sb-ov-ep .ep-t { font-size: 14.5px; font-weight: 700; }
+.dm-main .sb-ov-ep .ep-no { font-size: 13px; font-weight: 750; color: var(--a1);
+  background: var(--dm-tint-2, rgba(124,92,240,.14)); border-radius: 8px; padding: 3px 8px; }
+.dm-main .sb-ov-ep .ep-stages { gap: 5px; }
+.dm-main .sb-ov-ep .ep-lamp { width: 100%; height: 5px; border-radius: 999px; }
+
+/* 单集工作台控制条内的原组件 */
+.dm-bar .sb-now { margin-top: 9px; }
+.dm-bar .sb-now .sb-now-no { font-size: 12px; font-weight: 700; color: var(--a1);
+  background: var(--dm-tint-2, rgba(124,92,240,.14)); border-radius: 999px; padding: 4px 10px; }
+.dm-bar .sb-now .sb-now-tt { font-size: 14px; font-weight: 700; }
+.dm-bar .sb-flow { margin: 11px 0 0 !important; }
+
+/* manga 页的结论条: 跟总控台 hero 同一视觉语言 */
+.mn-cur { position: relative; overflow: hidden; border-radius: var(--dm-r-lg) !important;
+  padding: 18px 20px 16px !important; margin-bottom: 14px !important;
+  border: 1px solid var(--dm-hair, var(--line)) !important;
+  background: radial-gradient(120% 130% at 100% 0%, var(--dm-tint-2, rgba(124,92,240,.14)) 0%, transparent 58%),
+              var(--panel) !important;
+  box-shadow: var(--dm-shadow) !important; }
+.mn-cur::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--grad); }
+.mn-cur-tt { font-size: 19px !important; font-weight: 750 !important; letter-spacing: -.3px !important; }
+.mn-cur-ds { font-size: 12.5px !important; line-height: 1.85 !important; }
+.mn-cur-tag { font-weight: 700 !important; letter-spacing: .3px !important; }
+
+/* manga 流程条: 连线式步骤条 */
+.mn-flow { gap: 0 !important; border: 1px solid var(--dm-hair, var(--line));
+  border-radius: var(--dm-r-md); overflow: hidden; }
+.mn-flow .mn-row { border-radius: 0 !important; border: 0 !important;
+  border-bottom: 1px solid var(--dm-hair, var(--line-soft)) !important;
+  background: transparent !important; }
+.mn-flow .mn-row:last-child { border-bottom: 0 !important; }
