@@ -1222,13 +1222,21 @@ def set_db_file(path: str):
 
 
 def is_canceled(task_id: int) -> bool:
-    """任务是否被用户点了取消(独立于 on_progress 的只读检查, 不抛异常)。"""
+    """任务是否被用户点了取消(独立于 on_progress 的只读检查, 不抛异常)。
+
+    ⚠ 2026-12-24(第四十六批)修: 原来这里查的是
+      `WHERE id=? AND status='running'` —— 但 cancel() 给**正在跑**的任务取消时,
+      会**立刻**把 status 也置成 'canceled'(界面不能一直显示"生成中"、耗时不能一直加),
+      于是这一行永远查不到了 → 工作线程永远收不到取消标记 →
+      **豆包那边继续生成到底**, 客户点了取消, 额度照扣(白烧一次)。
+      现在只认 progress='canceled'(这个值只有 cancel() 会写), 不看 status。
+      实例方法 _canceled_requested 本来就是这个口径, 现在两边一致了。
+    """
     try:
         conn = sqlite3.connect(_DB_FILE or paths.db_file(), timeout=5)
         try:
             row = conn.execute(
-                "SELECT progress FROM tasks WHERE id=? AND status='running'",
-                (int(task_id),)).fetchone()
+                "SELECT progress FROM tasks WHERE id=?", (int(task_id),)).fetchone()
             return bool(row and row[0] == 'canceled')
         finally:
             conn.close()
