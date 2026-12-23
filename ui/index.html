@@ -1763,7 +1763,7 @@
                       <span class="right" style="display:flex;gap:10px;align-items:center">
                         <button title="上一个操作还在进行中, 等它完成再点" class="btn sm primary" :disabled="scr.busy" @click="scrBatchSubmit">批量提交未完成</button>
                         <button class="btn sm" @click="scrToSeriesOpen"
-                                title="把这个剧本整本建成一部剧: 剧集 + 每集一个分镜作品(剧本正文与角色卡定妆照都带过去), 接着就能一键跑完整部剧">
+                                title="把这个剧本整本建成一部剧: 一部剧 + 每集一个分镜作品(剧本正文与角色卡定妆照都带过去), 接着就能一键跑完整部剧">
                           <x-ico n="layers" :s="13"></x-ico>整本转成一部剧</button>
                         <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" :disabled="scr.busy" @click="scrMerge">合并成片</button>
                       </span></div>
@@ -2922,14 +2922,14 @@
             </template>
           </x-modal>
           <!-- ── 弹窗: 剧本整本转成一部剧(第三十批) ──
-               「一个剧本 → 一整部剧」的最后一环: 一次建好剧集 + 每一集的分镜作品,
-               接着到剧集工作台点「一键跑完整部剧」就一路走到整剧成片。 -->
+               「一个剧本 → 一整部剧」的最后一环: 一次建好一部剧 + 每一集的分镜作品,
+               接着到「① 一部剧总控台」点「一键跑完整部剧」就一路走到整剧成片。 -->
           <x-modal v-model="scr.seriesDlg" title="整本转成一部剧" width="560px">
             <div class="vhint">把「<b>{{ ((scr.detail || {}).script || {}).title || '' }}</b>」的
               <b>{{ ((scr.detail || {}).episodes || []).length }}</b> 集一次性建成
-              <b>一个剧集 + 每集一个分镜作品</b>(剧本正文与角色卡定妆照都带过去)。<br>
-              建好之后去「剧集工作台」点「一键跑完整部剧」, 就从剧本一路走到整剧成片。</div>
-            <label class="field mt12"><span class="lb hud">剧集名 <i class="opt">一部剧 = 一个剧集</i></span>
+              <b>一部剧 + 每集一个分镜作品</b>(剧本正文与角色卡定妆照都带过去)。<br>
+              建好之后去「① 一部剧总控台」点「一键跑完整部剧」, 就从剧本一路走到整剧成片。</div>
+            <label class="field mt12"><span class="lb hud">剧名 <i class="opt">一部剧 = 若干集</i></span>
               <input class="inp" v-model="scr.seriesForm.name" maxlength="60"
                      placeholder="如: 都市甜宠 · 第一季"></label>
             <label class="field mt12"><span class="lb hud">画面比例 <i class="opt">整部剧统一 · 每一集的每一个分镜都按它出片</i></span>
@@ -2937,7 +2937,7 @@
               <span class="vhint">默认继承剧本页选的比例, 这里可以改; 改完这部戏的所有集都按它出片。</span></label>
             <label class="field mt12"><span class="lb hud">题材 <i class="opt">可选 · 整套套上: 画面风格 + 角色/场景/道具基准图模板 + 首帧/视频提示词前后缀</i></span>
               <x-select v-model="scr.seriesForm.profile_id" :options="sbThemeOpts"
-                        placeholder="不指定(后面在剧集工作台再定)"></x-select></label>
+                        placeholder="不指定(后面在「① 一部剧总控台」再定)"></x-select></label>
             <template #footer>
               <button class="btn ghost" @click="scr.seriesDlg=false">取消</button>
               <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="scr.seriesSaving" @click="scrToSeriesGo">
@@ -3951,32 +3951,46 @@
           </x-modal>
         </div>
 
-        <!-- 页: 剧集工作台(2026-12-22 第二十三批, 竞品「剧集库」同款)
-             一部剧 = 一个剧集, 剧集里放多集, 角色/场景/道具在剧集内自动沿用。
-             剧集库 → 剧集 → 集列表 → 该集工作台, 一条线走完(以前散在三个菜单里)。 -->
+        <!-- 页: 一部剧总控台(2026-12-22 第二十三批上线, 2026-12-23 第四十一批改名)
+             一部剧 = 若干集, 角色/场景/道具在整部剧内自动沿用。
+             一部剧 → 集列表 → 该集工作台, 一条线走完(以前散在三个菜单里)。 -->
         <div v-else-if="page==='sb_series'" class="page">
-          <!-- ① 剧集库 -->
+          <!-- ① 我的一部剧(列表) -->
           <template v-if="!sb.seriesOv.cur">
+            <!-- 2026-12-23(第四十一批): 第一屏先给结论 —— 客户进来第一眼就知道该干嘛,
+                 不用自己在菜单里找(客户 2026-12-23 21:54: "流程还是乱")。 -->
+            <div class="mn-cur mb12" :class="'st-' + sbSeriesNext().state">
+              <div class="mn-cur-hd">
+                <span class="mn-cur-tag">现在该做</span>
+                <span class="mn-cur-tt">{{ sbSeriesNext().title }}</span>
+                <span class="mn-state" :class="'st-' + sbSeriesNext().state">{{ sbSeriesNext().stateText }}</span>
+              </div>
+              <div class="mn-cur-ds">{{ sbSeriesNext().tip }}</div>
+              <div class="mn-cur-acts">
+                <span class="spacer"></span>
+                <button class="btn primary" v-if="sbSeriesNext().actText" @click="sbSeriesNext().act()">{{ sbSeriesNext().actText }}</button>
+              </div>
+            </div>
             <div class="panel panel-pad">
-              <div class="panel-hd"><span class="t">剧集库</span>
-                <span class="sub">一个剧集 = 一部剧 · 剧集里放多集 · 角色/场景/道具在剧集内自动沿用</span>
+              <div class="panel-hd"><span class="t">我的一部剧</span>
+                <span class="sub">一部剧 = 若干集 · 每集 = 一份剧本 + 一组分镜 + 一条成片 · 角色/场景/道具在整部剧里自动沿用</span>
                 <span class="right">
                   <span class="chip" v-if="sb.seriesOv.list.length">共 {{ sb.seriesOv.list.length }} 个</span>
                 </span>
               </div>
               <div class="vrow mt12">
-                <input class="inp" style="flex:1" v-model="sb.seriesOv.newName" maxlength="60"
-                       placeholder="新剧集名 · 如: 都市甜宠 · 第一季" @keyup.enter="sbSeriesOvCreate">
-                <button class="btn primary" @click="sbSeriesOvCreate"><x-ico n="plus" :s="13"></x-ico>新建剧集</button>
+                <input id="sbSeriesNewName" class="inp" style="flex:1" v-model="sb.seriesOv.newName" maxlength="60"
+                       placeholder="新剧名 · 如: 都市甜宠" @keyup.enter="sbSeriesOvCreate">
+                <button class="btn primary" @click="sbSeriesOvCreate"><x-ico n="plus" :s="13"></x-ico>新建一部剧</button>
               </div>
               <div class="tbl-empty" v-if="sb.seriesOv.loading" style="margin-top:12px">加载中…</div>
               <div class="tbl-empty" v-else-if="!sb.seriesOv.list.length" style="margin-top:12px">
-                还没有剧集 · 上面填个名字点「新建剧集」, 进去就能建集、写剧本、生成分镜和视频
+                还没有剧 · 上面填个剧名点「新建一部剧」, 进去就能一集一集写剧本、拆分镜、出视频, 最后拼成整部剧
               </div>
               <div class="sb-ov-grid" v-else>
                 <div class="sb-ov-card" v-for="s in sb.seriesOv.list" :key="s.id" @click="sbSeriesOvOpen(s)">
                   <div class="sc-hd">
-                    <span class="sc-t">{{ s.name || '未命名剧集' }}</span>
+                    <span class="sc-t">{{ s.name || '未命名剧' }}</span>
                     <span class="chip" v-if="s.id===0">未归组</span>
                   </div>
                   <div class="sc-meta">{{ s.id ? (s.ratio || '9:16') : '—' }} · {{ s.work_count }} 集 · {{ s.shot_count }} 镜 · 已出片 {{ s.done_count }}</div>
@@ -3994,15 +4008,15 @@
           <template v-else>
             <div class="panel panel-pad">
               <div class="panel-hd">
-                <span class="t" v-if="!sb.seriesOv.renaming">{{ sb.seriesOv.cur.name || '未命名剧集' }}</span>
+                <span class="t" v-if="!sb.seriesOv.renaming">{{ sb.seriesOv.cur.name || '未命名剧' }}</span>
                 <input class="inp" style="max-width:260px" v-else v-model="sb.seriesOv.renameName"
-                       maxlength="60" @keyup.enter="sbSeriesOvRenameSave" placeholder="新的剧集名">
-                <span class="sub">一部剧 = 一部剧集 · 每集 = 一份剧本 + 一组分镜 + 一条成片 · 资产在各集之间自动沿用</span>
+                       maxlength="60" @keyup.enter="sbSeriesOvRenameSave" placeholder="新的剧名">
+                <span class="sub">整部剧 {{ sb.seriesOv.cur.work_count || 0 }} 集 · 每集 = 一份剧本 + 一组分镜 + 一条成片 · 资产在各集之间自动沿用</span>
                 <span class="right">
                   <button class="btn sm" v-if="sb.seriesOv.renaming" @click="sbSeriesOvRenameSave">保存</button>
                   <button class="btn sm ghost" v-else @click="sbSeriesOvRename">改名</button>
-                  <button class="btn sm ghost" @click="sbSeriesOvBack">← 剧集库</button>
-                  <button class="btn sm danger" v-if="sb.seriesOv.cur.id!==0" @click="sbSeriesOvDel">删除剧集</button>
+                  <button class="btn sm ghost" @click="sbSeriesOvBack">← 我的一部剧</button>
+                  <button class="btn sm danger" v-if="sb.seriesOv.cur.id!==0" @click="sbSeriesOvDel">删除这部剧</button>
                   <button class="btn sm" @click="sbSeriesThemeOpen"
                           title="给这部剧的每一集套同一套题材(画面风格/基准图模板/首帧·视频提示词前后缀), 整剧风格统一">
                     <x-ico n="wand" :s="13"></x-ico>整剧题材</button>
@@ -4020,7 +4034,7 @@
                 </span>
               </div>
               <div class="panel panel-pad mt12" v-if="sb.seriesOv.cur && sb.seriesOv.cur.id">
-                <div class="panel-hd"><span class="t">剧集规格</span>
+                <div class="panel-hd"><span class="t">整部剧规格</span>
                   <span class="sub">一部剧一套规格 · 每一集的每一个分镜都按它出片 · 改完自动把整剧拉齐</span>
                   <span class="right">
                     <button class="btn primary sm" @click="sbSeriesSpecSave" :disabled="sb.seriesSpecSaving"
@@ -4038,7 +4052,7 @@
                     <span class="chip">15 秒 · 豆包/H3 固定</span></div>
                 </div>
                 <div class="vhint mt8" v-if="(sb.seriesOv.cur.ratio_mismatch || []).length">
-                  <span style="color:#ff6b6b">{{ sb.seriesOv.cur.ratio_mismatch.length }} 集的比例跟剧集规格不一样</span>
+                  <span style="color:#ff6b6b">{{ sb.seriesOv.cur.ratio_mismatch.length }} 集的比例跟整部剧规格不一样</span>
                   ({{ (sb.seriesOv.cur.ratio_mismatch || []).map(x => (x.title || '') + '(' + x.ratio + ')').join('、') }})
                   · 点「保存并统一全剧」就能全部拉齐(拼整剧时不会再出黑边)
                 </div>
@@ -4107,7 +4121,7 @@
                         @click="sbSeriesExportOpenPath">打开所在目录</button>
               </div>
               <div class="tbl-empty" v-if="!sb.seriesOv.cur.episodes.length" style="margin-top:12px">
-                这个剧集还没有集 · 点右上角「新建一集」, 可以直接写剧本正文, 也可以挂一个已有剧本
+                这部剧还没有集 · 点右上角「新建一集」, 可以直接写剧本正文, 也可以挂一个已有剧本
               </div>
               <div class="sb-ov-eps" v-else>
                 <div class="sb-ov-ep" v-for="(e, i) in sb.seriesOv.cur.episodes" :key="e.id">
@@ -4194,31 +4208,41 @@
                 <div class="sb-step"><span class="no">5</span>
                   <div><div class="tt">导出成片<span class="fee free">免费</span></div><div class="dd">直写本地剪映草稿, 打开剪映即见</div></div></div>
               </div>
+              <!-- 2026-12-23(第四十一批): sb 工作台原来是个"孤岛" —— 不知道自己在
+                   哪部剧第几集, 也不知道做完怎么回去拼整剧。现在把归属和回路都摆出来。 -->
+              <div class="vhint mt8" v-if="sbSeriesCtx()"
+                   style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <span>属于《<b>{{ sbSeriesCtx().name }}</b>》· 第 <b>{{ sbSeriesCtx().ep }}</b> 集 / 共 {{ sbSeriesCtx().total }} 集</span>
+                <span class="dim">这一集做完, 回总控台就能拼整部剧</span>
+                <span class="spacer"></span>
+                <button class="btn sm" @click="sbGoSeriesOvCur">← 回「① 一部剧总控台」</button>
+              </div>
             </div>
 
             <div class="panel panel-pad">
               <div class="panel-hd"><span class="t">我的作品</span>
                 <span class="right"><button class="btn sm" @click="sbList"><x-ico n="refresh" :s="14"></x-ico>刷新</button></span>
               </div>
-              <!-- 剧集筛选条(2026-12-11): 连续剧按剧集分组, 剧集可增删改 -->
+              <!-- 一部剧筛选条(2026-12-11 建, 2026-12-23 第四十一批改名): 按剧分组, 剧可增删改 -->
               <div class="sb-series-bar">
                 <button class="sb-series-chip" :class="{on: sb.seriesId===0}" @click="sbSeriesFilter(0)">
                   全部<span class="n">{{ sb.series.length ? '' : '' }}</span>
                 </button>
                 <button v-for="s in sb.series" :key="s.id" class="sb-series-chip"
                         :class="{on: sb.seriesId===s.id}" @click="sbSeriesFilter(s.id)"
-                        :title="'剧集「' + s.name + '」· ' + (s.work_count || 0) + ' 集'">
+                        :title="'一部剧「' + s.name + '」· ' + (s.work_count || 0) + ' 集(和总控台「我的一部剧」是同一份数据)'">
                   {{ s.name }}<span class="n">{{ s.work_count || 0 }}</span>
                   <span class="ops" @click.stop="sbSeriesOpen(s)" title="重命名">✎</span>
-                  <span class="ops danger" @click.stop="sbSeriesDel(s)" title="删除剧集">×</span>
+                  <span class="ops danger" @click.stop="sbSeriesDel(s)" title="删除一部剧">×</span>
+                  <span class="ops" @click.stop="sbGoSeriesOv(s)" title="到「① 一部剧总控台」看这部剧">▶</span>
                 </button>
-                <button class="sb-series-chip add" @click="sbSeriesOpen(null)" title="新建剧集">
-                  <x-ico n="plus" :s="12"></x-ico>新建剧集
+                <button class="sb-series-chip add" @click="sbGoSeriesOvNew" title="到「① 一部剧总控台」新建一部剧">
+                  <x-ico n="plus" :s="12"></x-ico>新建一部剧
                 </button>
               </div>
               <div class="tbl-empty" v-if="sb.loading">作品加载中…</div>
               <div class="tbl-empty" v-else-if="!sb.rows.length">
-                {{ sb.seriesId ? '这个剧集下还没有作品 · 点右上角「新建作品」开始这一集' : '还没有作品 · 点右上角「新建作品」开始你的第一条分镜短片' }}
+                {{ sb.seriesId ? '这部剧下还没有作品 · 点右上角「新建作品」开始这一集' : '还没有作品 · 点右上角「新建作品」开始你的第一条分镜短片' }}
               </div>
               <div v-else class="tbl" style="margin-top:8px">
                 <div class="tbl-row tbl-hd" style="grid-template-columns: 44px 1.6fr 1.3fr 70px 110px 1fr 120px">
@@ -4246,6 +4270,16 @@
           <template v-else>
             <div class="tbl-empty" v-if="sb.detailLoading && !sb.proj">作品加载中…</div>
             <template v-else-if="sb.proj">
+              <!-- 2026-12-23(第四十一批): 单集工作台也要带归属 —— 客户在这一集里做完片子,
+                   必须知道「这是哪部剧第几集」「做完回哪拼整剧」。
+                   (原来归属条只挂在作品列表视图, 进了工作台反而看不到 —— 自检 B7c 当场抓出) -->
+              <div class="vhint mt8" v-if="sbSeriesCtx()"
+                   style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <span>属于《<b>{{ sbSeriesCtx().name }}</b>》· 第 <b>{{ sbSeriesCtx().ep }}</b> 集 / 共 {{ sbSeriesCtx().total }} 集</span>
+                <span class="dim">这一集做完, 回总控台就能拼整部剧</span>
+                <span class="spacer"></span>
+                <button class="btn sm" @click="sbGoSeriesOvCur">← 回「① 一部剧总控台」</button>
+              </div>
               <!-- 集 tab 条(2026-12-11): 连续剧在同剧集作品间左右翻, 不用回列表页 -->
               <div class="sb-ep-tabs" v-if="sb.siblings.length > 1">
                 <button class="sb-ep-nav" @click="sbSiblingMove('prev')" title="上一集">‹</button>
@@ -4387,7 +4421,7 @@
                   ｜ 有图 <b>{{ sbAssetStat().with_img }}</b> · 缺图 <b>{{ sbAssetStat().without_img }}</b>
                   <template v-if="sbAssetStat().todo"> · 待补齐 <b>{{ sbAssetStat().todo }}</b> 张<span class="btn-fee fee-pow" style="margin-left:4px">{{ sbImgFee(sbAssetStat().todo) }}</span></template>
                   <template v-if="sbAssetStat().inflight"> · 生成中 {{ sbAssetStat().inflight }}</template>
-                  <template v-if="sbAssetStat().inherited"> · 全剧统一 {{ sbAssetStat().inherited }} 个(沿用同剧集其它集)</template>
+                  <template v-if="sbAssetStat().inherited"> · 全剧统一 {{ sbAssetStat().inherited }} 个(沿用同一部剧其它集)</template>
                 </div>
                 <div class="seg sb-asset-tabs mt8">
                   <button class="seg-i" :class="{on: sb.assetTab==='role'}" @click="sb.assetTab='role'">角色 · {{ sbAssetsOf('role').length }}</button>
@@ -4409,7 +4443,7 @@
                       <span class="sb-asset-noimg" style="background:var(--info-b);color:var(--info-t)" v-else-if="a.img_task_id" title="AI 正在生成基准图, 完成后自动显示">生成中</span>
                     </div>
                     <div class="sb-asset-info">
-                      <div class="t1">@{{ a.name }}<span v-if="a.inherit_src" class="sb-asset-inherit" title="沿用同剧集其它集的资产 —— 全剧同一个人、同一场景、同一件道具">全剧统一</span></div>
+                      <div class="t1">@{{ a.name }}<span v-if="a.inherit_src" class="sb-asset-inherit" title="沿用同一部剧其它集的资产 —— 全剧同一个人、同一场景、同一件道具">全剧统一</span></div>
                       <div class="t2" :title="a.description || a.visual_prompt">{{ a.description || a.visual_prompt || '暂无描述' }}</div>
                       <div class="acts">
                         <button class="lnk" @click="sbAssetOpen(sb.assetTab, a)">编辑</button>
@@ -4947,10 +4981,10 @@
               <span class="vhint" v-if="sb.form.script_id">{{ sbScriptHint(sb.form.script_id) }}</span></label>
             <div class="vhint mt12" v-else-if="sb.form.script_id">
               本作品已关联剧本(编号 {{ sb.form.script_id }})· 角色卡在「资产库 · 角色」里查看与补图</div>
-            <label class="field mt12"><span class="lb">所属剧集 <i class="opt">可选 · 连续剧的各集挂同一个剧集下, 工作台顶部就能左右翻集</i></span>
+            <label class="field mt12"><span class="lb">所属一部剧 <i class="opt">可选 · 一部剧的各集挂同一部剧下, 工作台顶部就能左右翻集</i></span>
               <x-select v-model="sb.form.series_id" :options="sbSeriesOpts" placeholder="未归组"
                         @update:model-value="sbSeriesPickChanged"></x-select>
-              <span class="vhint" v-if="sbSeriesSpecChip()">这一集按剧集规格出片({{ sbSeriesSpecChip() }}); 要换比例请到剧集工作台改「剧集规格」, 整剧一起换。</span></label>
+              <span class="vhint" v-if="sbSeriesSpecChip()">这一集按整部剧规格出片({{ sbSeriesSpecChip() }}); 要换比例请到「① 一部剧总控台」改「整部剧规格」, 整剧一起换。</span></label>
             <label class="field mt12" v-if="!sb._projEditId"><span class="lb">题材 <i class="opt">可选 · 内置 34 个题材(3DGC/真人/海外/2D动漫/商业流量), 选一个整套套上: 画面风格 + 角色·场景·道具基准图模板 + 首帧·视频提示词前后缀</i></span>
               <x-select v-model="sb.form.theme_id" :options="sbThemeOpts" placeholder="不指定(自己写画面风格)"></x-select>
               <span class="vhint" v-if="sb.form.theme_id">题材会一起写回画面风格, 你可以再改成自己的。</span></label>
@@ -5129,7 +5163,7 @@
               <button title="上一个操作还在进行中, 等它完成再点" class="btn" v-else :disabled="sb.prSaving" @click="sbPromptSave">
                 <span v-if="sb.prSaving" class="spin"></span>保存方案</button>
               <button class="btn ghost" v-if="sbSeriesCtxId() > 0" @click="sbPromptApplySeries"
-                      title="把这套题材套到这个剧集的全部集">套用到整部剧</button>
+                      title="把这套题材套到这部剧的全部集">套用到整部剧</button>
               <button class="btn primary" :disabled="!sb.prCurrent"
                       @click="sb.prCurrent && sbPromptApply(sb.prCurrent)"
                       title="把这套方案的 slot 应用到当前作品">应用到本作品</button>
@@ -5230,9 +5264,9 @@
             </template>
           </x-modal>
 
-          <!-- ── 弹窗: 剧集新建/改名(2026-12-11) ── -->
-          <x-modal v-model="sb.seriesDlg" :title="sb.seriesDlgId ? '重命名剧集' : '新建剧集'" width="420px">
-            <label class="field"><span class="lb">剧集名</span>
+          <!-- ── 弹窗: 一部剧新建/改名(2026-12-11 建, 2026-12-23 第四十一批改名) ── -->
+          <x-modal v-model="sb.seriesDlg" :title="sb.seriesDlgId ? '重命名一部剧' : '新建一部剧'" width="420px">
+            <label class="field"><span class="lb">剧名</span>
               <input class="inp" v-model="sb.seriesDlgName" maxlength="60" placeholder="如: 都市甜宠 · 第一季"
                     @keyup.enter="sbSeriesSave">
               <span class="counter">{{ (sb.seriesDlgName || '').length }} / 60</span></label>
@@ -5244,7 +5278,7 @@
                 <input class="inp" v-model="sb.seriesSpec.style" maxlength="200"
                        placeholder="如: 国风水墨, 淡雅留白, 画面无文字"></label>
             </template>
-            <div class="vhint">一个剧集 = 一部连续剧的 N 集; 每集是下面列表里的一个作品。</div>
+            <div class="vhint">一部剧 = N 集; 每集是下面列表里的一个作品。</div>
             <template #footer>
               <button class="btn ghost" @click="sb.seriesDlg=false">取消</button>
               <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="sb.seriesDlgSaving" @click="sbSeriesSave">
@@ -5389,8 +5423,8 @@
         <div v-else-if="page==='manga'" class="page">
 
           <div class="panel panel-pad mb12">
-            <div class="panel-hd"><span class="t">短剧 / 漫剧制作</span>
-              <span class="sub">一条线做完: 写小说 → 拆分镜 → 逐镜出视频 → 导出成片</span>
+            <div class="panel-hd"><span class="t">写小说 / 剧本</span>
+              <span class="sub">第 ② 步: 把故事写成剧本 · 要做完整部剧, 先从「① 一部剧总控台」开始</span>
               <span class="right">
                 <span class="chip ok"><span class="d"></span>编辑 · 拆镜 · 导出 免费</span>
                 <span class="chip"><span class="d"></span>AI 生成用豆包额度</span>
@@ -5408,8 +5442,8 @@
             </div>
             <div class="seg mt8">
               <button class="seg-i" :class="{on: manga.tab==='novel'}" @click="manga.tab='novel'">📖 写小说</button>
-              <button class="seg-i" :class="{on: manga.tab==='works'}" @click="manga.tab='works'; mnWorks()">🎬 漫剧作品</button>
-              <button class="seg-i" :class="{on: manga.tab==='lib'}" @click="manga.tab='lib'; mnLibEnter()">🗂 剧本资产库</button>
+              <button class="seg-i" :class="{on: manga.tab==='works'}" @click="manga.tab='works'; mnWorks()">🎬 已转成的作品</button>
+              <button class="seg-i" :class="{on: manga.tab==='lib'}" @click="manga.tab='lib'; mnLibEnter()">🗂 角色场景道具</button>
             </div>
             <!-- 「现在该做什么」(2026-12-21 第八批): 原来 7 张卡横排在页首, 份量比任何实际按钮都重,
                  客户得自己扫一遍判断下一步该点哪。这里直接给结论 + 一个直达按钮。 -->

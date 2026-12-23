@@ -84,9 +84,12 @@ const NAV_LABELS = {
   // 2026-12-20: 豆包批量视频 —— 之前漏在这里, 代理后台改了名, 菜单变了但页头标题不变
   bv: '豆包批量视频',
   subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', drama: '短剧二创',
-  remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '剧本分镜',
-  sb_series: '剧集工作台',
-  manga: '短剧/漫剧', manga_lib: '剧本资产库',
+  remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布',
+  // 2026-12-23(第四十一批): 与服务端 Clientcfg::NAV_TREE 同步 ——
+  //   按"做一部剧"的顺序编号, 客户一眼知道先点哪个(① 一部剧总控台 = 唯一起点)
+  sb: '③ 单集工作台',
+  sb_series: '① 一部剧总控台',
+  manga: '② 写小说/剧本', manga_lib: '④ 角色场景道具',
   dsd: '带货短剧', tds: '探店短剧',
   vtpl: '视频模板', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐',
   ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5',
@@ -452,16 +455,19 @@ const app = createApp({
         // 现在合成一个组, 三个入口按做的先后排: 短剧/漫剧(写剧本) → 剧本分镜(拆镜出片) → 剧本资产库(复用素材)。
         // key 一律不动(manga / sb / manga_lib) —— 代理后台已改过的菜单名、显示隐藏设置继续有效。
         { key: 'grp_drama', ico: 'book', label: '短剧/漫剧制作', solo: true, children: [
-          // 2026-12-22(第二十三批): 剧集工作台放在组内第一位 —— 一部剧的总控台。
-          //   竞品同款: 菜单第一项就是「短剧/漫剧制作」, 点进去先看到剧集库,
-          //   再点剧集进去看集, 一条线走完; 我们之前散在三个菜单里, 客户不知道从哪进。
-          { key: 'sb_series', ico: 'layers', label: '剧集工作台' },
+          // 2026-12-23(第四十一批): 组内改成"做一部剧"的一条线, 按流程编号排序。
+          //   客户反馈"短剧/漫剧 UI 和流程还是乱"(第八/十一/十二/十五批整过四轮仍乱)。
+          //   根因是信息架构不是皮层: 四个平级入口看不出先后, 而唯一能出
+          //   「整剧成片 / 导出交付包」的总控台(sb_series)藏在第二个位, 名字像数据库工具。
+          //   现在一眼看出顺序: ① 一部剧总控台 → ② 写小说/剧本 → ③ 单集工作台 → ④ 角色场景道具
+          //   (label 必须与 NAV_LABELS 同步, 两处都改, 否则首屏和远程配置后显示两个名字)
+          { key: 'sb_series', ico: 'layers', label: '① 一部剧总控台' },
           // 2026-11-19(旗舰独立位): 小说创作 → 漫剧分镜 → 逐镜豆包视频(JingpinAI 3.3.0 同源移植)
-          { key: 'manga', ico: 'book', label: '短剧/漫剧' },
+          { key: 'manga', ico: 'book', label: '② 写小说/剧本' },
           // 2026-11-18(剧本分镜工作台): 剧本文案 → AI 分镜 → 资产库@引用 → 逐镜豆包视频 → 剪映草稿直写
-          { key: 'sb', ico: 'grid', label: '剧本分镜' },
-          // 2026-12-11(资产库): 跨作品复用的角色/场景/道具(与短剧/漫剧页共用同一页的「剧本资产库」子页签)
-          { key: 'manga_lib', ico: 'folder', label: '剧本资产库' },
+          { key: 'sb', ico: 'grid', label: '③ 单集工作台' },
+          // 2026-12-11(资产库): 跨作品复用的角色/场景/道具(与短剧/漫剧页共用同一页的子页签)
+          { key: 'manga_lib', ico: 'folder', label: '④ 角色场景道具' },
         ]},
         // 2026-11-25(短剧向导, 竞品带货/探店短剧同源移植): 3 步向导(识卖点→AI分镜→一键应用)
         // 2026-11-25(二级化): 两个一级项收进「带货/探店短剧」分组(手风琴, 首次默认收起)
@@ -541,7 +547,7 @@ const app = createApp({
         pendingAll: '', pendingRound: '', reworkList: '', pendingMerge: '',
         rejectInput: '', notice: '', busy: '', tutOpen: false,
       },
-      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '剧本分镜', sb_series: '剧集工作台', manga: '短剧/漫剧', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片' },
+      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: '视频专区-H3', ai_xcdh_img: '图片专区', grp_xcdh: '无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '③ 单集工作台', sb_series: '① 一部剧总控台', manga: '② 写小说/剧本', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB无限量专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片' },
       // 初始值先占位: get_brand 回来前 cvImgSrc() 拿不到域名会返回裸相对路径(裂图)
       brand: { app_name: 'AI工作台', version: '', agent_code: '',
                site_url: '', api_base: '', icon_png_url: '' },
@@ -1862,7 +1868,7 @@ const app = createApp({
         title: '只归纳资产', okText: '开始归纳',
         message: 'AI 按现有分镜 / 剧本文案归纳角色、场景、道具三类资产(不动分镜表)。\n'
                  + '本次' + shortFee('sb_ai') + '。\n\n'
-                 + '同一剧集里已有的资产会自动沿用 —— 全剧同一个人、同一场景、同一件道具。'
+                 + '同一部剧里已有的资产会自动沿用 —— 全剧同一个人、同一场景、同一件道具。'
       });
       if (!yes) return;
       sb.aiBusy = true;
@@ -9771,7 +9777,7 @@ const app = createApp({
     // 剧本某集 → 直接开一个分镜作品(2026-12-22 第二十五批)
     // 以前剧本页和分镜页是两条不通的河: 剧本写了 12 集, 到分镜页只能整本重写。
     // 这里把这一集的正文直接带进「新建作品」弹窗, 并带上剧本 id
-    // (角色卡定妆照会一并落成角色资产), 选个所属剧集就能建这一集。
+    // (角色卡定妆照会一并落成角色资产), 选个所属一部剧就能建这一集。
     // 剧本整本转成一部剧(第三十批): 一次建好剧集 + 每一集的分镜作品
     function scrToSeriesOpen() {
       const sc = state.scr;
@@ -9824,7 +9830,7 @@ const app = createApp({
         script_id: Number(sc.id || 0)
       });
       goPage('sb');
-      toast('已把「第' + no + '集」正文带进来 · 选个所属剧集就能建这一集', 'info');
+      toast('已把「第' + no + '集」正文带进来 · 选个所属一部剧就能建这一集', 'info');
     }
     function scrEditEpOpen(ep) {
       state.scr.editForm = { id: ep.id, episode_no: ep.episode_no,
@@ -10004,7 +10010,7 @@ const app = createApp({
       const p = sb.prCurrent;
       if (!p) return;
       const sid = sbSeriesCtxId();
-      if (!sid) return toast('当前不在剧集里 · 先在剧集工作台打开一部剧', 'warn');
+      if (!sid) return toast('当前不在一部剧里 · 先在「① 一部剧总控台」打开一部剧', 'warn');
       const yes = await askConfirm({ title: '套用到整部剧', okText: '套用',
         message: '把「' + (p.name || '') + '」套到这部剧的每一集:\n'
                  + '每一集的画面风格 / 角色·场景·道具基准图模板 / 首帧与视频提示词前后缀\n'
@@ -10526,6 +10532,45 @@ const app = createApp({
       sbSeriesOrchPoll();
       sbSeriesExportPoll();      // 第二十八批: 上次导到哪了(退出重开也能看到)
     }
+    // 2026-12-23(第四十一批): 总控台第一屏的「现在该做什么」——
+    //   客户 2026-12-23 21:54 反馈"短剧/漫剧 UI 和流程还是乱"。这里只回答三件事:
+    //   整部剧从哪开始 / 本机现在有几部剧 / 下一步点哪个。
+    function sbSeriesNext() {
+      const ov = state.sb && state.sb.seriesOv;
+      const list = (ov && ov.list) || [];
+      if (!list.length) {
+        return { state: 'todo', stateText: '还没开始',
+          title: '先建一部剧',
+          tip: '一部剧 = 若干集。建好剧, 往里一集一集加: 写剧本 → 拆分镜 → 出视频; '
+             + '全部出完还能一键拼成一条整剧成片、导出交付包。',
+          actText: '新建一部剧',
+          act: function () { sbSeriesFocusNew(); } };
+      }
+      let sumWork = 0, sumShot = 0, sumDone = 0, sumNoimg = 0;
+      list.forEach(function (s) {
+        sumWork += Number(s.work_count) || 0;
+        sumShot += Number(s.shot_count) || 0;
+        sumDone += Number(s.done_count) || 0;
+        sumNoimg += Number(s.asset_noimg) || 0;
+      });
+      const first = list[0] || {};
+      const name = first.name || '未命名';
+      const pending = Math.max(0, sumShot - sumDone);
+      return { state: pending ? 'doing' : 'done',
+        stateText: pending ? ('还有 ' + pending + ' 镜没出') : '都已出片',
+        title: (list.length > 1 ? '继续做《' : '《') + name + '》',
+        tip: '本机共 ' + list.length + ' 部剧 · ' + sumWork + ' 集 · ' + sumShot
+             + ' 镜(已出 ' + sumDone + ' 镜)'
+             + (sumNoimg ? (' · 还有 ' + sumNoimg + ' 张基准图没补') : '')
+             + '。点下面的剧名进去, 哪一集还差什么、卡在哪一步, 页面会直接列出来。',
+        actText: '进《' + name + '》',
+        act: function () { sbSeriesOvOpen(first); } };
+    }
+    function sbSeriesFocusNew() {
+      const el = document.querySelector('#sbSeriesNewName');
+      if (el && el.focus) { el.focus(); return; }
+      toast('在下面的输入框填个剧名, 点「新建一部剧」', 'info');
+    }
     // 2026-12-23(第三十二批): 剧集规格表单 ← 当前这部剧的规格
     function sbSeriesSpecLoad() {
       const cur = state.sb && state.sb.seriesOv && state.sb.seriesOv.cur;
@@ -10549,7 +10594,7 @@ const app = createApp({
                               Number(sp.duration) || 0);
       sb.seriesSpecSaving = false;
       if (!r.ok) return toast(r.msg || '保存失败', 'error');
-      toast(r.msg || '剧集规格已更新', 'success');
+      toast(r.msg || '整部剧规格已更新', 'success');
       await sbSeriesOvLoad();
       sbSeriesSpecLoad();
     }
@@ -10561,7 +10606,7 @@ const app = createApp({
       const s = (sb.series || []).find(x => Number(x.id) === sid);
       if (!s) return '';
       const r = s.ratio || '9:16';
-      return '继承剧集规格 ' + (r === '16:9' ? '16:9 横屏' : '9:16 竖屏');
+      return '继承整部剧规格 ' + (r === '16:9' ? '16:9 横屏' : '9:16 竖屏');
     }
     // 选剧集 → 立刻把这一集的比例/风格对齐剧集规格
     function sbSeriesPickChanged(v) {
@@ -10580,7 +10625,7 @@ const app = createApp({
       // 2026-12-23(第三十二批): 建剧时就把画面比例/风格定下来(弹窗里选),
       // 所以这里只收集名字, 再打开弹窗让客户补规格
       const nm = (state.sb.seriesOv.newName || '').trim();
-      if (!nm) return toast('请先填剧集名(一部剧一个剧集)', 'warn');
+      if (!nm) return toast('请先填剧名', 'warn');
       state.sb.seriesOv.newName = '';
       sbSeriesOpen(null);
       state.sb.seriesDlgName = nm;
@@ -10594,11 +10639,11 @@ const app = createApp({
     async function sbSeriesOvRenameSave() {
       const ov = state.sb.seriesOv;
       const nm = (ov.renameName || '').trim();
-      if (!nm) return toast('请填写剧集名', 'warn');
+      if (!nm) return toast('请填写剧名', 'warn');
       const r = await callApi('sb_series_rename', ov.cur.id, nm);
       if (!r.ok) return toast(r.msg || '保存失败', 'error');
       ov.renaming = false;
-      toast('剧集名已改', 'success');
+      toast('剧名已改', 'success');
       await sbSeriesOvLoad();
       await sbSeriesLoad();
     }
@@ -10606,14 +10651,14 @@ const app = createApp({
       const ov = state.sb.seriesOv;
       if (!ov.cur) return;
       const yes = await askConfirm({
-        title: '删除剧集', okText: '删除', danger: true,
-        message: '将把「' + (ov.cur.name || '未命名剧集') + '」下的 ' + (ov.cur.work_count || 0)
+        title: '删除这部剧', okText: '删除', danger: true,
+        message: '将把「' + (ov.cur.name || '未命名剧') + '」下的 ' + (ov.cur.work_count || 0)
                  + ' 个作品移回「未归组」, 作品本身和成片都不会删除。确认删除?'
       });
       if (!yes) return;
       const r = await callApi('sb_series_delete', ov.cur.id);
       if (!r.ok) return toast(r.msg || '删除失败', 'error');
-      toast(r.msg || '剧集已删除', 'success');
+      toast(r.msg || '一部剧已删除', 'success');
       ov.cur = null;
       await sbSeriesOvLoad();
       await sbSeriesLoad();
@@ -10673,7 +10718,7 @@ const app = createApp({
       const ov = state.sb.seriesOv;
       if (!ov.cur) return toast('先打开一部剧', 'warn');
       const n = Number(ov.cur.work_count || 0);
-      if (!n) return toast('这个剧集还没有集 · 先建集', 'warn');
+      if (!n) return toast('这部剧还没有集 · 先建集', 'warn');
       const yes = await askConfirm({
         title: '导出整剧交付包', okText: '开始打包',
         message: '把「' + (ov.cur.name || '这部剧') + '」打成一个交付包:\n'
@@ -10731,7 +10776,7 @@ const app = createApp({
       const ov = sb.seriesOv || {};
       if (!ov.cur || !p) return;
       const n = Number(ov.cur.work_count || 0);
-      if (!n) return toast('这个剧集还没有集 · 先建集', 'warn');
+      if (!n) return toast('这部剧还没有集 · 先建集', 'warn');
       const yes = await askConfirm({
         title: '整剧套题材', okText: '套用',
         message: '把「' + (p.name || '') + '」套到「' + (ov.cur.name || '这部剧') + '」的全部 '
@@ -10755,7 +10800,7 @@ const app = createApp({
       const ov = state.sb.seriesOv;
       if (!ov.cur) return;
       const n = Number(ov.cur.work_count || 0);
-      if (!n) return toast('这个剧集还没有集 · 先建集再跑', 'warn');
+      if (!n) return toast('这部剧还没有集 · 先建集再跑', 'warn');
       const yes = await askConfirm({
         title: '一键跑完整部剧', okText: '开始跑',
         message: '按集序把「' + (ov.cur.name || '这部剧') + '」的 ' + n + ' 集依次跑完整链路:\n'
@@ -10842,6 +10887,44 @@ const app = createApp({
       await sbOpen(e.id);
       sbOrchOpen();
     }
+    // 2026-12-23(第四十一批): 「剧集」这个叫法在两个页面各有一套 —— sb 工作台里叫
+    //   「剧集」(作品分组), 总控台里叫「一部剧」。查过是**同一张 sb_series 表**,
+    //   同一份数据两个名字, 客户必然懵。这批统一叫「一部剧」, 并把创建/查看
+    //   入口收敛到总控台(一部剧只有一个创建入口 = 一条主线)。
+    function sbSeriesCtx() {
+      const ov = state.sb && state.sb.seriesOv;
+      const cur = ov && ov.cur;
+      if (!cur || !cur.id) return null;
+      const eps = cur.episodes || [];
+      const pid = Number(state.sb && state.sb.id) || 0;
+      let idx = -1;
+      eps.forEach(function (e, i) { if (Number(e.id) === pid) idx = i; });
+      if (idx < 0) return null;          // 不属于任何一部剧(比如从小说直接转来的散件)
+      return { name: cur.name || '未命名', ep: idx + 1, total: eps.length, id: cur.id };
+    }
+    function sbGoSeriesOvCur() {
+      const ov = state.sb && state.sb.seriesOv;
+      const cur = ov && ov.cur;
+      goPage('sb_series');
+      if (!cur) return;
+      setTimeout(function () { sbSeriesOvOpen(cur); }, 200);
+    }
+    function sbGoSeriesOv(s) {
+      goPage('sb_series');
+      const id = Number(s && s.id) || 0;
+      const list = (state.sb && state.sb.seriesOv && state.sb.seriesOv.list) || [];
+      const hit = list.find(function (x) { return Number(x.id) === id; });
+      if (hit) { sbSeriesOvOpen(hit); return; }
+      setTimeout(function () {
+        const l2 = (state.sb && state.sb.seriesOv && state.sb.seriesOv.list) || [];
+        const h2 = l2.find(function (x) { return Number(x.id) === id; });
+        if (h2) sbSeriesOvOpen(h2);
+      }, 400);
+    }
+    function sbGoSeriesOvNew() {
+      goPage('sb_series');
+      setTimeout(function () { sbSeriesFocusNew(); }, 400);
+    }
     // ── 剧集(2026-11-11) ──
     async function sbSeriesLoad() {
       const r = await callApi('sb_series_list');
@@ -10853,7 +10936,7 @@ const app = createApp({
     }
     const sbSeriesOpts = computed(() => [
       { value: 0, label: '未归组' },
-      ...(state.sb.series || []).map(s => ({ value: Number(s.id) || 0, label: s.name || '未命名剧集' })),
+      ...(state.sb.series || []).map(s => ({ value: Number(s.id) || 0, label: s.name || '未命名剧' })),
     ]);
     // 第二十二批: 新建作品挂剧本 —— 剧本(正文+角色卡+定妆照) → 分镜作品 → 成片。
     // 第二十七批: 新建作品选题材(内置题材库 → 画面风格/模板整套)
@@ -10934,7 +11017,7 @@ const app = createApp({
     async function sbSeriesSave() {
       const sb = state.sb;
       const nm = (sb.seriesDlgName || '').trim();
-      if (!nm) return toast('请填写剧集名', 'warn');
+      if (!nm) return toast('请填写剧名', 'warn');
       sb.seriesDlgSaving = true;
       const r = sb.seriesDlgId
         ? await callApi('sb_series_rename', sb.seriesDlgId, nm)
@@ -10944,22 +11027,22 @@ const app = createApp({
       sb.seriesDlgSaving = false;
       if (!r.ok) return toast(r.msg || '保存失败', 'error');
       sb.seriesDlg = false;
-      toast(sb.seriesDlgId ? '剧集名已改'
-                           : '剧集已创建 · 整剧按这个规格出片', 'success');
+      toast(sb.seriesDlgId ? '剧名已改'
+                           : '一部剧已创建 · 整剧按这个规格出片', 'success');
       await sbSeriesLoad();
       sbSeriesOvLoad();
     }
     async function sbSeriesDel(s) {
       if (!s || !s.id) return;
       const yes = await askConfirm({
-        title: '删除剧集', okText: '删除',
+        title: '删除这部剧', okText: '删除',
         message: '将把「' + (s.name || '') + '」下的 ' + (s.work_count || 0)
                  + ' 个作品移回「未归组」, 作品本身和成片都不会删除。确认删除?'
       });
       if (!yes) return;
       const r = await callApi('sb_series_delete', s.id);
       if (!r.ok) return toast(r.msg || '删除失败', 'error');
-      toast(r.msg || '剧集已删除', 'success');
+      toast(r.msg || '一部剧已删除', 'success');
       if (state.sb.seriesId === s.id) state.sb.seriesId = 0;
       await sbSeriesLoad();
       await sbList();
@@ -13068,7 +13151,9 @@ const app = createApp({
       const S = [];
       // 跨页步骤的操作位置说明(本轮菜单结构不动, 必须写清去哪个菜单找, 否则客户以为功能不见了)
       // 2026-12-22(第十批): 「剧本分镜」已挪进「短剧/漫剧制作」组, 路径文案同步改, 别让客户照着旧路径找不到
-      const WHERE_SB = '在左侧菜单「短剧/漫剧制作 → 剧本分镜」里操作(配素材也在那里)';
+      // 2026-12-23(第四十一批): 菜单改名/重排后路径文案必须同步(否则客户照着旧名找不到)
+      const WHERE_SB = '在左侧菜单「短剧/漫剧制作 → ③ 单集工作台」里操作(配素材也在那里)';
+      const WHERE_SERIES = '在左侧菜单「短剧/漫剧制作 → ① 一部剧总控台」里操作';
 
       S.push({
         key: 'novel', no: 1, title: '写小说设定', phase: 1,
@@ -13159,6 +13244,21 @@ const app = createApp({
         actText: pid ? '去导出成片' : '',
         primary: false,
         act: function () { mnGoSb(pid); }
+      });
+
+      // 2026-12-23(第四十一批): 这条线原来到「导出成片」就断了 —— 走完只是一集,
+      //   不是一部剧; 而「整剧成片 / 导出交付包」只在另一个菜单里, 客户两头找。
+      //   现在补第 8 步把口径接上: 一集一集做完后 → 去①一部剧总控台拼整部剧。
+      S.push({
+        key: 'series', no: 8, title: '拼成整部剧', phase: 6,
+        desc: '一集一集做完以后, 到总控台把它们拼成一条整剧成片, 或导出交付包',
+        fee: 'free', feeText: '免费',
+        where: WHERE_SERIES,
+        state: (shotAll && shotDone >= shotAll) ? 'todo' : 'wait',
+        stateText: (shotAll && shotDone >= shotAll) ? '可以拼整剧了' : '做完一集再来拼',
+        actText: (shotAll && shotDone >= shotAll) ? '去拼整部剧' : '',
+        primary: false,
+        act: function () { goPage('sb_series'); }
       });
       // ── 第八批 UI 重整(2026-12-21): 7 张横排卡 → 2 个阶段面板 + 「现在该做什么」结论条 ──
       //   客户原话: "短剧/漫剧制作那个菜单里面的所有功能都很难用, 特别是漫剧里面的,
@@ -15436,6 +15536,8 @@ const app = createApp({
               sbSeriesLoad, sbSeriesFilter, sbSeriesOpen, sbSeriesSave, sbSeriesDel,
               sbSeriesOpts, sbScriptOpts, sbScriptHint, sbScriptsLoad,
               sbSeriesOvLoad, sbSeriesOvOpen, sbSeriesOvBack, sbSeriesOvCreate,
+              sbSeriesNext, sbSeriesFocusNew,
+              sbSeriesCtx, sbGoSeriesOvCur, sbGoSeriesOv, sbGoSeriesOvNew,
               sbSeriesOvRename, sbSeriesOvRenameSave, sbSeriesOvDel,
               sbSeriesOvNewEp, sbSeriesPct, sbEpOpen, sbEpOrch,
               sbSeriesSpecLoad, sbSeriesSpecSave, sbSeriesSpecChip,

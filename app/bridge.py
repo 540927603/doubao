@@ -145,9 +145,12 @@ NAV_LABEL_DEFAULTS = {
     'bv': '豆包批量视频',
     'subtitle': '智能字幕', 'slice': '视频切片', 'tools': '视频工具箱',
     'drama': '短剧二创',
-    'remake': '爆品复刻', 'svparse': '短视频解析', 'canvas': '分镜画布', 'sb': '剧本分镜',
-    'sb_series': '剧集工作台',
-    'manga': '短剧/漫剧', 'manga_lib': '剧本资产库',
+    'remake': '爆品复刻', 'svparse': '短视频解析', 'canvas': '分镜画布',
+    # 2026-12-23(第四十一批): 与服务端 NAV_TREE / 客户端 NAV_LABELS / state.nav 同步
+    #   ——「一部剧」立成唯一主线, 组内按流程编号排序
+    'sb': '③ 单集工作台',
+    'sb_series': '① 一部剧总控台',
+    'manga': '② 写小说/剧本', 'manga_lib': '④ 角色场景道具',
     'dsd': '带货短剧', 'tds': '探店短剧', 'vtpl': '视频模板',
     'ai_image': 'AI绘图', 'ai_dh': 'AI数字人', 'ai_music': 'AI音乐',
     'ai_h3': 'Minimax-H3视频', 'ai_h3s': '云端Seedance 2.0 fast',
@@ -4996,7 +4999,7 @@ class Bridge:
             sr = self._sb.get_series(sid)
             bridge_log('分镜剧集 #%d 已创建: %s · 比例 %s'
                        % (sid, str(name or '')[:30], sr.get('ratio') or ''))
-            return {'ok': True, 'msg': '剧集已创建', 'data': {
+            return {'ok': True, 'msg': '一部剧已创建', 'data': {
                 'id': sid, 'ratio': sr.get('ratio') or '9:16',
                 'style': sr.get('style') or ''}}
         return self._call(run)
@@ -5015,7 +5018,7 @@ class Bridge:
         def run():
             r = self._sb.series_spec(int(series_id or 0))
             if not r.get('ok'):
-                return {'ok': False, 'msg': r.get('msg') or '剧集不存在'}
+                return {'ok': False, 'msg': r.get('msg') or '一部剧不存在'}
             return {'ok': True, 'msg': '', 'data': r}
         return self._call(run)
 
@@ -5042,8 +5045,8 @@ class Bridge:
             d = r.get('data') or {}
             n = int(d.get('episodes_changed') or 0)
             return {'ok': True,
-                    'msg': ('剧集规格已更新 · 已把 %d 集拉齐' % n) if n
-                           else '剧集规格已更新',
+                    'msg': ('整部剧规格已更新 · 已把 %d 集拉齐' % n) if n
+                           else '整部剧规格已更新',
                     'data': d}
         return self._call(run)
 
@@ -5063,7 +5066,7 @@ class Bridge:
             sid = int(series_id or 0)
             sr = self._sb.get_series(sid)
             if not sr:
-                return {'ok': False, 'msg': '剧集不存在'}
+                return {'ok': False, 'msg': '一部剧不存在'}
             info = self._sb.series_videos(sid)
             vids = []
             for ep in info.get('episodes') or []:
@@ -5077,8 +5080,8 @@ class Bridge:
             if mm:
                 names = '、'.join([str(x.get('title') or '')[:12] for x in mm[:3]])
                 return {'ok': False,
-                        'msg': '有 %d 集的画面比例跟剧集规格(%s)不一样(%s), '
-                               '拼起来会出黑边; 请先在剧集工作台「剧集规格」里统一'
+                        'msg': '有 %d 集的画面比例跟整部剧规格(%s)不一样(%s), '
+                               '拼起来会出黑边; 请先在「① 一部剧总控台」的「整部剧规格」里统一'
                                % (len(mm), spec.get('ratio') or '', names)}
             # 第二十八批: 成片名带剧集名 + 「全集拼接版」+ 时间戳(竞品同款口径),
             # 客户在下载目录里一眼认得出是哪部剧的哪一版
@@ -5104,7 +5107,7 @@ class Bridge:
         def run():
             sid = int(series_id or 0)
             if not self._sb.get_series(sid):
-                return {'ok': False, 'msg': '剧集不存在'}
+                return {'ok': False, 'msg': '一部剧不存在'}
             return self._series_export.start(sid, paths.downloads_dir())
         return self._call(run)
 
@@ -5157,7 +5160,7 @@ class Bridge:
             bridge_log('剧本 #%d 整本转剧: 剧集 #%d · %d 集 · 角色 %d · 比例 %s'
                        % (sid, series_id, len(pids), roles, data['ratio']))
             return {'ok': True,
-                    'msg': '已把《%s》建成一部剧: 剧集「%s」· %d 集 · 画面比例 %s'
+                    'msg': '已把《%s》建成一部剧: 《%s》· %d 集 · 画面比例 %s'
                            % (sc.get('title') or '剧本', name, len(pids), data['ratio']),
                     'data': data}
         return self._call(run)
@@ -5226,7 +5229,7 @@ class Bridge:
             r = self._sb.delete_series(int(series_id or 0))
             if not r.get('ok'):
                 return {'ok': False, 'msg': r.get('msg') or '删除失败'}
-            return {'ok': True, 'msg': '剧集已删除, %d 个作品移回「未归组」' % r.get('released', 0)}
+            return {'ok': True, 'msg': '一部剧已删除, %d 个作品移回「未归组」' % r.get('released', 0)}
         return self._call(run)
 
     # ── 通用文本文件读写(2026-12-11: 提示词方案导入导出用) ──
@@ -5984,13 +5987,13 @@ class Bridge:
                 want = str(sr.get('ratio') or '').strip()
                 if want:
                     if want != eff_ratio:
-                        spec_note = '已按剧集规格「%s」创建' % want
+                        spec_note = '已按整部剧规格「%s」创建' % want
                     eff_ratio = want
                 wstyle = str(sr.get('style') or '').strip()
                 if wstyle:
                     if str(eff_style or '').strip() != wstyle:
                         spec_note = (spec_note + ' · ' if spec_note else '') \
-                                   + '画面风格已按剧集统一'
+                                   + '画面风格已按整部剧统一'
                     eff_style = wstyle
             pid = self._sb.create_project(str(title or ''), str(script_text or ''),
                                           eff_style, eff_ratio,
@@ -6145,7 +6148,7 @@ class Bridge:
                         inherit['style'] = want_s
                     if inherit:
                         self._sb.update_project(pid, **inherit)
-                        msg = '已按剧集规格「%s」挂入' % want_r
+                        msg = '已按整部剧规格「%s」挂入' % want_r
                 else:
                     # 本来就在这部剧里 → 改它就是改剧集规格(整剧一起变)
                     new_ratio = str(kw.get('ratio') or sr.get('ratio') or '9:16')
@@ -6155,7 +6158,7 @@ class Bridge:
                         sid, ratio=new_ratio, style=new_style, apply_episodes=True)
                     n = int((res.get('data') or {}).get('episodes_changed') or 0)
                     if n:
-                        msg += ' · 已按剧集统一同步 %d 集' % n
+                        msg += ' · 已按整部剧统一同步 %d 集' % n
             return {'ok': True, 'msg': msg}
         return self._call(run)
 
