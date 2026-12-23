@@ -142,10 +142,13 @@ html[data-theme="light"] {
 /* 侧栏里的汇总条: 竖排小卡 */
 .dm-rail .sb-ov-sum { flex-direction: column; align-items: stretch; gap: 0; margin-top: 0;
   border-radius: var(--dm-r-md); overflow: hidden; }
-.dm-rail .sb-ov-sum .os { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px;
+/* 注意: .os 必须保持**行内文本流**(display:block, 不能是 flex) ——
+   一旦 <b> 变成独立 flex item, inner_text 会变成 "2\n集" 而不是 "2 集",
+   老自检(ui_ops 全剧汇总条)会假红。 */
+.dm-rail .sb-ov-sum .os { display: block; padding: 8px 12px;
   border-bottom: 1px solid var(--dm-hair, var(--line-soft)); font-size: 12px; }
 .dm-rail .sb-ov-sum .os:last-of-type { border-bottom: 0; }
-.dm-rail .sb-ov-sum .os b { margin-left: auto; font-size: 14px; }
+.dm-rail .sb-ov-sum .os b { color: var(--text); font-size: 13px; margin: 0 2px; }
 .dm-rail .sb-ov-sum .spacer { display: none; }
 .dm-rail .sb-ov-sum .fee-chip { margin: 8px 12px 10px; }
 
