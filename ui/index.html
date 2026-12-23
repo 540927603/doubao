@@ -3378,7 +3378,7 @@
                 <div class="rkx-item-acts">
                   <button v-if="rec.status==='done'" class="lnk ok" @click="rkxUseOpen(rec)">使用</button>
                   <button v-if="rec.status==='done'" class="lnk" @click="rkxToSb(rec)"
-                          title="拆解分镜表 + 本机重绘图直接落「剧本分镜」, 可逐镜生成视频/一键成片/导出剪映">转分镜台</button>
+                          title="拆解分镜表 + 本机重绘图直接落「③ 单集工作台」, 可逐镜生成视频/一键成片/导出剪映">转分镜台</button>
                   <button v-if="rec.status==='done'" class="lnk" @click="rkxHistOpen(rec)">图片</button>
                   <button class="lnk danger" @click="rkxHistDel(rec)">删除</button>
                 </div>
@@ -4184,7 +4184,7 @@
           <!-- ═══ 作品列表视图 ═══ -->
           <template v-if="sb.view==='list'">
             <div class="panel panel-pad mb12">
-              <div class="panel-hd"><span class="t">剧本分镜</span>
+              <div class="panel-hd"><span class="t">单集工作台</span>
                 <span class="sub">剧本文案 → AI 分镜 → 资产库 @引用 → 逐镜视频 → 剪映草稿直写</span>
                 <span class="right">
                   <span class="chip ok"><span class="d"></span>编辑 / 发起 / 导出免费</span>
@@ -4400,7 +4400,7 @@
                 <div class="panel-hd"><span class="t">资产库</span>
                   <span class="sub">分镜里用 @名字 引用 · 发起视频时自动展开成视觉描述并挂参考图</span>
                   <span class="right">
-                    <button class="btn sm" @click="sbLibImportOpen" title="从剧本资产库勾选导入: 同名同类型跳过, 图复制成作品独立副本">
+                    <button class="btn sm" @click="sbLibImportOpen" title="从「角色场景道具」勾选导入: 同名同类型跳过, 图复制成作品独立副本">
                       <x-ico n="download" :s="13"></x-ico>从素材库导入</button>
                     <button class="btn sm" @click="sbGenAssetImages" :disabled="sb.assetImgBusy || sb.assets.some(a => a.img_task_id)"
                             title="AI 绘图给没有基准图的资产逐张生成(按张扣算力, 不占豆包账号); 补齐后点「匹配@素材」即可自动挂到分镜">
@@ -5007,7 +5007,7 @@
             </div>
             <div class="tbl-empty" v-if="sb.libLoading" style="margin-top:12px">素材加载中…</div>
             <div class="tbl-empty" v-else-if="!sbLibFiltered().length" style="margin-top:12px">
-              {{ sb.libRows.length ? '没有匹配的素材' : '剧本资产库还没有这类素材 · 到「短剧/漫剧制作 → 剧本资产库」添加后再来导入' }}</div>
+              {{ sb.libRows.length ? '没有匹配的素材' : '角色场景道具还没有这类素材 · 到「短剧/漫剧制作 → ④ 角色场景道具」添加后再来导入' }}</div>
             <div v-else class="sb-asset-grid" style="margin-top:12px; max-height:42vh; overflow:auto">
               <div class="sb-asset" v-for="a in sbLibFiltered()" :key="a.id"
                    :class="{sel: sb.libSel[a.id]}" style="cursor:pointer" @click="sbLibToggle(a)">
@@ -5493,7 +5493,7 @@
               </div>
             </div>
             <div class="mn-lib-note" v-else>
-              <b>这里是「剧本资产库」</b> —— 存角色 / 场景 / 道具, 跨作品复用(同一个角色可以在多条片子里用同一张形象图)。<br>
+              <b>这里是「角色场景道具」</b> —— 存角色 / 场景 / 道具, 跨作品复用(同一个角色可以在多条片子里用同一张形象图)。<br>
               它不是成片流程里的一步, 所以这里不显示流程条: 什么时候需要设形象, 什么时候来这里取。
             </div>
             <div class="vhint mt8" style="line-height:1.8" v-if="manga.tab!=='lib'">
@@ -5652,7 +5652,7 @@
           <template v-else-if="manga.tab==='works'">
             <div class="panel panel-pad">
               <div class="panel-hd"><span class="t">漫剧作品</span>
-                <span class="sub">由小说转来的分镜作品 · 进「剧本分镜」逐镜生成视频</span>
+                <span class="sub">由小说转来的分镜作品 · 进「③ 单集工作台」逐镜生成视频</span>
                 <span class="right">
                   <button class="btn sm" @click="mnWorks"><x-ico n="refresh" :s="14"></x-ico>刷新</button>
                   <button class="btn primary" @click="mnMkOpen()"><x-ico n="plus" :s="15"></x-ico>从小说新建漫剧</button>
@@ -5684,7 +5684,7 @@
           <!-- ═══ 子页签: 剧本资产库(与左侧菜单同名) ═══ -->
           <template v-else>
             <div class="panel panel-pad">
-              <div class="panel-hd"><span class="t">剧本资产库</span>
+              <div class="panel-hd"><span class="t">角色场景道具</span>
                 <span class="sub">先选剧本 → 看/改这个剧本的参考图与资产 · 角色/场景/道具跨作品复用 · 发起视频时自动挂参考图</span>
                 <span class="right">
                   <button class="btn sm" @click="mnLib"><x-ico n="refresh" :s="14"></x-ico>刷新</button>
@@ -5726,7 +5726,7 @@
                     <span style="opacity:.55">{{ w.count }}</span>
                   </div>
                   <div class="tbl-empty" style="padding:10px 4px;text-align:left" v-if="!manga.libWorks.length">
-                    还没有带资产的剧本 · 先到「剧本分镜」建一个作品, 再把它的资产收藏进来
+                    还没有带资产的剧本 · 先到「③ 单集工作台」建一个作品, 再把它的资产收藏进来
                   </div>
                 </div>
                 <!-- 右栏: 当前剧本的素材 -->
@@ -5834,8 +5834,8 @@
           <x-modal v-model="manga.mkDlg" title="一键转漫剧" width="560px" :locked="manga.mkSaving">
             <div class="dim" style="font-size:12px; line-height:1.7; margin-bottom:10px">
               用小说已完成章节的正文作为剧本文案, 新建一个漫剧分镜作品;
-              风格预设拼进画面风格, 逐镜生成时自动套用。转完自动进入剧本分镜。
-              转完后会带进「剧本分镜」工作台, 并弹一张"下一步"卡:
+              风格预设拼进画面风格, 逐镜生成时自动套用。转完自动进入单集工作台。
+              转完后会带进「③ 单集工作台」, 并弹一张"下一步"卡:
               正文变分镜可以走<b>「按标点拆镜」(免费, 零调用)</b>, 也可以走 AI 分镜(扣服务器算力)。
             </div>
             <label class="field"><span class="lb">选择小说</span>
@@ -5857,7 +5857,7 @@
           <!-- ── 弹窗: 转漫剧后的「下一步」(2026-12-20 客户反馈「漫剧制作看不懂」) ── -->
           <x-modal v-model="manga.nextDlg.show" title="下一步: 正文怎么变成分镜" width="580px">
             <div class="dim" style="font-size:12.5px; line-height:1.85">
-              小说正文已经带进「剧本分镜」工作台了(作品: <b>{{ manga.nextDlg.title || '未命名' }}</b>,
+              小说正文已经带进「③ 单集工作台」了(作品: <b>{{ manga.nextDlg.title || '未命名' }}</b>,
               共 {{ manga.nextDlg.chapters || 0 }} 章<span v-if="manga.nextDlg.truncated" style="color:var(--warn-t)">(后文因 10000 字上限被截断)</span>)。<br>
               把正文变成一镜一镜的画面, 有两条路, 都不需要「一键成片」:
               <ul style="margin:6px 0 0 18px; line-height:1.95">
@@ -5908,7 +5908,7 @@
           <!-- ── 弹窗: 从分镜作品收藏 ── -->
           <x-modal v-model="manga.libPullDlg" title="从分镜作品收藏资产" width="520px">
             <div class="dim" style="font-size:12px; line-height:1.7; margin-bottom:10px">
-              把某个剧本分镜作品里的全部角色 / 场景 / 道具一键收藏进剧本资产库,
+              把某个单集工作台作品里的全部角色 / 场景 / 道具一键收藏进「角色场景道具」,
               同名同类型只更新不重复建 — 其它作品即可直接复用。
             </div>
             <label class="field"><span class="lb">选择分镜作品</span>
@@ -5916,7 +5916,7 @@
                         :options="manga.pullRows.map(p => ({ value: p.id, label: (p.title || ('作品 #' + p.id)) + ' (' + (p.shot_count || 0) + ' 镜)' }))"
                         placeholder="选择要收藏的作品"></x-select>
               <span class="dim" v-if="manga.libPullLoading" style="font-size:12px; margin-top:6px">作品列表加载中…</span>
-              <span class="dim" v-else-if="!manga.pullRows.length" style="font-size:12px; margin-top:6px; color:#ffb3c2">还没有任何分镜作品 · 先到「剧本分镜」创建作品并添加角色/场景/道具后再来收藏</span>
+              <span class="dim" v-else-if="!manga.pullRows.length" style="font-size:12px; margin-top:6px; color:#ffb3c2">还没有任何分镜作品 · 先到「③ 单集工作台」创建作品并添加角色/场景/道具后再来收藏</span>
             </label>
             <template #footer>
               <button class="btn ghost" @click="manga.libPullDlg=false">取消</button>
@@ -5932,7 +5932,7 @@
                         :options="manga.libToProjRows.map(p => ({ value: p.id, label: (p.title || ('作品 #' + p.id)) + ' (' + (p.shot_count || 0) + ' 镜)' }))"
                         placeholder="选择要导入的作品"></x-select>
               <span class="dim" v-if="manga.libToProjLoading" style="font-size:12px; margin-top:6px">作品列表加载中…</span>
-              <span class="dim" v-else-if="!manga.libToProjRows.length" style="font-size:12px; margin-top:6px; color:#ffb3c2">还没有任何分镜作品 · 先到「剧本分镜」创建作品</span>
+              <span class="dim" v-else-if="!manga.libToProjRows.length" style="font-size:12px; margin-top:6px; color:#ffb3c2">还没有任何分镜作品 · 先到「③ 单集工作台」创建作品</span>
             </label>
             <template #footer>
               <button class="btn ghost" @click="manga.libToProjDlg=false">取消</button>
@@ -5954,7 +5954,7 @@
             <span class="dw-tag">什么时候用这里</span>
             <span class="dw-txt">只有商品图 / 店铺图, 还没写剧本 —— 这里 3 步直接给你出分镜和成片。</span>
             <span class="dw-sub">已经写好剧本了?</span>
-            <button class="lnk" @click="goPage('sb')">直接去「剧本分镜」(免费拆镜)</button>
+            <button class="lnk" @click="goPage('sb')">直接去「③ 单集工作台」(免费拆镜)</button>
           </div>
           <!-- 2026-12-22(第十批 短剧向导页重整): 顶部改成「结论条 + 三步条」。
                原来副标题写 4 段、步骤条写 3 步, 互相矛盾; 第 1 步又摆 4 个功能重叠的入口。
@@ -5993,13 +5993,13 @@
               <span class="sb-arrow">→</span>
               <div class="sb-step" :class="{on: dsd.step===3}" style="cursor:pointer" @click="dsdGoStep(3)">
                 <span class="no">3</span>
-                <div><div class="tt">出片<span class="fee free">手编免费</span></div><div class="dd">落「剧本分镜」(免费) 或 逐镜发布(按引擎计费)</div></div>
+                <div><div class="tt">出片<span class="fee free">手编免费</span></div><div class="dd">落「③ 单集工作台」(免费) 或 逐镜发布(按引擎计费)</div></div>
               </div>
             </div>
-            <div class="vhint" style="margin-top:8px">全站统一主线: <b>定内容 → 拆分镜 → 配素材 → 逐镜出片 → 导出成片</b>。本向导走完前三步, 后两步在「短剧/漫剧制作 → 剧本分镜」里接着做。</div>
+            <div class="vhint" style="margin-top:8px">全站统一主线: <b>定内容 → 拆分镜 → 配素材 → 逐镜出片 → 导出成片</b>。本向导走完前三步, 后两步在「短剧/漫剧制作 → ③ 单集工作台」里接着做。</div>
             <div class="vhint" style="margin-top:6px">
               点任意一步都能回那一步, <b>已经生成的分镜不会丢</b> —— 回第 2 步不用重新生成, 也就不会重复扣算力。<br>
-              <b>全片比例统一 9:16 竖屏</b> —— 每一镜都按这个比例生成, 不会出现一镜竖屏一镜横屏; 落「剧本分镜」后也能在作品头看到同一个比例。
+              <b>全片比例统一 9:16 竖屏</b> —— 每一镜都按这个比例生成, 不会出现一镜竖屏一镜横屏; 落「③ 单集工作台」后也能在作品头看到同一个比例。
             </div>
           </div>
 
@@ -6172,7 +6172,7 @@
             <div class="panel panel-pad mb12 dsd-shots">
               <div class="vrow">
                 <div class="vf" style="min-width:260px">
-                  <span class="lb">作品标题 <span class="opt">(落「剧本分镜」工作台用)</span></span>
+                  <span class="lb">作品标题 <span class="opt">(落「③ 单集工作台」用)</span></span>
                   <input class="inp" v-model="dsd.title" maxlength="60" :placeholder="dsdTitlePh()">
                 </div>
               </div>
@@ -6198,14 +6198,14 @@
               </div>
               <div class="vrow" style="margin-top:12px">
                 <button title="还没有分镜, 先生成分镜" class="btn primary" :disabled="dsd.applyBusy || !dsd.shots.length" @click="dsdApplySb">
-                  <x-ico n="book" :s="15"></x-ico>保存到剧本分镜
+                  <x-ico n="book" :s="15"></x-ico>保存到单集工作台
                 </button>
                 <button title="还没有分镜, 先生成分镜" class="btn orch" :disabled="dsd.applyBusy || !dsd.shots.length" @click="dsdPublish">
                   <x-ico n="film" :s="15"></x-ico>逐镜发布成视频(豆包 / H3 / 云端模型)
                 </button>
               </div>
               <div class="vhint" style="margin-top:10px">
-                「保存到剧本分镜」= 落库到剧本分镜, 后续逐镜生成 / 一键成片 / 剪映导出全流程可用(推荐, 这一步不扣算力);
+                「保存到单集工作台」= 落库到单集工作台, 后续逐镜生成 / 一键成片 / 剪映导出全流程可用(推荐, 这一步不扣算力);
                 「逐镜发布」= 每镜一条独立视频任务, 选豆包(占账号额度)或 Minimax-H3(按次计费 {{ powerPrice('ai_h3') }} 算力/镜),
                 云端模型族(Seedance / HappyWan / PixVerse)按秒计费, 出片自动下载到本机 —— <b>实际引擎与金额都在确认弹窗里写清楚</b>。
               </div>
@@ -8976,7 +8976,7 @@
       </div>
       <div class="asset-empty" v-if="assetPick.libLoading">素材加载中…</div>
       <div class="asset-empty" v-else-if="!assetLibFiltered().length">
-        素材库里还没有这类素材 —— 到「短剧/漫剧制作 → 剧本资产库」添加后再来引入
+        素材库里还没有这类素材 —— 到「短剧/漫剧制作 → ④ 角色场景道具」添加后再来引入
       </div>
       <button title="正在选图, 等一下" class="asset-item" type="button" v-for="a in assetLibFiltered()" :key="a.id"
               @mousedown.prevent="assetPickLib(a)" :disabled="assetPick.busy">

@@ -317,7 +317,7 @@ const FREE_FEATURES = [
   { key: 'vtpl',      desc: '带货剧情模板库 · 换商品名后直接去豆包视频发起' },
   { key: 'svparse',   desc: '抖音/快手/小红书口令解析 · 无水印下载到本机' },
   { key: 'canvas',    desc: '画布编排 / 保存 / 预览 / 发起视频免费 · 仅 AI 分镜收费' },
-  { key: 'sb',        desc: '剧本分镜 · 编辑 / 资产库 / 逐镜视频 / 剪映导出免费 · 仅 AI 分镜收费' },
+  { key: 'sb',        desc: '③ 单集工作台 · 编辑 / 资产库 / 逐镜视频 / 剪映导出免费 · 仅 AI 分镜收费' },
 ];
 
 // 2026-12-13(RB工作流): 菜单分组工厂 —— 总后台停用时整组从导航里摘掉, 启用时再放回去
@@ -5834,7 +5834,7 @@ const app = createApp({
     async function rkxToSb(rec) {
       const r = await callApi('remake_to_storyboard', rec.id);
       if (!r.ok) return toast(r.msg || '转换失败', 'error');
-      toast((r.data && r.data.msg) || '已保存到剧本分镜', 'success');
+      toast((r.data && r.data.msg) || '已保存到单集工作台', 'success');
       // 第二十二批: 转分镜后后台自动归纳角色/场景/道具(按次扣算力) —— 界面写清扣多少
       if (r.data && r.data.auto_assets) {
         toast('已自动开始归纳角色/场景/道具 · 本次' + shortFee('sb_ai'), 'info');
@@ -5845,7 +5845,7 @@ const app = createApp({
                  '下一步: 一键成片, 或逐镜生成视频', '一键成片', function () { sbOrchOpen(); });
       await sbOpen((r.data && r.data.id) || 0);   // 深链直达新作品工作台
       const n = (r.data && r.data.shots) || 0;
-      const yes = await askConfirm({ title: '已保存到剧本分镜', okText: '直接一键成片',
+      const yes = await askConfirm({ title: '已保存到单集工作台', okText: '直接一键成片',
         message: '作品已创建(共 ' + n + ' 镜, 重绘图已挂对应镜头参考图)。要现在直接启动一键成片吗?\n全自动: 资产概念图 → 逐镜生成视频(尾帧引用自动生效) → 导出剪映草稿+本地拼接。' });
       if (yes) sbOrchOpen();
     }
@@ -9079,7 +9079,7 @@ const app = createApp({
         out.push({ key: 'c' + it.kind + it.i, src: 'cur', kind: it.kind, i: it.i,
           tag, name, thumb: it.thumb || '' });
       });
-      if (ctx && ctx.noLib) return out;   // 分镜那栏只认作品资产, 不列剧本资产库
+      if (ctx && ctx.noLib) return out;   // 分镜那栏只认作品资产, 不列角色场景道具
       (ap.libRows || []).forEach(a => {
         const name = a.name || '';
         const blob = ((a.name || '') + ' ' + (a.description || '') + ' ' + (a.visual_prompt || '')).toLowerCase();
@@ -10255,7 +10255,7 @@ const app = createApp({
           message: '反推剧本会清掉当前作品的 ' + sb.shots.length
                    + ' 个分镜, 然后用视频拆解出的新分镜替换。\n'
                    + '已生成的视频文件不会被删除, 但分镜对应关系会变。\n'
-                   + '建议先去「剧本分镜」新建一个空作品再反推。确认继续?'
+                   + '建议先去「③ 单集工作台」新建一个空作品再反推。确认继续?'
         });
         if (!yes) return;
       }
@@ -12697,7 +12697,7 @@ const app = createApp({
       if (p.event === 'ai_applied') {
         const ap = p.applied || {};
         if (state.page !== 'sb') {
-          toast('剧本分镜: AI 生成完成(+' + (ap.shots || 0) + ' 镜)', 'success');
+          toast('单集工作台: AI 生成完成(+' + (ap.shots || 0) + ' 镜)', 'success');
         }
       } else if (p.event === 'auto_assets') {
         // 第二十二批: 爆品复刻/带货短剧转分镜后后台自动归纳资产(按次扣算力)的回执
@@ -13079,7 +13079,7 @@ const app = createApp({
       state.manga.mkSaving = false;
       if (!r.ok) return toast(r.msg || '转漫剧失败', 'error');
       state.manga.mkDlg = false;
-      toast('漫剧作品已创建, 正在进入剧本分镜…', 'success');
+      toast('漫剧作品已创建, 正在进入单集工作台…', 'success');
       // 2026-12-20(客户反馈「漫剧制作看不懂」): 转完别只弹一句 toast 就把人扔进
       // 另一个菜单, 弹一张"下一步"卡 —— 明确告诉他正文已经带过去了,
       // 免费怎么拆成分镜 / 哪条要扣算力。
@@ -13284,7 +13284,7 @@ const app = createApp({
           hint: '写设定 / 排大纲 / 写正文 —— 编辑全免费, AI 生成花你自己豆包号的额度(不扣服务器算力)',
           steps: renum(S.slice(0, 3)) },
         { key: 'make', no: '阶段②', title: '做分镜成片', tab: 'works',
-          hint: '拆镜免费, AI 分镜扣算力, 逐镜视频走豆包号额度 —— 后面 3 步都在「剧本分镜」工作台里做',
+          hint: '拆镜免费, AI 分镜扣算力, 逐镜视频走豆包号额度 —— 后面 3 步都在「③ 单集工作台」里做',
           steps: renum(S.slice(3)) }
       ];
       const stages = ALL_STAGES.filter(x => x.tab === (mg.tab || 'novel'));
@@ -13294,7 +13294,7 @@ const app = createApp({
       for (const s of stageSteps) { if (s.state !== 'done') { cur = s; break; } }
       if (!cur && stageSteps.length) cur = stageSteps[stageSteps.length - 1];
       if (!cur) {
-        return { stages: [], cur: { no: 0, total: 0, title: '剧本资产库', tip: '', state: 'todo',
+        return { stages: [], cur: { no: 0, total: 0, title: '角色场景道具', tip: '', state: 'todo',
                                     stateText: '', where: '', phase: 0, phaseName: '',
                                     actText: '', act: null, act2Text: '', act2: null } };
       }
@@ -13328,7 +13328,7 @@ const app = createApp({
     function mnGoSb(pid) {
       if (!pid) return;
       goPage('sb');
-      setHandoff('manga', '短剧 / 漫剧制作', '来自短剧/漫剧页的作品', '下一步: 逐镜出片(默认花你自己豆包账号的额度)', '去逐镜批量出片',
+      setHandoff('manga', '短剧 / 漫剧制作', '来自「② 写小说/剧本」的作品', '下一步: 逐镜出片(默认花你自己豆包账号的额度)', '去逐镜批量出片',
                  function () { if (state.sb.shots && state.sb.shots.length) sbShotsVideoAll(); else toast('先拆镜才有镜头可以发起', 'info'); });
       sbOpen(pid);
     }
@@ -13336,7 +13336,7 @@ const app = createApp({
       if (!pid) return;
       goPage('sb');
       await sbOpen(pid);        // sbOpen 里已 await sbLoadDetail(正文/分镜都到齐)
-      setHandoff('manga', '短剧 / 漫剧制作', '来自短剧/漫剧页的作品', '已打开「免费拆镜」窗口 —— 拆完就能逐镜出片', '', null);
+      setHandoff('manga', '短剧 / 漫剧制作', '来自「② 写小说/剧本」的作品', '已打开「免费拆镜」窗口 —— 拆完就能逐镜出片', '', null);
       sbSplitOpen();
     }
     // ── 漫剧作品(source=manga 分镜作品) ──
@@ -13435,7 +13435,7 @@ const app = createApp({
     }
     function mnLibDel(a) {
       askConfirm({ title: '删除素材', danger: true, okText: '删除',
-        message: '从剧本资产库删除「' + (a.name || '') + '」?\n只删素材库记录, 不影响各作品里已引用的资产。' })
+        message: '从「角色场景道具」删除「' + (a.name || '') + '」?\n只删素材库记录, 不影响各作品里已引用的资产。' })
         .then(async yes => {
           if (!yes) return;
           const r = await callApi('al_delete', a.id);
@@ -13509,7 +13509,7 @@ const app = createApp({
       if (!r.ok) { mg.libPullDlg = false; return toast(r.msg || '分镜作品列表加载失败', 'error'); }
       mg.pullRows = (r.data && r.data.list) || [];
       if (!mg.pullRows.length)
-        toast('还没有任何分镜作品 · 先到「剧本分镜」创建作品后再来收藏', 'info');
+        toast('还没有任何分镜作品 · 先到「③ 单集工作台」创建作品后再来收藏', 'info');
     }
     async function mnLibPull() {
       const pid = Number(state.manga.libPullProj) || 0;
@@ -13517,7 +13517,7 @@ const app = createApp({
       const r = await callApi('al_pull_from_project', pid);
       if (!r.ok) return toast(r.msg || '收藏失败', 'error');
       state.manga.libPullDlg = false;
-      toast('已收藏 ' + ((r.data && r.data.count) || 0) + ' 条素材到剧本资产库', 'success');
+      toast('已收藏 ' + ((r.data && r.data.count) || 0) + ' 条素材到「角色场景道具」', 'success');
       // 收藏完直接切到那个剧本(客户"点进剧本看它的资产"的直觉)
       const wk = String((r.data && r.data.work) || '');
       if (wk) state.manga.libWork = wk;
@@ -13668,7 +13668,7 @@ const app = createApp({
       return { no: 3, title: '分镜已就绪, 改完直接应用',
              tip: '共 ' + d.shots.length + ' 镜 / 约 ' + dsdTotalSeconds() + ' 秒。每一镜都能改。',
              fee: '手编免费; 应用成片才会扣算力(实际引擎与单价在确认弹窗里)',
-             actText: '应用到剧本分镜', act: function () { dsdApplySb(); } };
+             actText: '应用到单集工作台', act: function () { dsdApplySb(); } };
     }
     // 步骤条跳转: 三步都能点回去 —— 关键: 回第 2 步后**已生成的分镜不丢**,
     //   客户不必重新生成(重新生成 = 再扣 1 次算力, 而且会覆盖手编的内容)
@@ -13935,7 +13935,7 @@ const app = createApp({
         }));
         const r = await callApi('dsd_to_sb', d.kind, d.title || dsdTitlePh(), sbShots, d.points);
         if (!r.ok) return toast(r.msg || '落库失败', 'error');
-        toast((r.data && r.data.msg) || '已保存到剧本分镜', 'success');
+        toast((r.data && r.data.msg) || '已保存到单集工作台', 'success');
         // 第二十二批: 同 remake —— 落进来的分镜没有资产, 后台自动归纳(按次扣算力)
         if (r.data && r.data.auto_assets) {
           toast('已自动开始归纳角色/场景/道具 · 本次' + shortFee('sb_ai'), 'info');
@@ -13944,7 +13944,7 @@ const app = createApp({
         const n = (r.data && r.data.shots) || d.shots.length;
         // 2026-12-22(第十一批): **先问清楚再换页** —— 原来先跳到陌生工作台、再被确认框打断,
         //   客户以为功能坏了。现在在向导页问完, 再带着上下文跳过去。
-        const yes = await askConfirm({ title: '已保存到剧本分镜', okText: '直接一键成片',
+        const yes = await askConfirm({ title: '已保存到单集工作台', okText: '直接一键成片',
           message: '作品已创建(共 ' + n + ' 镜)。要现在直接启动一键成片吗?\n全自动: 资产概念图 → 逐镜生成视频(尾帧引用自动生效) → 导出剪映草稿+本地拼接。' });
         goPage('sb');
         await sbOpen((r.data && r.data.id) || 0);   // 深链直达新作品工作台
