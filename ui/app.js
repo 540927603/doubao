@@ -649,7 +649,10 @@ const app = createApp({
                     export: null, exportTimer: 0 },   // 第二十八批: 交付包导出态
         // 第二十二批: 新建作品可挂剧本(script_list 行) —— 正文自动带入 + 角色卡落成角色资产
         scripts: [],
-        seriesDlg: false, seriesDlgId: 0, seriesDlgName: '', seriesDlgSaving: false,
+        scripts: [], seriesDlg: false, seriesDlgId: 0, seriesDlgName: '', seriesDlgSaving: false,
+        // 2026-12-23(第三十二批): 剧集级"规格"表单 —— 一部剧一套规格
+        seriesSpec: { ratio: '9:16', style: '', resolution: '', duration: 15 },
+        seriesSpecSaving: false,
         // 新建/编辑作品表单(弹窗用, 工作台头部直接绑 form 热改)
         dlg: false, dlgSaving: false,
         // 2026-12-22(第十三批): 「补基准图」按张扣算力 → 卡片级在途锁; 一键成片是全站最贵的编排 → 启动锁
@@ -894,7 +897,7 @@ const app = createApp({
         playDlg: false, playEp: null,           // 集视频预览弹窗(episode 行)
         // 第三十批: 剧本整本转成一部剧
         seriesDlg: false, seriesSaving: false,
-        seriesForm: { name: '', profile_id: 0 },
+        seriesForm: { name: '', profile_id: 0, ratio: '9:16' },
         expandEp: 0,            // 展开正文预览的集 id(0=全部收起)
         busy: false, genBusy: false,
         overlayHide: false,     // 拆剧/角色归纳全屏遮罩是否已手动收起(下次发起自动复位)
@@ -1414,7 +1417,7 @@ const app = createApp({
       // 分镜作品: 建 / 删
       sb_create_project: 1, sb_delete_project: 1, sb_delete_shot: 1, sb_delete_asset: 1,
       sb_delete_variant: 1, sb_add_shot: 1, sb_add_asset: 1, sb_add_variant: 1,
-      sb_series_create: 1, sb_series_delete: 1,
+      sb_series_create: 1, sb_series_delete: 1, sb_series_spec_set: 1,
       sb_prompt_profile_create: 1, sb_prompt_profile_delete: 1,
       // 花钱的: AI 分镜 / 补基准图 / 编排
       sb_ai_generate: 1, sb_gen_asset_image: 1, sb_gen_asset_images: 1, sb_gen_variant_image: 1,
@@ -9664,7 +9667,13 @@ const app = createApp({
       const eps = d.episodes || [];
       if (!eps.length) return toast('这个剧本还没有集 · 先在下面写好每一集', 'warn');
       sc.seriesDlg = true;
-      sc.seriesForm = { name: (((d.script || {}).title || '剧本') + ' · 第一季'), profile_id: 0 };
+      // 2026-12-23(第三十二批): 比例默认继承剧本页选的那一个(客户在剧本页
+      // 已经选过比例了, 转剧不该再换成另一个), 客户也能在弹窗里改
+      const _sr = String(((d.gen || {}).ratio) || '');
+      const _ratio = (_sr === '9:16' || _sr === '16:9') ? _sr
+                     : (state.sb.seriesSpec.ratio || '9:16');
+      sc.seriesForm = { name: (((d.script || {}).title || '剧本') + ' · 第一季'),
+                        profile_id: 0, ratio: _ratio };
       if (!(state.sb.prGroups || []).length) sbLoadProfiles();
     }
     async function scrToSeriesGo() {
@@ -9675,7 +9684,8 @@ const app = createApp({
       sc.seriesSaving = true;
       const r = await callApi('sb_series_from_script', sid,
                               sc.seriesForm.name || '',
-                              Number(sc.seriesForm.profile_id || 0));
+                              Number(sc.seriesForm.profile_id || 0),
+                              sc.seriesForm.ratio || '9:16');
       sc.seriesSaving = false;
       if (!r.ok) return toast(r.msg || '建剧失败', 'error');
       toast(r.msg || '已建成一部剧', 'success');
@@ -10400,22 +10410,68 @@ const app = createApp({
     function sbSeriesOvOpen(s) {
       state.sb.seriesOv.cur = s;
       state.sb.seriesOv.renaming = false;
+      sbSeriesSpecLoad();
       sbSeriesOrchPoll();
       sbSeriesExportPoll();      // 第二十八批: 上次导到哪了(退出重开也能看到)
+    }
+    // 2026-12-23(第三十二批): 剧集规格表单 ← 当前这部剧的规格
+    function sbSeriesSpecLoad() {
+      const cur = state.sb && state.sb.seriesOv && state.sb.seriesOv.cur;
+      if (!cur || !cur.id) return;
+      state.sb.seriesSpec = {
+        ratio: cur.ratio || '9:16',
+        style: cur.style || '',
+        resolution: cur.resolution || '',
+        duration: Number(cur.duration) || 15 };
+    }
+    // 2026-12-23(第三十二批): 保存剧集规格 → 服务端自动把整剧各集拉齐
+    async function sbSeriesSpecSave() {
+      const sb = state.sb;
+      const cur = sb.seriesOv.cur;
+      if (!cur || !cur.id) return;
+      const sp = sb.seriesSpec || {};
+      if ((sp.style || '').length > 200) return toast('画面风格最长 200 字', 'warn');
+      sb.seriesSpecSaving = true;
+      const r = await callApi('sb_series_spec_set', cur.id, sp.ratio || '9:16',
+                              sp.style || '', sp.resolution || '',
+                              Number(sp.duration) || 0);
+      sb.seriesSpecSaving = false;
+      if (!r.ok) return toast(r.msg || '保存失败', 'error');
+      toast(r.msg || '剧集规格已更新', 'success');
+      await sbSeriesOvLoad();
+      sbSeriesSpecLoad();
+    }
+    // 作品弹窗里: 挂了剧集就显示"继承剧集规格"
+    function sbSeriesSpecChip() {
+      const sb = state.sb;
+      const sid = Number((sb.form || {}).series_id || 0);
+      if (!sid) return '';
+      const s = (sb.series || []).find(x => Number(x.id) === sid);
+      if (!s) return '';
+      const r = s.ratio || '9:16';
+      return '继承剧集规格 ' + (r === '16:9' ? '16:9 横屏' : '9:16 竖屏');
+    }
+    // 选剧集 → 立刻把这一集的比例/风格对齐剧集规格
+    function sbSeriesPickChanged(v) {
+      const sb = state.sb;
+      const sid = Number(v || 0);
+      const s = (sb.series || []).find(x => Number(x.id) === sid);
+      if (!s) return;
+      if (s.ratio) sb.form.ratio = s.ratio;
+      if (s.style) sb.form.style = s.style;
     }
     function sbSeriesOvBack() {
       state.sb.seriesOv.cur = null;
       state.sb.seriesOv.renaming = false;
     }
-    async function sbSeriesOvCreate() {
+    function sbSeriesOvCreate() {
+      // 2026-12-23(第三十二批): 建剧时就把画面比例/风格定下来(弹窗里选),
+      // 所以这里只收集名字, 再打开弹窗让客户补规格
       const nm = (state.sb.seriesOv.newName || '').trim();
       if (!nm) return toast('请先填剧集名(一部剧一个剧集)', 'warn');
-      const r = await callApi('sb_series_create', nm);
-      if (!r.ok) return toast(r.msg || '创建失败', 'error');
       state.sb.seriesOv.newName = '';
-      toast('剧集已创建 · 进去建集吧', 'success');
-      await sbSeriesOvLoad();
-      await sbSeriesLoad();
+      sbSeriesOpen(null);
+      state.sb.seriesDlgName = nm;
     }
     function sbSeriesOvRename() {
       const ov = state.sb.seriesOv;
@@ -10656,6 +10712,10 @@ const app = createApp({
       sbFormReset();
       sbScriptsLoad();
       sb.form.series_id = Number(sb.seriesOv.cur.id || 0);
+      // 2026-12-23(第三十二批): 新建一集直接按剧集规格来(比例/风格都跟剧集一致),
+      // 不让客户在这一集上选出一个跟别的集不一样的比例
+      sb.form.ratio = sb.seriesOv.cur.ratio || '9:16';
+      sb.form.style = sb.seriesOv.cur.style || '';
       sb._projEditId = 0;
       sb.dlg = true;
     }
@@ -10751,6 +10811,12 @@ const app = createApp({
     function sbSeriesOpen(s) {
       state.sb.seriesDlgId = s ? (s.id || 0) : 0;
       state.sb.seriesDlgName = s ? (s.name || '') : '';
+      if (s) {
+        // 2026-12-23(第三十二批): 打开一部已有剧 → 把它的规格带进表单
+        state.sb.seriesSpec = {
+          ratio: s.ratio || '9:16', style: s.style || '',
+          resolution: s.resolution || '', duration: Number(s.duration) || 15 };
+      }
       state.sb.seriesDlg = true;
     }
     async function sbSeriesSave() {
@@ -10760,11 +10826,14 @@ const app = createApp({
       sb.seriesDlgSaving = true;
       const r = sb.seriesDlgId
         ? await callApi('sb_series_rename', sb.seriesDlgId, nm)
-        : await callApi('sb_series_create', nm);
+        : await callApi('sb_series_create', nm,
+                        (sb.seriesSpec || {}).ratio || '9:16',
+                        (sb.seriesSpec || {}).style || '');
       sb.seriesDlgSaving = false;
       if (!r.ok) return toast(r.msg || '保存失败', 'error');
       sb.seriesDlg = false;
-      toast(sb.seriesDlgId ? '剧集名已改' : '剧集已创建', 'success');
+      toast(sb.seriesDlgId ? '剧集名已改'
+                           : '剧集已创建 · 整剧按这个规格出片', 'success');
       await sbSeriesLoad();
       sbSeriesOvLoad();
     }
@@ -10847,7 +10916,7 @@ const app = createApp({
       state.sb.dlgSaving = false;
       if (!r.ok) return toast(r.msg || '保存失败', 'error');
       state.sb.dlg = false;
-      toast(editing ? '作品已保存' : '作品已创建', 'success');
+      toast(r.msg || (editing ? '作品已保存' : '作品已创建'), 'success');
       if (editing) {
         if (state.sb.id === editing) { state.sb.form = { ...state.sb.form }; sbLoadDetail(editing); }
         else sbList();
@@ -15171,6 +15240,8 @@ const app = createApp({
               sbSeriesOvLoad, sbSeriesOvOpen, sbSeriesOvBack, sbSeriesOvCreate,
               sbSeriesOvRename, sbSeriesOvRenameSave, sbSeriesOvDel,
               sbSeriesOvNewEp, sbSeriesPct, sbEpOpen, sbEpOrch,
+              sbSeriesSpecLoad, sbSeriesSpecSave, sbSeriesSpecChip,
+              sbSeriesPickChanged,
               sbSeriesMerge, sbSeriesVideoCount, scrToStoryboard,
               scrToSeriesOpen, scrToSeriesGo,
               sbSeriesOrchStart, sbSeriesOrchStop, sbSeriesOrchPoll,

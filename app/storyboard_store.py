@@ -32,6 +32,33 @@ import time
 MAX_TITLE_LEN = 60        # 作品标题
 MAX_SCRIPT_LEN = 10000    # 剧本文案
 MAX_STYLE_LEN = 200       # 画面风格
+
+# 剧集级画面比例(2026-12-23 第三十二批): 分镜出片链路(豆包/H3/云端转码)
+# 真正支持的就这两档, UI 只给这两档, 不给客户选了却拿不到的比例。
+SERIES_RATIOS = ('9:16', '16:9')
+# 作品表额外容忍 1:1(历史数据里有, 不能被改掉), 但新建/改规格不走它
+PROJECT_RATIOS = ('9:16', '16:9', '1:1')
+
+
+def _norm_ratio(ratio) -> str:
+    """画面比例归一: 空白/非法一律 9:16(竖屏短剧是主流), 合法值原样保留。"""
+    r = str(ratio or '').strip()
+    return r if r in SERIES_RATIOS else '9:16'
+
+
+def _norm_project_ratio(ratio) -> str:
+    """作品比例归一: 9:16/16:9/1:1 都放行(历史 1:1 不能被改掉), 其余一律 9:16。"""
+    r = str(ratio or '').strip()
+    return r if r in PROJECT_RATIOS else '9:16'
+
+
+def _norm_duration(d) -> float:
+    """单镜时长归一: 4~15 秒(豆包硬上限 15 秒, 低于 4 秒不产片)。"""
+    try:
+        v = float(d)
+    except Exception:   # noqa: BLE001
+        v = 15.0
+    return max(4.0, min(15.0, v))
 MAX_SHOTS = 30            # 单作品分镜上限(15s 成片 1-3s 每镜, 30 已远超需要)
 MAX_ASSETS = 60           # 单作品资产上限(角色+场景+道具合计)
 MAX_ASSET_NAME = 30
@@ -417,6 +444,11 @@ CREATE TABLE IF NOT EXISTS sb_prompt_slots (
 CREATE TABLE IF NOT EXISTS sb_series (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT NOT NULL DEFAULT '',
+    -- 剧集级"规格"(2026-12-23 第三十二批): 一部剧 = 一套规格, 整剧每一镜都按它出片
+    ratio       TEXT NOT NULL DEFAULT '9:16',   -- 画面比例(客户建剧时自己选, 不是写死的)
+    style       TEXT NOT NULL DEFAULT '',        -- 画面风格(整剧统一)
+    resolution  TEXT NOT NULL DEFAULT '',        -- 豆包清晰度档位(空=720p)
+    duration    REAL NOT NULL DEFAULT 15,        -- 单镜时长(秒)
     created_at  INTEGER NOT NULL DEFAULT 0,
     updated_at  INTEGER NOT NULL DEFAULT 0
 );
@@ -696,6 +728,16 @@ class StoryboardStore:
                           " NOT NULL DEFAULT ''")
             except Exception:  # noqa: BLE001 列已存在
                 pass
+            # 2026-12-23(第三十二批): 剧集级"规格"(比例/风格/清晰度/单镜时长)
+            # 一部剧一套规格 —— 整剧所有集、所有分镜按它出片, 跨集不再混比例
+            for _c, _d in (('ratio', " TEXT NOT NULL DEFAULT '9:16'"),
+                           ('style', " TEXT NOT NULL DEFAULT ''"),
+                           ('resolution', " TEXT NOT NULL DEFAULT ''"),
+                           ('duration', ' REAL NOT NULL DEFAULT 15')):
+                try:
+                    c.execute('ALTER TABLE sb_series ADD COLUMN %s%s' % (_c, _d))
+                except Exception:  # noqa: BLE001 列已存在
+                    pass
             # 2026-11-26(逐镜首帧图两段式): 先出静态首帧图确认形象再烧视频额度
             try:
                 c.execute("ALTER TABLE sb_shots ADD COLUMN first_frame TEXT"
@@ -1220,15 +1262,126 @@ class StoryboardStore:
         return {}
 
     # ══════════ 剧集 CRUD(2026-12-11) ══════════
-    def create_series(self, name: str) -> int:
+    def create_series(self, name: str, ratio: str = '', style: str = '',
+                      resolution: str = '', duration: float = 15) -> int:
+        """建剧集(2026-12-23 第三十二批): 一并落下剧集级"规格"。
+
+        规格由客户在建剧时自己选(不写死): 整部剧的所有集、所有分镜都按它出片,
+        跨集再不会出现 9:16 混 16:9 的情况。
+        """
         nm = (name or '').strip()[:MAX_TITLE_LEN]
         if not nm:
             raise ValueError('剧集名不能为空')
         now = _now()
         with self._conn() as c:
-            cur = c.execute('INSERT INTO sb_series(name, created_at, updated_at)'
-                            ' VALUES(?,?,?)', (nm, now, now))
+            cur = c.execute(
+                'INSERT INTO sb_series(name, ratio, style, resolution, duration,'
+                ' created_at, updated_at) VALUES(?,?,?,?,?,?,?)',
+                (nm, _norm_ratio(ratio), (style or '')[:MAX_STYLE_LEN],
+                 str(resolution or '')[:20], _norm_duration(duration), now, now))
             return int(cur.lastrowid)
+
+    def update_series_spec(self, series_id, ratio=None, style=None,
+                           resolution=None, duration=None,
+                           apply_episodes: bool = True) -> dict:
+        """改剧集规格(2026-12-23 第三十二批) —— 顺带把整剧各集拉齐。
+
+        剧集是规格的唯一来源: 改了剧集规格, 该剧下每一集都跟着变,
+        这样"一部剧一套规格"永远成立。
+        """
+        sid = int(series_id or 0)
+        sr = self.get_series(sid)
+        if not sr:
+            return {'ok': False, 'msg': '剧集不存在'}
+        kw = {}
+        if ratio is not None:
+            kw['ratio'] = _norm_ratio(ratio)
+        if style is not None:
+            kw['style'] = str(style)[:MAX_STYLE_LEN]
+        if resolution is not None:
+            kw['resolution'] = str(resolution or '')[:20]
+        if duration is not None:
+            kw['duration'] = _norm_duration(duration)
+        if not kw:
+            return {'ok': True, 'msg': '规格没变'}
+        sets = ','.join('%s=?' % k for k in kw)
+        with self._conn() as c:
+            c.execute('UPDATE sb_series SET %s, updated_at=? WHERE id=?' % sets,
+                      tuple(kw.values()) + (_now(), sid))
+        changed = 0
+        if apply_episodes:
+            # style 显式给了(含空串=清空整剧风格)就整剧一起改; 没给就不碰
+            st_arg = kw['style'] if 'style' in kw else None
+            ap = self.apply_series_spec(sid, ratio=kw.get('ratio'), style=st_arg)
+            changed = int(ap.get('changed') or 0)
+        return {'ok': True, 'msg': '剧集规格已更新', 'data': {
+            'ratio': kw.get('ratio', sr.get('ratio')),
+            'style': kw.get('style', sr.get('style')),
+            'resolution': kw.get('resolution', sr.get('resolution')),
+            'duration': kw.get('duration', sr.get('duration')),
+            'episodes_changed': changed}}
+
+    def apply_series_spec(self, series_id, ratio=None, style=None) -> dict:
+        """把剧集规格强制同步到该剧所有集(2026-12-23 第三十二批)。
+
+        整剧一键全流程跑之前调用: 客户手动加的集可能比例不一样,
+        这里按剧集规格统一, 保证整部剧每一镜的出片规格一致。
+
+        口径:
+          ratio=None → 不动比例; style=None → 不碰风格;
+          style='' → 把各集风格清空; style 非空 → 统一成这个风格。
+        """
+        sid = int(series_id or 0)
+        sr = self.get_series(sid)
+        if not sr:
+            return {'ok': False, 'msg': '剧集不存在', 'changed': 0}
+        r = _norm_ratio(ratio if ratio is not None else sr.get('ratio'))
+        st = str(style if style is not None else '').strip()[:MAX_STYLE_LEN]
+        clear_style = (style is not None and not st)
+        changed = 0
+        with self._conn() as c:
+            rows = c.execute('SELECT id, ratio, style FROM sb_projects'
+                             ' WHERE series_id=?', (sid,)).fetchall()
+            for row in rows:
+                kw = {}
+                if ratio is not None and str(row['ratio'] or '') != r:
+                    kw['ratio'] = r
+                if style is not None:
+                    cur_st = str(row['style'] or '')
+                    if clear_style:
+                        if cur_st:
+                            kw['style'] = ''
+                    elif cur_st != st:
+                        kw['style'] = st
+                if not kw:
+                    continue
+                sets = ','.join('%s=?' % k for k in kw)
+                c.execute('UPDATE sb_projects SET %s, updated_at=? WHERE id=?' % sets,
+                          tuple(kw.values()) + (_now(), int(row['id'])))
+                changed += 1
+        return {'ok': True, 'ratio': r, 'style': st, 'changed': changed}
+
+    def series_spec(self, series_id) -> dict:
+        """剧集规格 + 整剧一致性体检(2026-12-23 第三十二批)。"""
+        sid = int(series_id or 0)
+        sr = self.get_series(sid)
+        if not sr:
+            return {'ok': False, 'msg': '剧集不存在'}
+        want = str(sr.get('ratio') or '9:16')
+        eps = self.series_episode_projects(sid)
+        mismatch = []
+        for e in eps:
+            r = str(e.get('ratio') or '9:16')
+            if r != want:
+                mismatch.append({'id': int(e.get('id') or 0),
+                                 'title': str(e.get('title') or ''),
+                                 'ratio': r})
+        return {'ok': True, 'id': sid, 'name': str(sr.get('name') or ''),
+                'ratio': want, 'style': str(sr.get('style') or ''),
+                'resolution': str(sr.get('resolution') or ''),
+                'duration': float(sr.get('duration') or 15),
+                'episodes': len(eps), 'mismatch': mismatch,
+                'consistent': not mismatch}
 
     def rename_series(self, series_id, name: str) -> dict:
         nm = (name or '').strip()[:MAX_TITLE_LEN]
@@ -1264,6 +1417,7 @@ class StoryboardStore:
                 'SELECT * FROM sb_series ORDER BY updated_at DESC, id DESC').fetchall()]
             projs = [dict(r) for r in c.execute(
                 'SELECT p.id, p.title, p.script_id, p.series_id, p.created_at,'
+                ' p.ratio, p.style,'
                 ' (SELECT COUNT(*) FROM sb_shots s WHERE s.project_id=p.id) AS shot_count,'
                 ' (SELECT COUNT(*) FROM sb_shots s WHERE s.project_id=p.id'
                 "   AND s.status='done') AS done_count,"
@@ -1292,17 +1446,28 @@ class StoryboardStore:
         for sr in series:
             eps = by_sid.get(int(sr['id']), [])
             row = {'id': int(sr['id']), 'name': str(sr.get('name') or ''),
+                   'ratio': str(sr.get('ratio') or '9:16'),
+                   'style': str(sr.get('style') or ''),
+                   'resolution': str(sr.get('resolution') or ''),
+                   'duration': float(sr.get('duration') or 15),
                    'created_at': int(sr.get('created_at') or 0),
                    'updated_at': int(sr.get('updated_at') or 0)}
             row.update(_sum(eps))
             row['episodes'] = eps
+            # 一致性体检: 哪些集的比例跟剧集规格不一样(2026-12-23 第三十二批)
+            row['ratio_mismatch'] = [
+                {'id': int(e.get('id') or 0), 'title': str(e.get('title') or ''),
+                 'ratio': str(e.get('ratio') or '9:16')}
+                for e in eps if str(e.get('ratio') or '9:16') != row['ratio']]
             out.append(row)
         # 未归组的作品也摆出来(客户可能还没建剧集, 别让作品"消失")
         loose = by_sid.get(0, [])
         if loose:
-            row = {'id': 0, 'name': '未归组', 'created_at': 0, 'updated_at': 0}
+            row = {'id': 0, 'name': '未归组', 'created_at': 0, 'updated_at': 0,
+                   'ratio': '', 'style': '', 'resolution': '', 'duration': 15}
             row.update(_sum(loose))
             row['episodes'] = loose
+            row['ratio_mismatch'] = []
             out.append(row)
         return out
 
@@ -1343,7 +1508,7 @@ class StoryboardStore:
         sid = int(series_id or 0)
         with self._conn() as c:
             rows = [dict(r) for r in c.execute(
-                'SELECT p.id, p.title, p.script_id, p.series_id,'
+                'SELECT p.id, p.title, p.script_id, p.series_id, p.ratio, p.style,'
                 ' (SELECT COUNT(*) FROM sb_shots s WHERE s.project_id=p.id) AS shot_count,'
                 ' (SELECT COUNT(*) FROM sb_shots s WHERE s.project_id=p.id'
                 "   AND s.status='done') AS done_count"
@@ -1398,7 +1563,8 @@ class StoryboardStore:
 
     def create_series_from_episodes(self, name: str, episodes: list,
                                      style: str = '', script_id: int = 0,
-                                     profile_id: int = 0) -> dict:
+                                     profile_id: int = 0,
+                                     ratio: str = '') -> dict:
         """把一个剧本的各集建成一部剧(第三十批: 剧集 + 每集一个分镜作品)。
 
         「一个剧本 → 一整部剧」的最后一环。竞品只能一集一集「转分镜」,
@@ -1409,7 +1575,9 @@ class StoryboardStore:
         if not eps:
             return {'ok': False, 'msg': '没有集可以建'}
         nm = str(name or '').strip()[:MAX_TITLE_LEN] or '一部剧'
-        series_id = self.create_series(nm)
+        # 剧集规格由客户指定(不写死 9:16); 每一集都按剧集规格建
+        ratio_s = _norm_ratio(ratio)
+        series_id = self.create_series(nm, ratio=ratio_s, style=str(style or ''))
         pids = []
         for i, ep in enumerate(eps, 1):
             try:
@@ -1419,7 +1587,7 @@ class StoryboardStore:
             etitle = str(ep.get('title') or '').strip()
             content = str(ep.get('content') or '')
             title = ('第%d集 %s' % (no, etitle)) if etitle else ('第%d集' % no)
-            pid = self.create_project(title, content, str(style or ''), '9:16', False,
+            pid = self.create_project(title, content, str(style or ''), ratio_s, False,
                                       int(script_id or 0), series_id=series_id)
             pids.append(pid)
         if int(profile_id or 0):
@@ -1446,7 +1614,7 @@ class StoryboardStore:
                 ' VALUES(?,?,?,?,?,?,?,?,?,?)',
                 ((title or '未命名作品')[:MAX_TITLE_LEN], int(script_id or 0),
                  (script_text or '')[:MAX_SCRIPT_LEN], (style or '')[:MAX_STYLE_LEN],
-                 '16:9' if ratio == '16:9' else '9:16', 1 if black_first else 0,
+                 _norm_project_ratio(ratio), 1 if black_first else 0,
                  (source or '')[:20], int(series_id or 0), now, now))
             return cur.lastrowid
 

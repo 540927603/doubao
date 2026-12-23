@@ -4710,17 +4710,67 @@ class Bridge:
             return self._script_exec(lambda: {'list': self._sb.list_series()})
         return self._call(run)
 
-    def sb_series_create(self, name: str) -> dict:
+    def sb_series_create(self, name: str, ratio: str = '', style: str = '') -> dict:
+        """建剧集(2026-12-23 第三十二批): 客户在建剧时自己选画面比例/风格。
+
+        剧集规格是整部剧唯一的规格来源 —— 每一集、每一镜都按它出片,
+        跨集再不会出现 9:16 混 16:9 的情况。
+        """
         def run():
-            sid = self._sb.create_series(str(name or ''))
-            bridge_log('分镜剧集 #%d 已创建: %s' % (sid, str(name or '')[:30]))
-            return {'ok': True, 'msg': '剧集已创建', 'data': {'id': sid}}
+            sid = self._sb.create_series(str(name or ''), ratio=str(ratio or ''),
+                                         style=str(style or ''))
+            sr = self._sb.get_series(sid)
+            bridge_log('分镜剧集 #%d 已创建: %s · 比例 %s'
+                       % (sid, str(name or '')[:30], sr.get('ratio') or ''))
+            return {'ok': True, 'msg': '剧集已创建', 'data': {
+                'id': sid, 'ratio': sr.get('ratio') or '9:16',
+                'style': sr.get('style') or ''}}
         return self._call(run)
 
     def sb_series_overview(self) -> dict:
         """剧集总览(2026-12-22 第二十三批): 一部剧的全貌(各集进度/资产/缺图)。"""
         def run():
             return {'ok': True, 'data': {'list': self._sb.series_overview()}}
+        return self._call(run)
+
+    def sb_series_spec_get(self, series_id) -> dict:
+        """剧集规格 + 整剧一致性体检(2026-12-23 第三十二批)。
+
+        客户在剧集工作台就能看到: 这部剧按什么规格出片、哪几集还没跟上。
+        """
+        def run():
+            r = self._sb.series_spec(int(series_id or 0))
+            if not r.get('ok'):
+                return {'ok': False, 'msg': r.get('msg') or '剧集不存在'}
+            return {'ok': True, 'msg': '', 'data': r}
+        return self._call(run)
+
+    def sb_series_spec_set(self, series_id, ratio: str = '', style: str = '',
+                           resolution: str = '', duration: float = 0) -> dict:
+        """改剧集规格(2026-12-23 第三十二批): 改完自动把整剧各集拉齐。
+
+        ratio 空=不改; style 按传入值设置(空串=清空风格); resolution 空=用默认;
+        duration 0=不改。
+        """
+        def run():
+            sid = int(series_id or 0)
+            kw = {}
+            if str(ratio or '').strip():
+                kw['ratio'] = str(ratio)
+            kw['style'] = str(style or '')
+            if str(resolution or '').strip():
+                kw['resolution'] = str(resolution)
+            if duration:
+                kw['duration'] = float(duration)
+            r = self._sb.update_series_spec(sid, **kw)
+            if not r.get('ok'):
+                return {'ok': False, 'msg': r.get('msg') or '保存失败'}
+            d = r.get('data') or {}
+            n = int(d.get('episodes_changed') or 0)
+            return {'ok': True,
+                    'msg': ('剧集规格已更新 · 已把 %d 集拉齐' % n) if n
+                           else '剧集规格已更新',
+                    'data': d}
         return self._call(run)
 
     def sb_project_grids(self, project_id) -> dict:
@@ -4747,6 +4797,15 @@ class Bridge:
             if len(vids) < 2:
                 return {'ok': False,
                         'msg': '可拼接的视频不足 2 段(现在 %d 段), 先把各集的镜出片' % len(vids)}
+            # 2026-12-23(第三十二批): 比例不一致拼起来会黑边 —— 先拦住并说清楚
+            spec = self._sb.series_spec(sid) or {}
+            mm = spec.get('mismatch') or []
+            if mm:
+                names = '、'.join([str(x.get('title') or '')[:12] for x in mm[:3]])
+                return {'ok': False,
+                        'msg': '有 %d 集的画面比例跟剧集规格(%s)不一样(%s), '
+                               '拼起来会出黑边; 请先在剧集工作台「剧集规格」里统一'
+                               % (len(mm), spec.get('ratio') or '', names)}
             # 第二十八批: 成片名带剧集名 + 「全集拼接版」+ 时间戳(竞品同款口径),
             # 客户在下载目录里一眼认得出是哪部剧的哪一版
             name = '%s_全集拼接版_%s' % (str(sr.get('name') or '整剧成片'),
@@ -4782,7 +4841,7 @@ class Bridge:
         return self._call(run)
 
     def sb_series_from_script(self, script_id, series_name: str = '',
-                              profile_id: int = 0) -> dict:
+                              profile_id: int = 0, ratio: str = '') -> dict:
         """把一个剧本整本变成一部剧(剧集 + 每集一个分镜作品)。
 
         竞品没有这一步 —— 只能一集一集「转分镜」, 客户做 12 集短剧要点 12 次;
@@ -4802,8 +4861,13 @@ class Bridge:
                 return {'ok': False, 'msg': '这个剧本还没有集 · 先在剧本页写好每一集'}
             name = str(series_name or '').strip() or (str(sc.get('title') or '剧本') + ' · 第一季')
             style = str(sc.get('style') or '').strip()
+            # 2026-12-23(第三十二批): 画面比例由客户定 —— 转剧弹窗里选的优先,
+            # 没选就继承剧本页早就选好的比例(剧本模式本来就有比例选项),
+            # 最后才回落 9:16。这里不再是写死的 9:16。
+            gen = detail.get('gen') or (detail.get('options') or {}).get('gen') or {}
+            ratio_s = str(ratio or '').strip() or str(gen.get('ratio') or '').strip()
             core = self._sb.create_series_from_episodes(
-                name, eps, style, sid, int(profile_id or 0))
+                name, eps, style, sid, int(profile_id or 0), ratio=ratio_s)
             if not core.get('ok'):
                 return {'ok': False, 'msg': core.get('msg') or '建剧失败'}
             data = core.get('data') or {}
@@ -4814,11 +4878,13 @@ class Bridge:
                 imported = self._sb_import_script_chars(pid, sid)
                 roles += int(imported.get('roles') or 0)
             data['roles'] = roles
-            bridge_log('剧本 #%d 整本转剧: 剧集 #%d · %d 集 · 角色 %d'
-                       % (sid, series_id, len(pids), roles))
+            spec = self._sb.get_series(series_id) or {}
+            data['ratio'] = str(spec.get('ratio') or '9:16')
+            bridge_log('剧本 #%d 整本转剧: 剧集 #%d · %d 集 · 角色 %d · 比例 %s'
+                       % (sid, series_id, len(pids), roles, data['ratio']))
             return {'ok': True,
-                    'msg': '已把《%s》建成一部剧: 剧集「%s」· %d 集'
-                           % (sc.get('title') or '剧本', name, len(pids)),
+                    'msg': '已把《%s》建成一部剧: 剧集「%s」· %d 集 · 画面比例 %s'
+                           % (sc.get('title') or '剧本', name, len(pids), data['ratio']),
                     'data': data}
         return self._call(run)
 
@@ -5633,17 +5699,40 @@ class Bridge:
         剧本(正文+人物设定+定妆照) → 分镜作品(角色/场景/道具) → 成片。
         """
         def run():
+            sid = int(series_id or 0)
+            eff_ratio = str(ratio or '9:16')
+            eff_style = str(style or '')
+            spec_note = ''
+            # 2026-12-23(第三十二批): 挂到剧集下的作品强制继承剧集规格 ——
+            # 一部剧只能有一套规格, 这一集不能跟别的集比例不一样
+            if sid:
+                sr = self._sb.get_series(sid) or {}
+                want = str(sr.get('ratio') or '').strip()
+                if want:
+                    if want != eff_ratio:
+                        spec_note = '已按剧集规格「%s」创建' % want
+                    eff_ratio = want
+                wstyle = str(sr.get('style') or '').strip()
+                if wstyle:
+                    if str(eff_style or '').strip() != wstyle:
+                        spec_note = (spec_note + ' · ' if spec_note else '') \
+                                   + '画面风格已按剧集统一'
+                    eff_style = wstyle
             pid = self._sb.create_project(str(title or ''), str(script_text or ''),
-                                          str(style or ''), str(ratio or '9:16'),
+                                          eff_style, eff_ratio,
                                           bool(black_first), int(script_id or 0),
-                                          series_id=int(series_id or 0))
-            bridge_log('分镜作品 #%d 已创建: %s' % (pid, str(title or '')[:30]))
+                                          series_id=sid)
+            bridge_log('分镜作品 #%d 已创建: %s · 比例 %s'
+                       % (pid, str(title or '')[:30], eff_ratio))
             imported = self._sb_import_script_chars(pid, int(script_id or 0))
             if imported.get('roles'):
                 bridge_log('分镜作品 #%d 已带入剧本角色 %d 个(定妆照 %d 张)'
                            % (pid, imported['roles'], imported['images']))
-            return {'ok': True, 'msg': '作品已创建',
-                    'data': {'id': pid, 'script_assets': imported}}
+            return {'ok': True,
+                    'msg': ('作品已创建' + (' · ' + spec_note if spec_note else '')),
+                    'data': {'id': pid, 'script_assets': imported,
+                             'ratio': eff_ratio, 'style': eff_style,
+                             'inherited_spec': bool(spec_note)}}
         return self._call(run)
 
     def _sb_import_script_chars(self, project_id: int, script_id: int) -> dict:
@@ -5748,6 +5837,8 @@ class Bridge:
                           style=None, ratio=None, black_first=None,
                           series_id=None) -> dict:
         def run():
+            pid = int(project_id or 0)
+            proj = self._sb.get_project(pid) or {}
             kw = {}
             if title is not None:
                 kw['title'] = str(title)
@@ -5761,8 +5852,37 @@ class Bridge:
                 kw['black_first'] = bool(black_first)
             if series_id is not None:
                 kw['series_id'] = int(series_id or 0)
-            self._sb.update_project(int(project_id or 0), **kw)
-            return {'ok': True, 'msg': '已保存'}
+            self._sb.update_project(pid, **kw)
+            msg = '已保存'
+            # 2026-12-23(第三十二批): 剧集是规格的唯一来源 —— 在某一集上改了
+            # 比例/风格, 整部剧同步改, 不允许出现"这集竖屏别的集横屏"
+            old_sid = int(proj.get('series_id') or 0)
+            sid = int(kw.get('series_id', old_sid) or 0)
+            if sid and (ratio is not None or style is not None):
+                sr = self._sb.get_series(sid) or {}
+                if old_sid != sid:
+                    # 刚挂进这部剧 → 这一集继承剧集规格, 不反向改写整剧
+                    want_r = str(sr.get('ratio') or '9:16')
+                    want_s = str(sr.get('style') or '')
+                    inherit = {}
+                    if want_r and str(kw.get('ratio') or '') != want_r:
+                        inherit['ratio'] = want_r
+                    if want_s and str(kw.get('style') or '') != want_s:
+                        inherit['style'] = want_s
+                    if inherit:
+                        self._sb.update_project(pid, **inherit)
+                        msg = '已按剧集规格「%s」挂入' % want_r
+                else:
+                    # 本来就在这部剧里 → 改它就是改剧集规格(整剧一起变)
+                    new_ratio = str(kw.get('ratio') or sr.get('ratio') or '9:16')
+                    new_style = (str(kw['style']) if style is not None
+                                 else str(sr.get('style') or ''))
+                    res = self._sb.update_series_spec(
+                        sid, ratio=new_ratio, style=new_style, apply_episodes=True)
+                    n = int((res.get('data') or {}).get('episodes_changed') or 0)
+                    if n:
+                        msg += ' · 已按剧集统一同步 %d 集' % n
+            return {'ok': True, 'msg': msg}
         return self._call(run)
 
     def sb_delete_project(self, project_id) -> dict:

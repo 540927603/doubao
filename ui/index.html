@@ -2913,6 +2913,9 @@
             <label class="field mt12"><span class="lb hud">剧集名 <i class="opt">一部剧 = 一个剧集</i></span>
               <input class="inp" v-model="scr.seriesForm.name" maxlength="60"
                      placeholder="如: 都市甜宠 · 第一季"></label>
+            <label class="field mt12"><span class="lb hud">画面比例 <i class="opt">整部剧统一 · 每一集的每一个分镜都按它出片</i></span>
+              <x-select v-model="scr.seriesForm.ratio" :options="sbRatioOpts"></x-select>
+              <span class="vhint">默认继承剧本页选的比例, 这里可以改; 改完这部戏的所有集都按它出片。</span></label>
             <label class="field mt12"><span class="lb hud">题材 <i class="opt">可选 · 整套套上: 画面风格 + 角色/场景/道具基准图模板 + 首帧/视频提示词前后缀</i></span>
               <x-select v-model="scr.seriesForm.profile_id" :options="sbThemeOpts"
                         placeholder="不指定(后面在剧集工作台再定)"></x-select></label>
@@ -3957,7 +3960,7 @@
                     <span class="sc-t">{{ s.name || '未命名剧集' }}</span>
                     <span class="chip" v-if="s.id===0">未归组</span>
                   </div>
-                  <div class="sc-meta">{{ s.work_count }} 集 · {{ s.shot_count }} 镜 · 已出片 {{ s.done_count }}</div>
+                  <div class="sc-meta">{{ s.id ? (s.ratio || '9:16') : '—' }} · {{ s.work_count }} 集 · {{ s.shot_count }} 镜 · 已出片 {{ s.done_count }}</div>
                   <div class="sc-bar"><div class="sc-bar-in" :style="{width: sbSeriesPct(s) + '%'}"></div></div>
                   <div class="sc-meta2">
                     <span>资产 {{ s.asset_count }} 个</span>
@@ -3996,6 +3999,33 @@
                     <x-ico n="package" :s="13"></x-ico>导出交付包</button>
                   <button class="btn primary sm" @click="sbSeriesOvNewEp"><x-ico n="plus" :s="13"></x-ico>新建一集</button>
                 </span>
+              </div>
+              <div class="panel panel-pad mt12" v-if="sb.seriesOv.cur && sb.seriesOv.cur.id">
+                <div class="panel-hd"><span class="t">剧集规格</span>
+                  <span class="sub">一部剧一套规格 · 每一集的每一个分镜都按它出片 · 改完自动把整剧拉齐</span>
+                  <span class="right">
+                    <button class="btn primary sm" @click="sbSeriesSpecSave" :disabled="sb.seriesSpecSaving"
+                            title="保存后把这部剧的每一集都改成这个规格(已经出好的片子不会变)">
+                      <span v-if="sb.seriesSpecSaving" class="spin"></span>{{ sb.seriesSpecSaving ? '保存中…' : '保存并统一全剧' }}</button>
+                  </span>
+                </div>
+                <div class="vrow mt12">
+                  <div class="vf"><span class="lb">画面比例 <i class="opt">整剧统一</i></span>
+                    <x-select v-model="sb.seriesSpec.ratio" :options="sbRatioOpts"></x-select></div>
+                  <div class="vf wide"><span class="lb">画面风格 <i class="opt">拼进每一镜的提示词</i></span>
+                    <input class="inp" v-model="sb.seriesSpec.style" maxlength="200"
+                           placeholder="如: 国风水墨, 淡雅留白, 画面无文字"></div>
+                  <div class="vf"><span class="lb">单镜时长</span>
+                    <span class="chip">15 秒 · 豆包/H3 固定</span></div>
+                </div>
+                <div class="vhint mt8" v-if="(sb.seriesOv.cur.ratio_mismatch || []).length">
+                  <span style="color:#ff6b6b">{{ sb.seriesOv.cur.ratio_mismatch.length }} 集的比例跟剧集规格不一样</span>
+                  ({{ (sb.seriesOv.cur.ratio_mismatch || []).map(x => (x.title || '') + '(' + x.ratio + ')').join('、') }})
+                  · 点「保存并统一全剧」就能全部拉齐(拼整剧时不会再出黑边)
+                </div>
+                <div class="vhint mt8" v-else>
+                  整剧 {{ sb.seriesOv.cur.work_count || 0 }} 集规格一致 · 每一镜都是 {{ sb.seriesSpec.ratio }} · 拼整剧不会出黑边
+                </div>
               </div>
               <div class="sb-ov-sum">
                 <span class="os">全剧 <b>{{ sb.seriesOv.cur.work_count }}</b> 集</span>
@@ -4885,7 +4915,8 @@
                      placeholder="如: 真实街拍质感, 自然光, 画面干净无文字"></label>
             <div class="vrow mt12">
               <div class="vf"><span class="lb">画面比例 <i class="opt">全片统一</i></span>
-                <span class="chip ok" v-if="sbRatioLocked() > 0"><span class="d"></span>{{ sbRatioCn() }}</span>
+                <span class="chip ok" v-if="sbSeriesSpecChip()"><span class="d"></span>{{ sbSeriesSpecChip() }}</span>
+                <span class="chip ok" v-else-if="sbRatioLocked() > 0"><span class="d"></span>{{ sbRatioCn() }}</span>
                 <x-select v-else v-model="sb.form.ratio" :options="sbRatioOpts"></x-select></div>
               <div class="vf wide"><span class="lb">片头</span>
                 <x-seg :model-value="sb.form.black_first ? '1' : '0'"
@@ -4898,7 +4929,9 @@
             <div class="vhint mt12" v-else-if="sb.form.script_id">
               本作品已关联剧本(编号 {{ sb.form.script_id }})· 角色卡在「资产库 · 角色」里查看与补图</div>
             <label class="field mt12"><span class="lb">所属剧集 <i class="opt">可选 · 连续剧的各集挂同一个剧集下, 工作台顶部就能左右翻集</i></span>
-              <x-select v-model="sb.form.series_id" :options="sbSeriesOpts" placeholder="未归组"></x-select></label>
+              <x-select v-model="sb.form.series_id" :options="sbSeriesOpts" placeholder="未归组"
+                        @update:model-value="sbSeriesPickChanged"></x-select>
+              <span class="vhint" v-if="sbSeriesSpecChip()">这一集按剧集规格出片({{ sbSeriesSpecChip() }}); 要换比例请到剧集工作台改「剧集规格」, 整剧一起换。</span></label>
             <label class="field mt12" v-if="!sb._projEditId"><span class="lb">题材 <i class="opt">可选 · 内置 34 个题材(3DGC/真人/海外/2D动漫/商业流量), 选一个整套套上: 画面风格 + 角色·场景·道具基准图模板 + 首帧·视频提示词前后缀</i></span>
               <x-select v-model="sb.form.theme_id" :options="sbThemeOpts" placeholder="不指定(自己写画面风格)"></x-select>
               <span class="vhint" v-if="sb.form.theme_id">题材会一起写回画面风格, 你可以再改成自己的。</span></label>
@@ -5184,6 +5217,14 @@
               <input class="inp" v-model="sb.seriesDlgName" maxlength="60" placeholder="如: 都市甜宠 · 第一季"
                     @keyup.enter="sbSeriesSave">
               <span class="counter">{{ (sb.seriesDlgName || '').length }} / 60</span></label>
+            <template v-if="!sb.seriesDlgId">
+              <label class="field mt12"><span class="lb">画面比例 <i class="opt">整部剧统一 · 每一集的每一个分镜都按它出片</i></span>
+                <x-select v-model="sb.seriesSpec.ratio" :options="sbRatioOpts"></x-select>
+                <span class="vhint">出片引擎(豆包/H3/云端转码)只支持 9:16 和 16:9 两档, 别的比例它拿不到。</span></label>
+              <label class="field mt12"><span class="lb">画面风格 <i class="opt">可选 · 拼进每一镜的提示词 · 整剧统一</i></span>
+                <input class="inp" v-model="sb.seriesSpec.style" maxlength="200"
+                       placeholder="如: 国风水墨, 淡雅留白, 画面无文字"></label>
+            </template>
             <div class="vhint">一个剧集 = 一部连续剧的 N 集; 每集是下面列表里的一个作品。</div>
             <template #footer>
               <button class="btn ghost" @click="sb.seriesDlg=false">取消</button>

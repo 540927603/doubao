@@ -62,6 +62,16 @@ class SeriesOrch:
             eps = self._sb.series_episode_projects(sid)
             if not eps:
                 return {'ok': False, 'msg': '这个剧集还没有集 · 先建集再跑'}
+            # 2026-12-23(第三十二批): 跑之前先把整剧规格拉齐 —— 客户手动加的集
+            # 可能比例不一样, 这里按剧集规格统一, 保证整部剧每一镜的规格一致
+            spec = {}
+            try:
+                spec = self._sb.series_spec(sid) or {}
+                self._sb.apply_series_spec(
+                    sid, ratio=str(spec.get('ratio') or '') or None,
+                    style=str(spec.get('style') or '') or None)
+            except Exception as e:  # noqa: BLE001 对齐失败不拦客户跑
+                self._log('整剧规格对齐失败(忽略): %s' % e)
             # 已经出片/有分镜的集也要跑(会跳过已完成的部分), 但一集都没内容的跳过
             state = {
                 'series_id': sid,
@@ -87,8 +97,10 @@ class SeriesOrch:
                          'auto_jy': bool(auto_jy),
                          'auto_merge': bool(auto_merge),
                          'gen_assets': bool(gen_assets),
-                         'resolution': str(resolution or ''),
-                         'duration': int(duration or 15),
+                         'resolution': str(resolution or '') or str(
+                             spec.get('resolution') or ''),
+                         'duration': int(duration or 0) or int(
+                             spec.get('duration') or 15),
                          'run_ai': bool(run_ai),
                          'merge_series': bool(merge_series)},
             }
@@ -142,6 +154,13 @@ class SeriesOrch:
                 if self._cancel:
                     break
                 pid = int(ep['id'])
+                # 每集开跑前再拉齐一次(客户中途改过剧集规格也能跟上)
+                try:
+                    self._sb.apply_series_spec(
+                        sid, ratio=str(spec.get('ratio') or '') or None,
+                        style=str(spec.get('style') or '') or None)
+                except Exception:  # noqa: BLE001
+                    pass
                 self._set_ep(sid, i, stage='ai', status='running')
                 r = self._orch.start(
                     pid,
