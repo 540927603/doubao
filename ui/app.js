@@ -2432,8 +2432,8 @@ const app = createApp({
     //   rb_video/rb_image = 国内版(runninghub.cn), rb_intl_* = 国际版(runninghub.ai)。
     const RB_FORM_PLATFORM = { rb_video: 'rh_cn', rb_image: 'rh_cn',
                                rb_intl_video: 'rh_intl', rb_intl_image: 'rh_intl' };
-    // RB 任务页统一走免费通道(赠送桶/福利免费视频额度), 与国内版完全同口径:
-    //   付费积分桶全程不动。1 = 免费通道, 0 = 用客户自己的积分。
+    // RB 任务页统一走退积分模式(挂哨兵让RH判失败→积分原样退回, 0消耗), 与国内版完全同口径:
+    //   付费积分桶全程不动。1 = 退积分通道, 0 = 用客户自己的积分。
     const RB_FORM_FREE = { rb_video: 1, rb_image: 1, rb_intl_video: 1, rb_intl_image: 1 };
 
     function rbPlatformOf(page) { return RB_PLATFORM_PAGE[page] || ''; }
@@ -3714,7 +3714,7 @@ const app = createApp({
       try {
         const params = {
           rb_platform: rbFormPlatform(),   // 国内版 rh_cn / 国际版 rh_intl
-          rb_free: rbFormFree(),           // 走免费额度通道(赠送桶/福利免费视频次数)
+          rb_free: rbFormFree(),           // 走退积分通道(挂哨兵→积分原样退回)
           rb_preset: f.preset,
           // 成片清晰度档位(720P/1080P/2K/4K): 视频回来后本机超分用
           resolution: String(f.resolution || '720P'),
@@ -3853,7 +3853,7 @@ const app = createApp({
       }
       const params = {
         rb_platform: rbFormPlatform(),  // 国内版 rh_cn / 国际版 rh_intl
-        rb_free: rbFormFree(),          // 走免费额度通道(赠送桶/福利免费视频额度)
+        rb_free: rbFormFree(),          // 走退积分通道(挂哨兵→积分原样退回)
         rb_preset: cp.key || c.preset,   // 跟表单选的那个档位走(画布自己没有选择器)
         resolution: String(state.rb.form.resolution || '720P'),
         rb_params: {

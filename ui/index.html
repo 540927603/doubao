@@ -1691,7 +1691,7 @@
                     <div class="v-attr-row mt12" v-show="scr.genForm && scr.genForm.engine==='rb'">
                       <div class="vf"><span class="lb hud">RB 档位</span>
                         <x-select v-model="scr.genForm.rb_preset" :options="scrRbPresetOptions"></x-select></div>
-                      <div class="vf wide"><div class="vhint" style="margin:0">RB 国内版: 走 RH 国内版账号额度(赠送桶/福利vip次数), 不占服务器算力 · 每集 15 秒 · 本集要有定妆照(至少 1 张参考图, 没有会直接报错不白跑) · 1080P 以上成片回来后在本机超分 · 按账号每日次数上限扣, 30 集请分批生成。</div></div>
+                      <div class="vf wide"><div class="vhint" style="margin:0">RB 国内版: 走 RB 退积分模式(挂哨兵让 RH 判失败 → 积分原样退回, 0 消耗), 不占服务器算力 · 每集 15 秒 · 本集要有定妆照(至少 1 张参考图, 没有会直接报错不白跑) · 1080P 以上成片回来后在本机超分 · 按账号每日次数上限扣, 30 集请分批生成。</div></div>
                     </div>
                     <div class="v-attr-row mt12">
                       <div class="vf"><span class="lb hud">清晰度</span>
@@ -8129,8 +8129,9 @@
                 <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" style="height:38px;font-weight:700" :disabled="rb.form.busy"
                         @click="rbFormSubmit"><x-ico n="film" :s="16"></x-ico>{{ rb.form.busy ? '提交中…' : ((rbPreset() || {}).kind === 'image' ? '生成图片' : '生成视频') }}</button>
                 
-                <span class="vhint">提交后走 RunningHub 网页通道: 工作流自动存到你的 RH 账号并建单,
-                  成片自动下载到本机下载目录, 下面任务列表看进度。</span>
+                <span class="vhint">提交后走 RB 退积分模式: 工作流自动存到你的 RH 账号并建单,
+                  挂哨兵让 RH 判失败 → 积分原样退回(0 消耗), 成片自动下载到本机下载目录,
+                  下面任务列表看进度。</span>
               </div>
             </div>
 

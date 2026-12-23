@@ -117,7 +117,7 @@ def unavailable_reason(account: dict) -> str:
     if h == HEALTH_EXPIRED:
         return '账号 %s 登录态已过期, 需要重新登录' % name
     if h == HEALTH_LIMITED:
-        return '账号 %s 免费额度已用尽, 换个号' % name
+        return '账号 %s 赠送桶已空, 换个号或等明天' % name
     if not str(row.get('token') or ''):
         return '账号 %s 没有登录态, 需要重新登录' % name
     return daily_block_reason(row)
