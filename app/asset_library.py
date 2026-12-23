@@ -136,8 +136,12 @@ class AssetLibrary:
                 where.append('work_id=0')
             elif w:
                 wk, _, wid = w.partition(':')
+                try:
+                    wid_i = int(wid or 0)
+                except Exception:  # noqa: BLE001 脏串(如 'sb:abc')不当异常, 查不到而已
+                    wid_i = 0
                 where.append('work_kind=? AND work_id=?')
-                args += [wk, int(wid or 0)]
+                args += [wk, wid_i]
             rows = c.execute(
                 'SELECT * FROM lib_assets%s ORDER BY updated_at DESC, id DESC LIMIT ?'
                 % (' WHERE ' + ' AND '.join(where) if where else ''),

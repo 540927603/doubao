@@ -7098,11 +7098,16 @@ class Bridge:
     def al_list(self, kind: str = '', search: str = '', work: str = '') -> dict:
         """素材列表。work: ''=全部 / 'none'=未归档 / 'sb:12'=某个剧本。"""
         def run():
-            rows = self._script_exec(
+            # 2026-12-23(第三十四批): _script_exec 的返回是 {'ok':..,'data':{...}},
+            #   素材在 data.list 里 —— 原来直接取 rows['list'] 恒为空, 剧本资产库
+            #   右栏永远显示"素材库还是空的"(第三十三批加 work 参数时带进来的)。
+            res = self._script_exec(
                 lambda: {'list': self._assets.list_all(str(kind or ''),
                                                        str(search or ''),
                                                        work=str(work or ''))})
-            lst = (rows or {}).get('list') or []
+            if not res.get('ok'):
+                return res          # 业务错误原样回给界面, 别吞成空列表
+            lst = ((res.get('data') or {}).get('list')) or []
             for r in lst:
                 wid = int(r.get('work_id') or 0)
                 r['work_key'] = ('%s:%d' % (r.get('work_kind') or '', wid)) if wid else ''

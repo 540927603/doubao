@@ -5322,7 +5322,10 @@ const app = createApp({
       // 第二十三批: 剧集工作台进页拉一次总览(剧集库 + 各集进度)
       if (p === 'sb_series') sbSeriesOvLoad();
       // 剧本资产库: 跳到短剧/漫剧页的「剧本资产库」子页(独立菜单 → 同页不同 tab)
-      if (p === 'manga_lib') { state.manga.tab = 'lib'; state.page = 'manga'; return; }
+      // 2026-12-23(第三十四批): 这里原来直接 return, 一个接口都不调 ——
+      //   客户从侧栏点「剧本资产库」进去看到的是空页面(左栏"还没有带资产的剧本"、
+      //   右栏"素材库还是空的"), 像是功能坏了。剧本清单 + 素材一起拉。
+      if (p === 'manga_lib') { state.manga.tab = 'lib'; state.page = 'manga'; mnLibEnter(); return; }
       // 2026-12-23(第三十三批): 「短剧/漫剧制作」和「剧本资产库」是同一页的两个子页签。
       //   从别的页面进来时必须把页签拨回默认(写小说) —— 否则点「短剧/漫剧制作」
       //   看到的还是上次的「剧本资产库」页签, 客户反馈"两个菜单点出来一模一样"。
@@ -12654,7 +12657,7 @@ const app = createApp({
       //   点到才用得到), 来回切页就白拉一遍 → 改成按当前页签按需拉。
       loadAccounts(); mnNovels(); mnLoadPresets();
       if (state.manga.tab === 'works') mnWorks();
-      else if (state.manga.tab === 'lib') mnLib();
+      else if (state.manga.tab === 'lib') mnLibEnter();
     }
     async function mnNovels() {
       state.manga.nvLoading = true;
@@ -13196,6 +13199,8 @@ const app = createApp({
     }
     // ── 剧本资产库(lib_assets, 与 sb_assets 双向打通) ──
     // 2026-12-23(第三十三批): 改成「先选剧本 → 看/改这个剧本的参考图与资产」
+    // 2026-12-23(第三十四批): 剧本资产库进页 —— 剧本清单 + 素材一起拉(单一入口, 别漏一边)。
+    function mnLibEnter() { mnLibWorks(); mnLib(); }
     async function mnLib() {
       const mg = state.manga;
       mg.libLoading = true;
@@ -13350,8 +13355,7 @@ const app = createApp({
       // 收藏完直接切到那个剧本(客户"点进剧本看它的资产"的直觉)
       const wk = String((r.data && r.data.work) || '');
       if (wk) state.manga.libWork = wk;
-      mnLibWorks();
-      mnLib();
+      mnLibEnter();
     }
     // 素材库多选 → 导入分镜作品(2026-11-26): 点卡片勾选, 再选目标作品落库
     function mnLibToggle(a) { state.manga.libSel[a.id] = !state.manga.libSel[a.id]; }
@@ -15402,6 +15406,7 @@ const app = createApp({
              mnFlowSteps, mnGlossary, mnGoSb, mnGoSplit,
              mnWorks, mnWorksOpen, mnWorksDel,
              mnLib, mnLibOpen, mnLibSave, mnLibDel, mnLibImg,
+             mnLibEnter,
              mnLibWorks, mnLibPickWork, libWorkStyle, libWorkName,
              mnLibToggle, mnLibSelCount, mnLibToProjOpen, mnLibToProjGo,
              mnLibImport, mnLibPullOpen, mnLibPull,
