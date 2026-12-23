@@ -9,3 +9,4 @@ pefile>=2022.5.30                  # icon_patch PS5.1 gate byte-level completene
 Pillow>=10.0.0                      # 验证码九宫格截图裁剪/编号徽标(engine/captcha.py, 无则退随机策略)
 opencv-python-headless>=4.8         # 本地两级去水印(engine/wm_repair.py, 缺失则本地跳过回落服务端)
 openpyxl>=3.1.2                      # fsg 批量队列 Excel 导入/导出(app/fsg/batch.py)
+websockets>=12.0                    # RH 实时事件通道的 WebSocket 实现(app/rb_task_ws.py; 没装会退回标准库实现, 静默断线过一次)

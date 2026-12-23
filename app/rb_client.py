@@ -868,6 +868,35 @@ class RhClient:
         except RbError:
             return False
 
+    def task_running_state(self, task_id: str):
+        """这条 RH 任务现在还在跑吗? → True(还在跑) / False(已终态) / None(查不到)。
+
+        2026-12-23: [RH清理] 日志以前一律写「取消未成功(可能已终态)」→
+        客户分不清「自己早就跑完了(正常)」和「还在跑但取消不掉(真有问题)」。
+        这个方法把两种情况分开。
+        """
+        tid = str(task_id or '').strip()
+        if not tid:
+            return None
+        try:
+            status, result = self.post('/task/list', {'page': 1, 'pageSize': 50})
+        except RbError:
+            return None
+        data = result.get('data')
+        records = (data.get('records') if isinstance(data, dict) else data) or []
+        if not records:
+            return None            # 列表是空的 → 查不到, 别乱下结论
+        for rec in records:
+            if not isinstance(rec, dict):
+                continue
+            if str(rec.get('taskId') or '') != tid:
+                continue
+            st = str(rec.get('taskStatus') or rec.get('status') or '').upper()
+            if st in ('RUNNING', 'QUEUED', 'PENDING', 'WAITING', 'SUBMITTING', 'CREATING'):
+                return True
+            return False
+        return False               # 列表里没有它 → 已经跑完/失败, 不在跑
+
     def running_tasks(self, limit: int = 20) -> list:
         """列这个账号上还在跑/排队的任务(RH 建单上限用)。"""
         try:

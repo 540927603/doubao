@@ -138,6 +138,9 @@ PYINSTALLER = ['--noconfirm', '--clean',
                '--hidden-import', 'app.rb_browser',
                '--hidden-import', 'app.rb_store',
                '--hidden-import', 'app.engine.ai_rb',
+               # websockets(2026-12-23): RH 实时事件通道优先用这个库
+               # (rb_task_ws.py 里是函数内 import, PyInstaller 静态分析抓不到)
+               '--hidden-import', 'websockets',
                '--hidden-import', 'app.fsg.api',
                '--hidden-import', 'app.fsg.batch',
                '--hidden-import', 'app.fsg.canvas',

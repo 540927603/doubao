@@ -338,7 +338,11 @@ def _handle_message(raw, task_id, on_file, on_terminal):
 
 
 def _watch_ws_lib(url, cookie, task_id, deadline, on_file, on_terminal):
-    """有 websockets 时走它(异步)。"""
+    """有 websockets 时走它(异步)。返回 '' = 正常结束, 其它 = 断开原因。
+
+    2026-12-23: 以前断开了直接 break, **一行日志都没有** → 客户那边只看到
+    「已连上事件流」然后 193 秒后就没动静了, 完全不知道发生了什么。
+    """
     import asyncio
     import websockets
 
@@ -357,7 +361,10 @@ def _watch_ws_lib(url, cookie, task_id, deadline, on_file, on_terminal):
                 url, extra_headers=headers, open_timeout=30,
                 max_size=32 * 1024 * 1024, ping_interval=None)
 
+    reason = ''
+
     async def _run():
+        nonlocal reason
         ws = await _open()
         try:
             end = time.time() + deadline
@@ -367,10 +374,12 @@ def _watch_ws_lib(url, cookie, task_id, deadline, on_file, on_terminal):
                 except asyncio.TimeoutError:
                     try:
                         await ws.send('ping')
-                    except Exception:  # noqa: BLE001
+                    except Exception as e:  # noqa: BLE001
+                        reason = '心跳发不出去(连接已断): %r' % e
                         break
                     continue
-                except Exception:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001 ★ 以前直接 break, 一行日志都没有
+                    reason = '连接断开: %r' % e
                     break
                 if _handle_message(raw, task_id, on_file, on_terminal):
                     return
@@ -381,15 +390,22 @@ def _watch_ws_lib(url, cookie, task_id, deadline, on_file, on_terminal):
                 pass
 
     asyncio.run(_run())
+    return reason
 
 
 def _watch_ws_std(url, cookie, task_id, deadline, on_file, on_terminal):
-    """没装 websockets 时用标准库实现(同步)。"""
+    """没装 websockets 时用标准库实现(同步)。返回 '' = 正常结束, 其它 = 断开原因。
+
+    2026-12-23: 客户那次任务就是死在这里 —— 「已连上事件流」之后 193 秒
+    **一行日志都没有**地退出了(下面那个 except: break 把原因吞了),
+    任务被判「没收到产物事件」, 白建一次单。现在: 记下断开原因 + 交给上层重连。
+    """
     headers = {}
     cookie = str(cookie or '').strip()
     if cookie:
         headers['Cookie'] = cookie
     ws = _StdWS(url, headers, timeout=PING_EVERY)
+    reason = ''
     try:
         end = time.time() + deadline
         while time.time() < end:
@@ -398,15 +414,18 @@ def _watch_ws_std(url, cookie, task_id, deadline, on_file, on_terminal):
             except socket.timeout:
                 try:
                     ws.send('ping')
-                except Exception:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001
+                    reason = '心跳发不出去(连接已断): %r' % e
                     break
                 continue
-            except Exception:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001 ★ 以前直接 break, 一行日志都没有
+                reason = '连接断开: %r' % e
                 break
             if _handle_message(raw, task_id, on_file, on_terminal):
-                return
+                return ''
     finally:
         ws.close()
+    return reason
 
 
 # ── 整条通道 ────────────────────────────────────────────────────────
@@ -488,15 +507,54 @@ def run_task_ws(client, workflow_id, graph, prompt, instance_type='plus',
         log('实时事件通道: 任务终局 %s(node=%s) %s'
             % (mtype, terminal['node'], terminal['message']))
 
+    # ── 事件流: 断了要**说清楚** + 自动重连(2026-12-23) ──
+    #   实测故障: 客户那次日志里「已连上事件流」之后 193 秒一行日志都没有地退出了
+    #   (标准库实现里 except Exception: break 把原因吞了)→ 任务被判「没收到产物事件」,
+    #   白建一次单。现在: 断开立刻打日志 + 自动重连(重连要**重新取一次** netWssSvc 地址)。
+    use_lib = True
     try:
+        import websockets  # noqa: F401
+    except ImportError:
+        use_lib = False
+        log('实时事件通道: 没装 websockets, 用标准库实现')
+    ws_deadline = time.time() + deadline_sec
+    reconnects = 0
+    max_reconnects = 3
+    while True:
+        remain = int(ws_deadline - time.time())
+        if remain <= 0:
+            log('实时事件通道: 事件流时限已到, 不再等了')
+            break
+        reason = ''
         try:
-            import websockets  # noqa: F401
-            _watch_ws_lib(ws_url, cookie, task_id, deadline_sec, on_file, on_terminal)
-        except ImportError:
-            log('实时事件通道: 没装 websockets, 用标准库实现')
-            _watch_ws_std(ws_url, cookie, task_id, deadline_sec, on_file, on_terminal)
-    except Exception as e:  # noqa: BLE001
-        log('实时事件通道: 事件流异常(%r)' % e)
+            if use_lib:
+                reason = _watch_ws_lib(ws_url, cookie, task_id, remain, on_file, on_terminal)
+            else:
+                reason = _watch_ws_std(ws_url, cookie, task_id, remain, on_file, on_terminal)
+        except Exception as e:  # noqa: BLE001
+            reason = '事件流异常: %r' % e
+        if not reason:
+            log('实时事件通道: 事件流已结束(拿到终局或成片)')
+            break
+        if files_meta or terminal:
+            log('实时事件通道: 事件流断开(%s), 但已经拿到产物/终局, 不用重连' % reason)
+            break
+        if time.time() >= ws_deadline:
+            log('实时事件通道: 事件流断开(%s), 已到总时限, 不再重连' % reason)
+            break
+        if reconnects >= max_reconnects or not client_id:
+            log('实时事件通道: 事件流断开(%s), 放弃重连(已重连 %d 次)' % (reason, reconnects))
+            break
+        reconnects += 1
+        log('实时事件通道: 事件流断开(%s), 第 %d 次重连…' % (reason, reconnects))
+        new_url = ''
+        try:
+            new_url = client.task_progress_connect(workflow_id, client_id)
+        except Exception as e:  # noqa: BLE001
+            log('实时事件通道: 重连取地址失败(%r), 沿用旧地址' % e)
+        if new_url:
+            ws_url = new_url
+        time.sleep(3)
 
     picked = pick_primary(files_meta, graph)
     if not picked:

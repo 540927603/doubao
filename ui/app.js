@@ -384,6 +384,9 @@ const app = createApp({
       // platform=当前平台页(rb_cn/rb_intl/rb_aisi/rb_vidu), account/pwd=登录凭据
       rb: { platform: 'rh_cn', account: '', password: '', busy: false, msg: '',
             loading: false, claiming: false,
+            // 2026-12-23: 「每日上限」改成看得懂、会改的交互
+            //   (点「改上限」展开输入框 -> 填数 -> 「保存」; 以前是个裸数字框, 客户完全不知道那是什么)
+            limitEdit: {}, limitDraft: {},
             // 2026-12-19: 提示词优化/润色(豆包)的任务号 + 忙碌态
             optTaskId: 0, polishTaskId: 0, optBusy: false, polishBusy: false,
             accounts: [], allModels: [],
@@ -3149,8 +3152,28 @@ const app = createApp({
       const lim = Number(a.daily_limit || 0);
       const used = Number(a.today_used || 0);
       if (a.banned) return '已封号';
-      if (lim > 0) return used + '/' + lim + ' 次';
-      return used + ' 次(不限)';
+      // 2026-12-23: 计数口径改成「跑成功才算 1 条」(失败不计数), 文案跟着改成「条」
+      if (lim > 0) return '已跑 ' + used + '/' + lim + ' 条';
+      return '已跑 ' + used + ' 条(不限)';
+    }
+    // ── 每日上限的编辑交互(2026-12-23) ──
+    //   以前那个格子是一个裸数字框(没标签、没说明、没保存按钮)→ 客户完全不知道
+    //   那是什么、怎么改、改完要不要点哪里。现在: 点「改上限」→ 填数 → 「保存」。
+    function rbAccLimitEditing(a) { return !!state.rb.limitEdit[a.account_name]; }
+    function rbAccLimitDraft(a) {
+      const k = a.account_name;
+      const v = state.rb.limitDraft[k];
+      if (v !== undefined && v !== null && v !== '') return v;
+      return String(a.daily_limit === 0 ? 0 : (a.daily_limit || 8));
+    }
+    function rbAccLimitEdit(a) {
+      state.rb.limitEdit[a.account_name] = true;
+      state.rb.limitDraft[a.account_name] = String(a.daily_limit === 0 ? 0 : (a.daily_limit || 8));
+    }
+    function rbAccLimitDraftSet(a, v) { state.rb.limitDraft[a.account_name] = v; }
+    function rbAccLimitCancel(a) {
+      delete state.rb.limitEdit[a.account_name];
+      delete state.rb.limitDraft[a.account_name];
     }
     async function rbSetAccLimit(a, val) {
       const lim = Number(val);
@@ -3161,12 +3184,26 @@ const app = createApp({
       }
       const r = await callApi('rb_account_limit', a.platform || 'rh_cn', a.account_name, lim);
       if (r && r.ok) {
-        toast('账号 ' + a.account_name + ' 每日上限已设为 ' + lim + ' 次', 'success');
+        toast('账号 ' + a.account_name + ' 每天最多 ' + (lim === 0 ? '不限' : (lim + ' 条')) + ' · 已保存', 'success');
         loadRbAccounts();
       } else {
         toast((r && r.msg) || '设置失败', 'error');
         loadRbAccounts();
       }
+    }
+    async function rbAccLimitSave(a) {
+      const raw = String(rbAccLimitDraft(a)).trim();
+      if (!/^[0-9]+$/.test(raw)) {
+        toast('请填 0~999 的整数(0 = 不限)', 'warn');
+        return;
+      }
+      const lim = Number(raw);
+      if (!isFinite(lim) || lim < 0 || lim > 999) {
+        toast('请填 0~999 的整数(0 = 不限)', 'warn');
+        return;
+      }
+      await rbSetAccLimit(a, lim);
+      rbAccLimitCancel(a);
     }
 
     function rbTaskPreset(row) {
@@ -3892,33 +3929,38 @@ const app = createApp({
       }
     }
 
-    function rbRunsLeft(row) {
-      // 粗估: 余额 ÷ 单条积分。3.91 分/条是 RH 快速创作 SKU 模型的价格,
-      // **不是**我们三档工作流的成本 —— 工作流按【算力秒】计, 实际花多少分
-      // 取决于档位(极速/文戏/武戏)、时长、清晰度。后台「免费额度通道」里
-      // 记着每条任务的计费秒与实际扣分, 跑几条之后能按实测口径换掉这个估值。
-      const st = rbStatusOf(row.account_name);
-      if (!st || !st.text) return '';
-      const m = /积分\s*([\d.]+)/.exec(st.text);
-      if (!m) return '';
-      const n = Math.floor(parseFloat(m[1]) / 3.91);
-      return n > 0 ? ('约还能跑 ' + n + ' 条(粗估)') : ('积分不够一条');
-    }
 
     // ── RB 账号健康(2026-12-14) ──
     // expired = 登录态过期(RH 的 access token 是短期 JWT) → 只能让客户自己
     // 用浏览器重新登录(图形验证也是客户过, 我们不碰验证码)
-    const RB_HEALTH_TEXT = { ok: '正常', expired: '登录态过期', limited: '额度用尽',
-                             banned: '已封号', error: '异常', unknown: '未检测' };
+    // 2026-12-23(客户要求): 「健康」列只有两个状态 —— 正常 / 已封号。
+    //   以前还有「额度用尽」—— 那不是健康问题, 是额度用完了, 归「今日用量」列管;
+    //   「登录态过期 / 检测异常 / 额度用完」挪到「状态」列显示(要客户动手处理的那几件事)。
+    const RB_HEALTH_TEXT = { ok: '正常', banned: '已封号' };
     function rbHealthOf(name) {
       const hit = (state.rb.health.list || []).find(x => x.account_name === name);
       return hit || null;
     }
     function rbHealthChip(name) {
       const h = rbHealthOf(name);
-      if (!h) return { text: '未检测', cls: '' };
-      return { text: RB_HEALTH_TEXT[h.health] || h.health,
-               cls: h.health === 'ok' ? 'ok' : (h.health === 'banned' ? 'bad' : 'warn') };
+      if (!h) return { text: '正常', cls: '' };
+      if (h.health === 'banned') return { text: '已封号', cls: 'bad' };
+      return { text: '正常', cls: 'ok' };
+    }
+    // 「状态」列: 账号本身的状态 + 要客户动手处理的事(重新登录/额度用完/检测异常)
+    function rbStateText(a) {
+      const h = rbHealthOf(a.account_name);
+      if (a.banned) return '已封号';
+      if (h && h.health === 'expired') return '登录态过期';
+      if (h && h.health === 'error') return '检测异常';
+      if (h && h.health === 'limited') return '额度已用完';
+      return (a.status || 'idle');
+    }
+    function rbStateCls(a) {
+      const h = rbHealthOf(a.account_name);
+      if (a.banned) return 'warn';
+      if (h && (h.health === 'expired' || h.health === 'error' || h.health === 'limited')) return 'warn';
+      return (a.status === 'idle') ? 'ok' : 'warn';
     }
     async function rbHealthCheck() {
       state.rb.health.loading = true;
@@ -3991,12 +4033,14 @@ const app = createApp({
       const hit = (state.rb.status || []).find(x => x.account_name === name);
       if (!hit) return null;
       if (hit.error) return { text: hit.error, cls: 'warn' };
+      // 2026-12-23(客户要求): 额度列只留「积分」。
+      //   以前还挂着「免费视频 0」(恒为 0, 纯噪音)和「约还能跑 N 条(粗估)」
+      //   (拿 3.91 分/条去猜, 但我们的工作流是按算力秒计费的, 压根对不上) ——
+      //   客户看着以为欠费, 全删。额度还剩多少看「今日用量」列。
       const parts = [];
       if (hit.balance_point !== null && hit.balance_point !== undefined) parts.push('积分 ' + hit.balance_point);
-      if (hit.free_video_remaining !== null && hit.free_video_remaining !== undefined) {
-        parts.push('免费视频 ' + hit.free_video_remaining);
-      }
-      return { text: parts.join(' · ') || '—', cls: hit.free_video_remaining > 0 ? 'ok' : '' };
+      const pt = Number(hit.balance_point);
+      return { text: parts.join(' · ') || '—', cls: (isFinite(pt) && pt > 0) ? 'ok' : '' };
     }
 
     async function rbRemoveAcc(row) {
@@ -15260,14 +15304,19 @@ const app = createApp({
              cvTaSet,
              h3PickMedia, h3RemoveMedia, h3Size,
              // ── RB工作流(2026-12-13): 模板要用到的必须从 setup() return 暴露, 否则渲染报错白屏
-             rbPlatformOf, rbPlatformHint, rbNeedsPaste, rbHasBrowser, rbRunsLeft, rbStatusOf, rbClaimGift,
+             rbPlatformOf, rbPlatformHint, rbNeedsPaste, rbHasBrowser, rbStatusOf, rbClaimGift,
              rbPoolStatus, rbBrowserLogin, rbLogin, rbRemoveAcc, rbSyncAcc,
              rbHealthCheck, rbHealthOf, rbHealthChip, rbRelogin,
              loadRbAccounts, loadRbConfig, rbTaskAccount, rbUsableAccounts, rbAccUsageText, rbAccDailyText, rbSetAccLimit,
+             // 2026-12-23: 「健康」两态 + 「每日上限」编辑交互
+             //   (新加的模板函数必须在 setup() return 里暴露, 否则渲染报错白屏)
+             rbStateText, rbStateCls,
+             rbAccLimitEditing, rbAccLimitDraft, rbAccLimitEdit, rbAccLimitDraftSet,
+             rbAccLimitCancel, rbAccLimitSave,
              // RB国内版任务画布(2026-12-14) rbSelfcheck, loadRbPresets, rbPreset, rbOptRun, rbCanvasSubmit, rbCanvasTick,
              loadRbPresets,
              // 2026-12-17 修: 模板用到的这些必须在 setup() return 里暴露, 否则渲染报错白屏
-             accName, accStatus, assetAtItems, assetCtxCanvas, assetCtxForm, assetItems, assetLibFiltered, assetLibLoad, bvBatchLabel, failDoubaoReply, failSummary, fmtResult, fsgLoadProxies, fsgLoadStudio, fsgTaskStatus, fsgWebCancel, fsgWebLogin, groupHasOn, h3Size, loadRbConfig, navLabel, rbHealthChip, rbHealthOf, rbPlatformHint, rbPreset, rbRunsLeft, rbStatusOf, resultOf, statusChip, tutNext,
+             accName, accStatus, assetAtItems, assetCtxCanvas, assetCtxForm, assetItems, assetLibFiltered, assetLibLoad, bvBatchLabel, failDoubaoReply, failSummary, fmtResult, fsgLoadProxies, fsgLoadStudio, fsgTaskStatus, fsgWebCancel, fsgWebLogin, groupHasOn, h3Size, loadRbConfig, navLabel, rbHealthChip, rbHealthOf, rbPlatformHint, rbPreset, rbStatusOf, resultOf, statusChip, tutNext,
              rbClaimAllGifts, rbProjects, rbSelectProject, rbNewProject, rbRemoveProject,
              rbQualities, rbTaskPreset, rbFormPickImages, rbFormPickVideos, rbFormPickAudios,
              rbFormMaxImages, rbFormMaxVideos, rbFormMaxAudios, rbFormHasPrompt, rbFormMaterialHint,

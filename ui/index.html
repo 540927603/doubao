@@ -7925,23 +7925,27 @@
                 </div>
                 <div v-for="a in rb.accounts" :key="a.platform + a.account_name" class="tbl-row" style="grid-template-columns: 1.3fr .8fr .8fr 1.5fr 1.15fr 1fr 1.9fr">
                   <span class="c strong">{{ a.account_name }}</span>
-                  <span><span class="chip" :class="a.status==='idle' ? 'ok' : 'warn'"><span class="d"></span>{{ a.status || 'idle' }}</span></span>
+                  <span><span class="chip" :class="rbStateCls(a)"><span class="d"></span>{{ rbStateText(a) }}</span></span>
                   <span>
                     <span class="chip" :class="rbHealthChip(a.account_name).cls"><span class="d"></span>{{ rbHealthChip(a.account_name).text }}</span>
                   </span>
                   <span class="c dim">
                     <template v-if="rbStatusOf(a.account_name)">
                       <span class="chip" :class="rbStatusOf(a.account_name).cls"><span class="d"></span>{{ rbStatusOf(a.account_name).text }}</span>
-                      <span class="c dim" v-if="rbRunsLeft(a)" style="margin-left:6px">{{ rbRunsLeft(a) }}</span>
                     </template>
                     <template v-else>—</template>
                   </span>
-                  <span class="c dim" style="display:flex;align-items:center;gap:4px">
+                  <span class="c dim" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                     <span :class="a.banned ? 'chip warn' : ''" :title="a.banned ? ('已封号' + (a.banned_note || '')) : ''">{{ rbAccDailyText(a) }}</span>
-                    <input class="inp" type="number" min="0" max="999" style="width:56px;height:26px;padding:0 4px"
-                           :value="a.daily_limit === 0 ? 0 : (a.daily_limit || 8)"
-                           title="每日建单次数上限(0=不限), 默认 8"
-                           @change="rbSetAccLimit(a, $event.target.value)">
+                    <button class="lnk" v-if="!rbAccLimitEditing(a)" @click="rbAccLimitEdit(a)" title="改这个账号每天最多能跑几条">改上限</button>
+                    <span v-else style="display:flex;align-items:center;gap:4px">
+                      <input class="inp" type="number" min="0" max="999" style="width:62px;height:26px;padding:0 4px"
+                             :value="rbAccLimitDraft(a)" placeholder="8"
+                             @input="rbAccLimitDraftSet(a, $event.target.value)"
+                             @keyup.enter="rbAccLimitSave(a)">
+                      <button class="btn sm primary" @click="rbAccLimitSave(a)">保存</button>
+                      <button class="btn sm" @click="rbAccLimitCancel(a)">取消</button>
+                    </span>
                   </span>
                   <span class="c dim">{{ fmtTime(a.last_login_at) }}</span>
                   <span class="c acts" style="text-align:right">
@@ -7953,6 +7957,7 @@
                   </span>
                 </div>
               </div>
+              <div class="vhint mt8" v-if="rb.accounts.length">「今日用量」= 这个账号今天<b>已经跑成功几条</b>(跑失败的<b>不</b>占次数); 点「改上限」可以改它<b>每天最多跑几条</b>, 填 0 = 不限, 默认 8 条, 改完点「保存」立刻生效, 第二天自动从 0 重新数。</div>
               <div class="vhint mt8" v-else>还没有账号。点「浏览器登录」, 在弹出的窗口里人工登录, 登录成功后凭据会自动回传服务器(总后台「Rb工作流」可按代理商查看)。</div>
             </div>
           </template>
@@ -8051,39 +8056,73 @@
                 <span class="vhint">{{ rbFormMaterialHint() }}</span>
               </div>
 
-              <!-- 参考素材 -->
-              <div class="ref-col" style="margin-top:10px">
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                  <button class="refpick-btn" type="button" @mousedown.prevent="assetOpen(assetCtxRb(), $event)">
-                    <span class="refpick-at">@</span>引入素材
-                  </button>
-                  <button class="btn sm" @click="rbFormPickImages" v-if="rbFormMaxImages() > 0"><x-ico n="plus" :s="13"></x-ico>参考图({{ rb.form.refImages.length }}/{{ rbFormMaxImages() }})</button>
-                  <button class="btn sm" @click="rbFormPickVideos" v-if="rbFormMaxVideos() > 0">参考视频({{ rb.form.refVideos.length }}/{{ rbFormMaxVideos() }})</button>
-                  <button class="btn sm" @click="rbFormPickAudios" v-if="rbFormMaxAudios() > 0">参考音频({{ rb.form.refAudios.length }}/{{ rbFormMaxAudios() }})</button>
-                </div>
-                <div class="vhint" style="margin-top:8px">
-                  挑素材 → 自动挂到参考图, 并在提示词光标处插
+              <!-- 参考素材(2026-12-23): 按「云端H3」那套排版重排 ——
+                   一类一个面板(标题 / 缩略图条 / 说明各归各), 以前三类混在同一条里看不清。 -->
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px">
+                <button class="refpick-btn" type="button" @mousedown.prevent="assetOpen(assetCtxRb(), $event)">
+                  <span class="refpick-at">@</span>引入素材
+                </button>
+                <span class="vhint">从素材库里挑图/视频/音频 → 自动挂到下面对应的位置, 并在提示词光标处插
                   <b>&lt;Picture 1&gt;</b> / <b>&lt;Video 1&gt;</b> / <b>&lt;Audio 1&gt;</b>
-                  (RB 走 RunningHub 的 H3 工作流, 只认 MiniMax-H3 标准写法; 其它菜单才是 @图片1)
+                  (RB 走 RunningHub 的 H3 工作流, 只认 MiniMax-H3 标准写法; 其它菜单才是 @图片1)</span>
+              </div>
+
+              <div class="vpanel" style="margin-top:10px" v-if="rbFormMaxImages() > 0">
+                <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 {{ rbFormMaxImages() }} 张)</div>
+                <div class="ref-col">
+                  <span class="lb hud">参考图(第一张 = 首帧)</span>
+                  <div class="ref-strip">
+                    <div class="ref-item" v-for="(it, i) in rb.form.refImages" :key="'i'+i">
+                      <img v-if="it.url" :src="it.url" alt="">
+                      <div v-else class="ref-ph"><span class="spin"></span></div>
+                      <button class="ref-x" @click="rbFormRemoveAsset('image', i)" title="移除">✕</button>
+                      <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                    </div>
+                    <button class="ref-add" v-if="rb.form.refImages.length < rbFormMaxImages()" @click="rbFormPickImages">
+                      <x-ico n="plus" :s="20"></x-ico>
+                      <span class="plus-t">添加参考图</span>
+                    </button>
+                  </div>
                 </div>
-                <div class="ref-strip" style="margin-top:8px">
-                  <div class="ref-item" v-for="(it, i) in rb.form.refImages" :key="'i'+i">
-                    <img v-if="it.url" :src="it.url" alt="">
-                    <div v-else class="ref-ph"><span class="spin"></span></div>
-                    <button class="ref-x" @click="rbFormRemoveAsset('image', i)" title="移除">✕</button>
-                    <div class="ref-nm" :title="it.name">{{ it.name }}</div>
-                  </div>
-                  <div class="ref-item" v-for="(it, i) in rb.form.refVideos" :key="'v'+i">
-                    <div class="ref-ph"><span class="rb-fic">视</span></div>
-                    <button class="ref-x" @click="rbFormRemoveAsset('video', i)" title="移除">✕</button>
-                    <div class="ref-nm" :title="it.name">{{ it.name }}</div>
-                  </div>
-                  <div class="ref-item" v-for="(it, i) in rb.form.refAudios" :key="'a'+i">
-                    <div class="ref-ph"><span class="rb-fic">音</span></div>
-                    <button class="ref-x" @click="rbFormRemoveAsset('audio', i)" title="移除">✕</button>
-                    <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                <div class="vhint">PNG / JPG / WebP · 每张 ≤10MB · 第一张参考图作为视频首帧 · 提示词里用 <b>&lt;Picture 1&gt;</b> 引用第 1 张参考图。</div>
+              </div>
+
+              <div class="vpanel" style="margin-top:10px" v-if="rbFormMaxVideos() > 0">
+                <div class="vpanel-t"><x-ico n="film" :s="14"></x-ico>参考视频(可选 · 最多 {{ rbFormMaxVideos() }} 段)</div>
+                <div class="ref-col">
+                  <span class="lb hud">参考视频(只参考它的动作与节奏)</span>
+                  <div class="ref-strip">
+                    <div class="ref-item" v-for="(it, i) in rb.form.refVideos" :key="'v'+i">
+                      <div class="ref-ph"><span class="rb-fic">视</span></div>
+                      <button class="ref-x" @click="rbFormRemoveAsset('video', i)" title="移除">✕</button>
+                      <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                    </div>
+                    <button class="ref-add" v-if="rb.form.refVideos.length < rbFormMaxVideos()" @click="rbFormPickVideos">
+                      <x-ico n="plus" :s="20"></x-ico>
+                      <span class="plus-t">添加参考视频</span>
+                    </button>
                   </div>
                 </div>
+                <div class="vhint">MP4 / WebM / MOV · 每段 ≤30MB · 提示词里用 <b>&lt;Video 1&gt;</b> 引用第 1 段参考视频。</div>
+              </div>
+
+              <div class="vpanel" style="margin-top:10px" v-if="rbFormMaxAudios() > 0">
+                <div class="vpanel-t"><x-ico n="music" :s="14"></x-ico>参考音频(可选 · 最多 {{ rbFormMaxAudios() }} 段)</div>
+                <div class="ref-col">
+                  <span class="lb hud">参考音频(只参考它的情绪与节奏)</span>
+                  <div class="ref-strip">
+                    <div class="ref-item" v-for="(it, i) in rb.form.refAudios" :key="'a'+i">
+                      <div class="ref-ph"><span class="rb-fic">音</span></div>
+                      <button class="ref-x" @click="rbFormRemoveAsset('audio', i)" title="移除">✕</button>
+                      <div class="ref-nm" :title="it.name">{{ it.name }}</div>
+                    </div>
+                    <button class="ref-add" v-if="rb.form.refAudios.length < rbFormMaxAudios()" @click="rbFormPickAudios">
+                      <x-ico n="plus" :s="20"></x-ico>
+                      <span class="plus-t">添加参考音频</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>&lt;Audio 1&gt;</b> 引用第 1 段参考音频。</div>
               </div>
 
               <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap">

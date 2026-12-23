@@ -69,6 +69,25 @@ def _task_account_name(task) -> str:
         return ''
 
 
+def _cancel_miss_text(client, tid) -> str:
+    """cancel_task 返回 False —— 分辨「已经结束了(不用取消)」与「还在跑但取消不掉」。
+
+    2026-12-23: 客户看到「取消未成功(可能已终态)」完全不知道发生了什么。
+      · 已经跑完/已经失败 → 「已结束(不用取消)」: 拿到成片后本来就该是这样, 属正常;
+      · 还在跑但取消不掉 → 「取消失败(还在跑)」: 这才是要客户关注的问题;
+      · 查不到状态      → 「状态未知」: 如实说不知道, 别猜。
+    """
+    try:
+        running = client.task_running_state(tid)
+    except Exception:  # noqa: BLE001
+        running = None
+    if running is True:
+        return '取消失败(任务还在跑, 没停掉)'
+    if running is False:
+        return '已结束(不用取消)'
+    return '取消未成功(状态未知, 可稍后在 RH 网页上确认)'
+
+
 def _drop_rh_task(client, task_id, task=None, reason='', account_name=''):
     """把 RH 上那条任务从任务列表里清掉(RH 每个号只留 ~10 条任务历史)。
 
@@ -91,7 +110,12 @@ def _drop_rh_task(client, task_id, task=None, reason='', account_name=''):
     # ① 取消: 还在跑的实例先停掉(取消失败不影响删除)
     try:
         cancelled = bool(client.cancel_task(tid))
-        cancel_txt = '取消成功' if cancelled else '取消未成功(可能已终态)'
+        if cancelled:
+            cancel_txt = '取消成功'
+        else:
+            # ★ 2026-12-23: 以前一律写「取消未成功(可能已终态)」→ 客户分不清
+            #   「早就跑完了(正常)」还是「还在跑但取消不掉(真有问题)」。分开写。
+            cancel_txt = _cancel_miss_text(client, tid)
     except Exception as e:  # noqa: BLE001
         cancelled = False
         cancel_txt = '取消异常(%s)' % str(e)[:80]
@@ -109,33 +133,72 @@ def _drop_rh_task(client, task_id, task=None, reason='', account_name=''):
     return ok
 
 
-# 已计入当日次数的 RH task_id(同一条任务只算一次)
-#   2026-12-22: 计数点从「拿到成片」挪到「**建单成功**」——
-#   哨兵失败会退分、客户端 0 消耗, 但 RH 风控看的是**建单频次**;
-#   原来失败的建单不计数 → 每日上限比 RH 实际频次松 → 更容易撞封号。
-_COUNTED_RH_TASKS = set()
+# 已计入当日次数的**本地任务号**(同一条任务只算一次)
+#   2026-12-23(客户口径): 「失败应该不算次数的, 现在把失败的记录算进去了」→
+#   计数点从「建单成功」挪回「**拿到成片**」。
+#   去重键也换了: 以前用 RH task_id, 现在用**本地任务号** ——
+#   同一条任务失败后队列会自动重试、换通道接着跑, 最后拿到成片时只算 1 次
+#   (不是重试几次算几次)。
+_COUNTED_TASKS = set()
 
 
-def _count_rh_task_once(api, account, platform: str = 'rh_cn', rh_task_id: str = '') -> bool:
-    """建单成功 → 当日次数 +1(失败也计数; 同一条任务只算一次)。
+def _count_task_once(api, account, platform: str = 'rh_cn', task_no: str = '') -> bool:
+    """拿到成片 → 当日次数 +1(**失败不算次数**; 同一条任务只算一次)。
 
-    这是「一个号每天只跑 N 次」的计数点: 2026-12-18 RH 因为建单太频繁把号封了
+    这是「一个号每天只跑 N 条」的计数点: 2026-12-18 RH 因为建单太频繁把号封了
     (登录返回 333「账号违反用户协议，已被限制登录」), 所以必须有硬上限。
     """
-    tid = str(rh_task_id or '').strip()
-    if not tid:
+    key = str(task_no or '').strip()
+    if not key:
         return False
-    if tid in _COUNTED_RH_TASKS:
+    if key in _COUNTED_TASKS:
         return False          # 同一条任务换通道接着跑(WS→API) → 不重复计
-    _COUNTED_RH_TASKS.add(tid)
-    if len(_COUNTED_RH_TASKS) > 2000:
-        _COUNTED_RH_TASKS.clear()
+    _COUNTED_TASKS.add(key)
+    if len(_COUNTED_TASKS) > 2000:
+        _COUNTED_TASKS.clear()
     try:
         mark_daily_use(api, account, platform)
+        log_fn('任务 #%s 成片已拿到 → 账号 %s 今日次数计 1 条(跑失败的不计)'
+               % (key, str((account or {}).get('account_name') or '')))
         return True
     except Exception as e:  # noqa: BLE001 记账失败不影响出片
         log_fn('每日用量记账失败(忽略): %r' % e)
         return False
+
+
+# 今日**建单**次数(只记不拦) —— 2026-12-23
+#   客户口径是「失败不算次数」, 但 RH 风控看的始终是**建单频次**。
+#   这个数单独记着: 超过客户自己设的上限时在日志里提醒一句, 但**不拦**
+#   (拦了客户会以为系统坏了, 而且客户既然改了口径就不该由系统替他决定)。
+_SUBMIT_COUNT = {}
+
+
+def _note_submit_once(account, platform: str = 'rh_cn', rh_task_id: str = '') -> int:
+    """建单成功 → 记一次「今日建单次数」(只记不拦, 供日志提醒)。"""
+    from .. import rb_guard as guard
+    name = str((account or {}).get('account_name') or '')
+    if not name:
+        return 0
+    try:
+        day = guard.today_str()
+    except Exception:  # noqa: BLE001
+        day = ''
+    key = (str(platform or 'rh_cn'), name, day)
+    try:
+        n = int(_SUBMIT_COUNT.get(key) or 0) + 1
+    except Exception:  # noqa: BLE001
+        return 0
+    _SUBMIT_COUNT[key] = n
+    if len(_SUBMIT_COUNT) > 500:
+        _SUBMIT_COUNT.clear()
+    try:
+        lim = int(guard.limit_of(account or {}) or 0)
+    except Exception:  # noqa: BLE001
+        lim = 0
+    if lim > 0 and n > lim:
+        log_fn('⚠ 账号 %s 今日已建单 %d 次(客户设的上限 %d 条)—— RH 风控看建单频次, '
+               '建议换个号或等额度恢复' % (name, n, lim))
+    return n
 
 
 def _mark_inflight(account_name, rh_task_id, task=None, save_params=None, label=''):
@@ -300,7 +363,8 @@ def run(task: dict, api, on_progress, save_params=None) -> dict:
     account, why = guard.pick_account(accounts, str(params.get('rb_account') or ''),
                                    platform=platform)
     if not account:
-        raise RuntimeError(why or '没有可用账号')
+        raise RuntimeError(why or ('%s 没有能用的账号(都被封了/都在跑别的任务/今天已经跑满)'
+                                   % PLATFORM_CN.get(platform, platform)))
     account_name = str(account.get('account_name') or '')
     token = str(account.get('token') or '')
     if not token:
@@ -488,8 +552,8 @@ def _run_with_account(task, api, on_progress, save_params, platform, token,
         # 登记在途任务(还没拿到视频就算进行中, 超过 1 小时判失败)
         _mark_inflight(str((account or {}).get('account_name') or ''), task_id,
                        task, save_params, label)
-        # ★ 建单成功 → 当日次数 +1(RH 建单太频繁会封号; 失败也计数)
-        _count_rh_task_once(api, account, platform, task_id)
+        # ★ 建单成功 → 只记「今日建单次数」(当日次数改成拿到成片才计)
+        _note_submit_once(account, platform, task_id)
 
     # ── 4. 轮询到终态 ──
     t0 = time.time()
@@ -525,6 +589,8 @@ def _run_with_account(task, api, on_progress, save_params, platform, token,
     final = os.path.join(dest_dir, name)
     local, size = download_file(url, final, DL_TIMEOUT_S)
     log_fn('任务 #%s 成片已下载: %s (%.1fMB)' % (task['id'], local, size / 1048576.0))
+    # ★ 拿到成片 → 当日次数 +1(2026-12-23 客户口径: 跑失败的不占次数)
+    _count_task_once(api, account, platform, task['id'])
     # 拿到视频 → 把 RH 上那条任务删掉(RH 每号只留 ~10 条历史, 留着建不了单)
     _drop_rh_task(client, task_id, task, '已拿到成片')
     return {'ok': True, 'type': 'ai_rb', 'files': [local], 'files_wm': [],
@@ -916,8 +982,8 @@ def _run_web_workflow_body(task, api, on_progress, platform, token, params, acco
         # 登记在途任务(还没拿到视频就算进行中, 超过 1 小时判失败)
         _mark_inflight(str((account or {}).get('account_name') or ''), task_id,
                        task, save_params, label)
-        # ★ 建单成功 → 当日次数 +1(失败也计数)
-        _count_rh_task_once(api, account, platform, task_id)
+        # ★ 建单成功 → 只记「今日建单次数」(当日次数改成拿到成片才计)
+        _note_submit_once(account, platform, task_id)
 
     # ⑤ 轮询(网页通道用 /task/list) + 回传取片
     before = None
@@ -1016,6 +1082,8 @@ def _run_web_workflow_body(task, api, on_progress, platform, token, params, acco
     else:
         local, size = download_file(url, os.path.join(dest_dir, name))
     log_fn('任务 #%s 成片已下载: %s (%.1fMB)' % (task['id'], local, size / 1048576.0))
+    # ★ 拿到成片 → 当日次数 +1(2026-12-23 客户口径: 跑失败的不占次数)
+    _count_task_once(api, account, platform, task['id'])
     is_img = not name.lower().endswith('.mp4')
     return {'ok': True, 'type': 'ai_rb', 'files': [local], 'files_wm': [],
             'videos': [] if is_img else [url], 'images': [url] if is_img else [],
@@ -1231,12 +1299,13 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
             # 登记在途任务(建单成功 → 拿到视频之间算进行中, 超过 1 小时判失败)
             _mark_inflight(str((account or {}).get('account_name') or ''),
                            str(ws_result.get('task_id') or ''), task, save_params, label)
-            # ★ 建单成功 → 当日次数 +1(失败也计数; RH 风控看建单频次)
-            _count_rh_task_once(api, account, platform,
-                                str(ws_result.get('task_id') or ''))
+            # ★ 建单成功 → 只记「今日建单次数」(当日次数改成拿到成片才计)
+            _note_submit_once(account, platform,
+                              str(ws_result.get('task_id') or ''))
         if ws_result and ws_result.get('files'):
             got = ws_result['files'][0]
-            # (当日次数在**建单成功**那一刻就记了 —— 见 _count_rh_task_once)
+            # ★ 拿到成片 → 当日次数 +1(2026-12-23 客户口径: 跑失败的不占次数)
+            _count_task_once(api, account, platform, task['id'])
             # 拿到视频 → 把 RH 上那条任务**删掉**(不只是取消):
             #   RH 每个号只留 ~10 条任务历史, 留着迟早撞 CREATE_MAX_TASKS_LIMIT 建不了单
             _drop_rh_task(client, str(ws_result.get('task_id') or ''), task, '已拿到成片')
@@ -1277,12 +1346,13 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
         if web and web.get('task_id'):
             _mark_inflight(str((account or {}).get('account_name') or ''),
                            str(web.get('task_id') or ''), task, save_params, label)
-            # ★ 建单成功 → 当日次数 +1(失败也计数)
-            _count_rh_task_once(api, account, platform, str(web.get('task_id') or ''))
+            # ★ 建单成功 → 只记「今日建单次数」(当日次数改成拿到成片才计)
+            _note_submit_once(account, platform, str(web.get('task_id') or ''))
         if web:
             if web.get('files'):
                 got = web['files'][0]
-                # (当日次数在**建单成功**那一刻就记了 —— 见 _count_rh_task_once)
+                # ★ 拿到成片 → 当日次数 +1(2026-12-23 客户口径: 跑失败的不占次数)
+                _count_task_once(api, account, platform, task['id'])
                 # 拿到视频 → 把 RH 上那条任务**删掉**(不只是取消):
                 #   RH 每个号只留 ~10 条任务历史, 留着迟早撞 CREATE_MAX_TASKS_LIMIT 建不了单
                 _drop_rh_task(client, str(web.get('task_id') or ''), task, '已拿到成片')
@@ -1985,14 +2055,16 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
     on_progress('读取vip额度…')
     ranked = _free_pick(accounts, cfg, platform)
     if not ranked:
-        raise RuntimeError('没有可用账号(登录态都失效了), 请重新登录 %s 账号'
-                           % PLATFORM_CN.get(platform, platform))
+        raise RuntimeError('%s 没有能用的账号(登录态都失效了), 请到「%s」页重新登录'
+                           % (PLATFORM_CN.get(platform, platform),
+                              PLATFORM_PAGE_CN.get(platform, 'RB国内版账号')))
     # 2026-12-18: 账号治理 —— UI 表单固定走vip通道(rb_free=1), 所以治理必须在这里做,
     #   否则「每日次数上限 / 封号 / 单号单任务」在这条真机通道上形同虚设。
     #   指定了账号 → 就用它; 没指定(自动) → 挑没被封 / 没超次数 / 没在跑的号。
     ranked, gov_why = _free_govern(ranked, str(params.get('rb_account') or '').strip())
     if not ranked:
-        raise RuntimeError(gov_why or '没有可用账号')
+        raise RuntimeError(gov_why or ('%s 没有能用的账号(全被封了/都在跑别的任务/今天已经跑满)'
+                                       % PLATFORM_CN.get(platform, platform)))
     _free_report_quota(api, [
         {k: v for k, v in snap.items() if not k.startswith('_')}
         for snap, _ in ranked
@@ -2195,11 +2267,18 @@ def run_free(task: dict, api, on_progress, save_params=None) -> dict:
             #   不撤的话这个号会被「在途超时清扫」误判成卡死, 凭空判失败。
             guard.clear_inflight(account_name)
 
-    log_fn('vip通道: 所有账号的vip额度都用尽了(%d 个号)' % len(ranked))
-    # ★ 把最后一个失败原因带出来(以前 errors 空了就只剩「没有可用账号」→ 真因被盖掉)
-    raise RuntimeError('vip通道跑不通: ' + ('; '.join(errors) if errors
-                                          else ('没有可用账号: ' + last_err if last_err
-                                                else '没有可用账号(具体原因看日志里上一条失败)')))
+    log_fn('[RB诊断]%s 免费额度通道: %d 个账号都试过了, 都没拿到成片'
+           % (platform_short(platform), len(ranked)))
+    # ★ 2026-12-23: 错误文案改成客户看得懂的。
+    #   以前是「vip通道跑不通: 没有可用账号」—— 客户完全不知道发生了什么、该干嘛。
+    #   现在: 说清楚「试了几个号都没成片」+ 把最后一次的真实原因带出来 + 给下一步动作。
+    detail = '; '.join(errors) if errors else (last_err or '')
+    raise RuntimeError(
+        'RB免费额度通道没跑通: %d 个账号都试过了, 都没拿到成片%s'
+        % (len(ranked),
+           ('。最后一次失败原因: ' + detail[:300]) if detail
+           else '。多半是赠送桶/免费视频额度不够, 或这个号被 RH 风控了 —— '
+                '请到账号页点「刷新额度」看余额, 或换个号、等额度恢复'))
 
 
 def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id,
@@ -2272,8 +2351,8 @@ def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id,
         task_id = str(committed.get('task_id') or '')
         if not task_id:
             raise RuntimeError('提交没拿到 taskId')
-        # ★ 建单成功 → 当日次数 +1(与其它通道同口径: 失败也计数)
-        _count_rh_task_once(api, account, platform, task_id)
+        # ★ 建单成功 → 只记「今日建单次数」(当日次数改成拿到成片才计)
+        _note_submit_once(account, platform, task_id)
         points_used = float(committed.get('rh_amount') or points_used or 0)
         if save_params:
             try:
@@ -2315,6 +2394,8 @@ def _run_free_sku(task, api, on_progress, client, account, cfg, sku_model_id,
         os.makedirs(dest_dir, exist_ok=True)
     final = os.path.join(dest_dir, os.path.basename(url.split('?')[0]) or ('rb_free_%s.mp4' % task_id))
     local, _size = download_file(url, final, DL_TIMEOUT_S)
+    # ★ 拿到成片 → 当日次数 +1(2026-12-23 客户口径: 跑失败的不占次数)
+    _count_task_once(api, account, platform, task['id'])
     # 拿到视频 → 删掉 RH 上那条任务(RH 每号只留 ~10 条, 留着建不了单)
     _drop_rh_task(client, task_id, task, '已拿到成片')
     try:
