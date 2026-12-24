@@ -6403,7 +6403,9 @@
                 <button class="lnk" @click="loadPowerSummary(true)"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
               </span>
             </div>
-            <div class="vhint" style="margin:0 0 8px" v-if="power.price_source_text">
+            <!-- 2026-12-24(第四十八批): 这段说明改成常驻 —— 跟随总后台时价格来源 chip
+                 消失了, 但「这张表就是你实际会扣的价」这句还是要让客户看见。 -->
+            <div class="vhint" style="margin:0 0 8px">
               这张表就是<b>你实际会扣的价</b>(与代理后台设置完全一致)。代理改完价, 点右上角「刷新」立即生效, 不用重启软件。
             </div>
             <div class="tbl" v-if="(power.types || []).length">
@@ -6431,14 +6433,15 @@
               </span>
             </div>
             <div class="tbl" v-if="(xcdhSub.plans || []).length">
-              <div class="tbl-row tbl-hd" style="grid-template-columns: 1.5fr .8fr 1fr 1.6fr">
-                <span>套餐</span><span>天数</span><span>价格</span><span>说明</span>
+              <!-- 2026-12-24(第四十八批): 「说明」列(总后台统一价 / 你的代理专属价)整列去掉,
+                   表格改成 3 列(套餐 / 天数 / 价格) —— 这个价客户只需要知道是多少。 -->
+              <div class="tbl-row tbl-hd" style="grid-template-columns: 1.5fr .8fr 1fr">
+                <span>套餐</span><span>天数</span><span>价格</span>
               </div>
-              <div v-for="pl in xcdhSub.plans" :key="pl.id" class="tbl-row" style="grid-template-columns: 1.5fr .8fr 1fr 1.6fr">
+              <div v-for="pl in xcdhSub.plans" :key="pl.id" class="tbl-row" style="grid-template-columns: 1.5fr .8fr 1fr">
                 <span class="c strong">{{ pl.label || (pl.days + ' 天') }}</span>
                 <span class="c">{{ pl.days }} 天</span>
                 <span class="c acc mono">{{ pl.price }} 算力</span>
-                <span class="c dim">{{ pl.global ? '总后台统一价' : '你的代理专属价' }}</span>
               </div>
             </div>
             <div class="tbl-empty" v-else>{{ xcdhSub.loaded ? '你的代理暂未配置无限量专区套餐, 请联系代理' : '加载中…' }}</div>
