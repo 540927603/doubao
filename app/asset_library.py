@@ -26,7 +26,8 @@ MAX_PROMPT = 600
 KINDS = ('role', 'scene', 'prop')
 KIND_CN = {'role': '角色', 'scene': '场景', 'prop': '道具'}
 # 来源标记: manual 手工 / sb 项目资产收藏 / charsheet 定妆照 / local 本地导入
-SOURCES = ('manual', 'sb', 'charsheet', 'local')
+#   / md 漫剧工作台资产收藏(2026-12-25 第五十批, 由 md_lib_sync.py 写入)
+SOURCES = ('manual', 'sb', 'charsheet', 'local', 'md')
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS lib_assets (

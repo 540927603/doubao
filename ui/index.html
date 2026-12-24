@@ -1007,6 +1007,61 @@
     border: 1px solid var(--line); background: var(--panel, #1b1f27);
   }
   .rb-prev-bd { padding: 14px; }
+
+  /* ── 带货/探店短剧 第二代(2026-12-25): 单页三步流 + 队列 + 结果卡 + 历史 ── */
+  .dsd2-top { margin-bottom: 12px; }
+  .dsd2-kindbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .dsd2-kindname { font-size: 15px; font-weight: 800; color: var(--text); }
+  .dsd2-kindhint { font-size: 11.5px; }
+  .dsd2-steps { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .dsd2-step { flex: 1 1 160px; display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+               border: 1px solid var(--line-soft); border-radius: 10px; cursor: pointer; }
+  .dsd2-step .n { width: 20px; height: 20px; border-radius: 50%; font-size: 11px; font-weight: 800;
+                  display: inline-flex; align-items: center; justify-content: center;
+                  background: rgba(255,255,255,.06); color: var(--muted); flex: 0 0 auto; }
+  .dsd2-step .t { font-size: 12.5px; font-weight: 750; color: var(--text); }
+  .dsd2-step .d { font-size: 10.5px; color: var(--muted); }
+  .dsd2-step.on { border-color: rgba(0,229,192,.6); background: rgba(0,229,192,.08); }
+  .dsd2-step.on .n { background: rgba(0,229,192,.22); color: #7df0c8; }
+  .dsd2-step.done .n { background: rgba(0,229,192,.4); color: #06110f; }
+  .dsd2-empty { padding: 14px; border: 1px dashed var(--line-soft); border-radius: 12px;
+                font-size: 12px; color: var(--muted); line-height: 1.85; }
+  .dsd2-queue { margin-top: 14px; border: 1px solid var(--line-soft); border-radius: 14px; padding: 12px 14px; }
+  .dsd2-qhd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .dsd2-qhd .t { font-size: 12.5px; font-weight: 800; color: var(--text); display: inline-flex;
+                 align-items: center; gap: 6px; }
+  .dsd2-bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,.07);
+              overflow: hidden; margin: 9px 0 4px; }
+  .dsd2-bar > i { display: block; height: 100%; background: rgba(0,229,192,.65); transition: width .2s; }
+  .dsd2-qrow { display: flex; align-items: center; gap: 10px; padding: 8px 0;
+               border-top: 1px solid var(--line-soft); }
+  .dsd2-qrow:first-of-type { border-top: none; }
+  .dsd2-qthumb { width: 42px; height: 42px; border-radius: 8px; object-fit: cover;
+                 background: rgba(255,255,255,.05); flex: 0 0 auto; }
+  .dsd2-qph { display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+  .dsd2-qname { font-size: 12.5px; font-weight: 700; color: var(--text);
+                display: inline-flex; align-items: center; gap: 8px; }
+  .dsd2-qmsg { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .dsd2-qerr { font-size: 11.5px; color: #fca5a5; margin-top: 2px; }
+  .dsd2-st { font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+             background: rgba(255,255,255,.07); color: var(--muted); }
+  .dsd2-st.pending { background: rgba(255,255,255,.07); color: var(--muted); }
+  .dsd2-st.running { background: rgba(56,189,248,.18); color: #7dd3fc; }
+  .dsd2-st.done { background: rgba(0,229,192,.18); color: #7df0c8; }
+  .dsd2-st.failed { background: rgba(248,113,113,.18); color: #fca5a5; }
+  .dsd2-st.canceled { background: rgba(255,255,255,.05); color: var(--muted2); }
+  .dsd2-results { display: grid; gap: 14px; }
+  .dsd2-card { border: 1px solid var(--line-soft); border-radius: 14px; padding: 12px 14px; }
+  .dsd2-cardhd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .dsd2-points { margin-top: 10px; padding: 9px 11px; border-radius: 10px; font-size: 12px;
+                 line-height: 1.8; color: var(--text); background: rgba(255,255,255,.035);
+                 white-space: pre-wrap; word-break: break-word; }
+  .dsd2-applyrow { margin-top: 10px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+  .dsd2-hist { margin-top: 16px; border: 1px solid var(--line-soft); border-radius: 14px; padding: 12px 14px; }
+  .dsd2-histrow { display: flex; align-items: center; gap: 10px; padding: 8px 0; flex-wrap: wrap;
+                  border-top: 1px solid var(--line-soft); }
+  .dsd2-histrow:first-of-type { border-top: none; }
+  .dsd2-histopen { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
 </style>
 <link rel="stylesheet" href="vendor/t15-drama.css">
 </head>
@@ -1354,6 +1409,111 @@
               </div>
             </div>
             <div class="tbl-empty" v-else>暂无账号<br>先「浏览器登录」或「导入 Cookie」添加第一个豆包账号</div>
+          </div>
+        </div>
+
+        <!-- 页: 视频反推剧本(2026-12-25 第五十批): 本地视频 → 压缩上传 → 多模态模型反推剧本
+             流程: preparing → probing → compressing → uploading → 模型调用 → 完成
+             运行中进度在页面内联显示(不锁客户端), 可切走继续用; 完成后有桌面通知 -->
+        <div v-else-if="page==='vrev'" class="page">
+          <div class="panel panel-pad mb12">
+            <div class="panel-hd"><span class="t">视频反推剧本</span>
+              <span class="sub">选一条本地视频 → 自动压缩上传 → AI 反推出可拍摄的中文剧本 · {{ vrevFee() }}</span>
+            </div>
+            <!-- 模型选择(后台可配的模型列表) -->
+            <label class="field" v-if="vrev.cfg && vrev.cfg.models && vrev.cfg.models.length">
+              <span class="lb">反推模型 <i class="opt">后台可配; 走服务端中转, 客户端不持有密钥</i></span>
+              <x-select v-model="vrev.model" :options="vrevModelOptions"></x-select>
+            </label>
+            <!-- 已选视频: 时长/分辨率/大小 + 开始反推 -->
+            <div class="rkx-picked mt12" v-if="vrev.file">
+              <div class="rkx-video-ic"><x-ico n="film" :s="19"></x-ico></div>
+              <div class="rkx-video-meta">
+                <div class="nm" :title="vrev.file.name">{{ vrev.file.name }}</div>
+                <div class="sub">
+                  {{ vrevFmtSize(vrev.file.size) }} · {{ vrevFmtDur(vrev.file.duration) }}
+                  · {{ vrev.file.width }}×{{ vrev.file.height }}
+                </div>
+              </div>
+              <span class="spacer"></span>
+              <button class="btn primary" :disabled="vrev.running" @click="vrevRun" title="正在反推中(可点「取消」中断)">
+                <x-ico n="play" :s="15"></x-ico>开始反推
+                <span class="btn-fee fee-pow lg">{{ vrevFee() }}</span>
+              </button>
+              <button class="lnk" :disabled="vrev.running" @click="vrevPickVideo" title="正在反推中, 结束后才能换视频">重新选择视频</button>
+            </div>
+            <!-- 未选视频: 大投放区 -->
+            <div class="rkx-drop mt12" :class="{busy: vrev.running}" v-else @click="vrevPickVideo">
+              <span class="di"><x-ico n="film" :s="30"></x-ico></span>
+              <div class="dt">点击选择视频</div>
+              <div class="dd">支持 mp4/mov/avi/mkv/webm, 单条 ≤ 50MB · 压缩(长边 480 / 15fps / 前 12 秒 / ≤700KB)后上传反推
+                <span class="btn-fee fee-pow lg">{{ vrevFee() }}</span>
+              </div>
+            </div>
+            <!-- 运行中: 页面内联进度(不锁客户端, 可切走继续用) -->
+            <div class="vrev-run mt12" v-if="vrev.running">
+              <div class="row">
+                <span class="chip run"><span class="d"></span>{{ vrevStageText() }}</span>
+                <span class="spacer"></span>
+                <button class="btn sm danger" @click="vrevCancel">取消</button>
+              </div>
+              <div class="pbar lk-pbar mt8"><i :style="{ width: (vrev.pct || 0) + '%' }"></i></div>
+              <div class="vhint mt8">{{ vrev.msg || '处理中…' }} · {{ vrev.pct || 0 }}%
+                <span class="dim">(可切到别的页面继续用, 本页进度不会断)</span>
+              </div>
+            </div>
+            <div class="vhint mt8" v-else-if="vrev.stage==='failed' && vrev.err">
+              <span class="chip bad"><span class="d"></span>反推失败</span> {{ vrev.err }}
+            </div>
+          </div>
+
+          <!-- 结果区: 反推出的剧本(可编辑) -->
+          <div class="panel panel-pad mb12" v-if="vrev.result || vrev.editId">
+            <div class="panel-hd"><span class="t">反推剧本</span>
+              <span class="sub" v-if="vrev.editId">正在编辑记录 #{{ vrev.editId }} · 改完点「保存修改」</span>
+              <span class="sub" v-else>可直接编辑后保存/复制</span>
+              <span class="right">
+                <template v-if="vrev.editId">
+                  <button class="btn sm primary" @click="vrevHistSave">保存修改</button>
+                  <button class="btn sm" @click="vrevHistCancelEdit">取消编辑</button>
+                </template>
+                <template v-else>
+                  <button class="btn sm" @click="vrevSaveScript">保存到剧本/工作台</button>
+                  <button class="btn sm" @click="vrevCopy">复制</button>
+                  <button class="btn sm" @click="vrevAgain">再跑一次</button>
+                </template>
+              </span>
+            </div>
+            <textarea class="inp vrev-text mt8" v-model="vrev.result" rows="18"
+                      placeholder="反推出的剧本会出现在这里(可编辑)"></textarea>
+          </div>
+
+          <!-- 反推记录: 时间/文件名/状态/操作, 可改可删可清空 -->
+          <div class="panel panel-pad">
+            <div class="panel-hd"><span class="t">反推记录</span>
+              <span class="right">
+                <span class="chip violet" v-if="vrev.hist.length"><span class="d"></span>{{ vrev.hist.length }} 条</span>
+                <button class="lnk" @click="vrevHistory"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
+                <button class="lnk danger" :disabled="!vrev.hist.length" @click="vrevHistClear" title="清空全部反推记录(没有记录时不可点)">清空</button>
+              </span>
+            </div>
+            <div class="tbl-empty" v-if="vrev.histLoading">加载中…</div>
+            <div class="tbl-empty" v-else-if="!vrev.hist.length">暂无反推记录 · 反推完成一次后会自动进这里</div>
+            <div class="tbl" v-else>
+              <div class="tbl-row tbl-hd" style="grid-template-columns: 1.5fr 1.4fr .8fr 1.4fr">
+                <span>时间</span><span>文件名</span><span>状态</span><span style="text-align:right">操作</span>
+              </div>
+              <div class="tbl-row" style="grid-template-columns: 1.5fr 1.4fr .8fr 1.4fr"
+                   v-for="rec in vrev.hist" :key="rec.id">
+                <span class="c dim">{{ rec.created_at || rec.createdAt }}</span>
+                <span class="c strong" :title="rec.file_name || rec.fileName">{{ rec.file_name || rec.fileName || '未命名' }}</span>
+                <span><span class="chip" :class="rec.status==='done' ? 'ok' : 'bad'"><span class="d"></span>{{ rec.status==='done' ? '成功' : '失败' }}</span></span>
+                <span class="c acts" style="text-align:right">
+                  <button class="lnk" @click="vrevHistOpen(rec)">编辑</button>
+                  <button class="lnk danger" @click="vrevHistDel(rec)">删除</button>
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -2131,7 +2291,7 @@
             </template>
 
             <!-- 云端Seedance 2.5 配置(2026-11-30): 同云端视频中转 seedance2.5 族特惠版
-                 走 ai_h3s25 队列服务器中转(不占豆包账号), **按秒计费** 0.36 算力/秒, 时长 4~15 秒可选 -->
+                 走 ai_h3s25 队列服务器中转(不占豆包账号), **按秒计费** 0.16 算力/秒, 时长 4~15 秒可选 -->
             <template v-if="page==='ai_h3s25'">
               <div class="vrow mt12">
                 <div class="vf"><span class="lb hud">画面比例</span>
@@ -3498,6 +3658,50 @@
             </div>
           </div>
 
+          <!-- 正在运行中的任务(2026-12-25 · P50-RKJOB): 后台复刻任务列表, 常驻在复刻页下方
+               进度经 rkx_job_event 实时推送 + 兜底轮询; 成功后点「使用」选引擎直接走完 -->
+          <div class="panel panel-pad mb12">
+            <div class="panel-hd"><span class="t">正在运行中的任务</span>
+              <span class="right">
+                <span class="chip run" v-if="rkxJobActive"><span class="d"></span>{{ rkxJobRunningCount }} 个执行中</span>
+                <button class="lnk" @click="rkxJobList"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
+              </span>
+            </div>
+            <div class="hint" style="margin:6px 0 2px">
+              后台执行, 前台不卡页面 · 同时最多 3 个任务, 其余排队 ·
+              服务端限流 30 次/小时(拆解按次计费, 超限会提示稍后再试)
+            </div>
+            <div class="tbl-empty" v-if="rkx.jobLoading">加载中…</div>
+            <div class="tbl-empty" v-else-if="!rkx.jobs.length">暂无后台任务 · 选一条爆款视频即会转入后台队列</div>
+            <div v-else class="rkx-list">
+              <div class="rkx-job" v-for="j in rkx.jobs" :key="j.id">
+                <div class="rkx-item">
+                  <div class="rkx-item-thumb"><span class="ph"><x-ico n="wand" :s="20"></x-ico></span></div>
+                  <div class="rkx-item-main">
+                    <div class="l1">
+                      <span class="nm" :title="j.name">{{ j.name || ('复刻任务 #' + j.id) }}</span>
+                      <span class="chip" :class="rkxJobStatus(j.status).cls"><span class="d"></span>{{ rkxJobStatus(j.status).txt }}</span>
+                      <span v-if="j.attempt > 1" class="chip">重试×{{ j.attempt - 1 }}</span>
+                    </div>
+                    <div class="l2">
+                      <span>{{ j.stage || '排队中' }}</span>
+                      <span>已用 {{ rkxJobElapsed(j) }}</span>
+                      <span v-if="j.status==='queued' || j.status==='running'">进度 {{ j.progress || 0 }}%</span>
+                      <span v-else-if="j.error" class="rkx-err" :title="j.error">{{ j.error }}</span>
+                    </div>
+                    <div class="pbar" v-if="j.status==='running'"><i :style="{ width: (j.progress || 0) + '%' }"></i></div>
+                  </div>
+                  <span class="spacer"></span>
+                  <div class="rkx-item-acts">
+                    <button v-if="j.status==='succeeded'" class="lnk ok" @click.stop="rkxJobUse(j)">使用</button>
+                    <button v-if="j.status==='queued' || j.status==='running'" class="lnk danger" @click.stop="rkxJobCancel(j)">取消</button>
+                    <button v-if="j.status==='failed' || j.status==='canceled'" class="lnk" @click.stop="rkxJobRetry(j)">重试</button>
+                    <button v-if="j.status!=='queued' && j.status!=='running'" class="lnk danger" @click.stop="rkxJobDelete(j)">删除</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
           <!-- 复刻记录: 提交后自动进列表(成功/失败状态), 「使用」弹窗复用 -->
           <div class="panel panel-pad">
             <div class="panel-hd"><span class="t">复刻记录</span>
@@ -5651,9 +5855,13 @@
               <button class="seg-i" :class="{on: manga.tab==='works'}" @click="manga.tab='works'; mnWorks()">🎬 已转成的作品</button>
               <button class="seg-i" :class="{on: manga.tab==='lib'}" @click="manga.tab='lib'; mnLibEnter()">🗂 角色场景道具</button>
             </div>
+            <!-- 2026-12-25(第五十批): 漫剧工作台已拆成独立顶级菜单「短剧/漫剧工作台」——
+                 本页只管"写剧本 / 已转成的作品 / 资产库", 整剧流水线(资产图 → 分镜 →
+                 逐镜视频 → 拼接)一律在新菜单里做, 别让客户在两个菜单里找同一件事。 -->
+            <div class="vhint mt8">要做「按剧本整理所有资产图 → 拆分镜 → 逐镜生视频 → 拼接成片」, 到左侧顶级菜单<b>「短剧/漫剧工作台」</b>。</div>
             <!-- 「现在该做什么」(2026-12-21 第八批): 原来 7 张卡横排在页首, 份量比任何实际按钮都重,
                  客户得自己扫一遍判断下一步该点哪。这里直接给结论 + 一个直达按钮。 -->
-            <div class="mn-cur" v-if="manga.tab!=='lib'" :class="'st-' + mnFlowSteps().cur.state">
+            <div class="mn-cur" v-if="manga.tab==='novel'||manga.tab==='works'" :class="'st-' + mnFlowSteps().cur.state">
               <div class="mn-cur-hd">
                 <span class="mn-cur-tag">现在该做</span>
                 <span class="mn-cur-no">第 {{ mnFlowSteps().cur.no }} / {{ mnFlowSteps().cur.total }} 步</span>
@@ -5672,7 +5880,7 @@
             <!-- 两个阶段面板(替代原来 7 张横排卡): 阶段①写剧本 3 步 / 阶段②做分镜成片 4 步。
                  每步一行: 这步干嘛 / 收不收钱 / 现在到哪 / 点了去哪。
                  状态全部来自真实数据(小说/大纲/章节/作品/分镜), 不写死。 -->
-            <div class="mn-flow" v-if="manga.tab!=='lib'">
+            <div class="mn-flow" v-if="manga.tab==='novel'||manga.tab==='works'">
               <div class="mn-stage" v-for="st in mnFlowSteps().stages" :key="st.key">
                 <div class="mn-stage-hd">
                   <span class="mn-stage-no">{{ st.no }}</span>
@@ -5698,11 +5906,11 @@
                 </div>
               </div>
             </div>
-            <div class="mn-lib-note" v-else>
+            <div class="mn-lib-note" v-if="manga.tab==='lib'">
               <b>这里是「角色场景道具」</b> —— 存角色 / 场景 / 道具, 跨作品复用(同一个角色可以在多条片子里用同一张形象图)。<br>
               它不是成片流程里的一步, 所以这里不显示流程条: 什么时候需要设形象, 什么时候来这里取。
             </div>
-            <div class="vhint mt8" style="line-height:1.8" v-if="manga.tab!=='lib'">
+            <div class="vhint mt8" style="line-height:1.8" v-if="manga.tab==='novel'||manga.tab==='works'">
               <b>怎么收费：</b>标着<b>免费</b>的完全不扣任何额度；标着<b>用豆包额度</b>的花你自己豆包号的额度（不扣服务器算力）；
               只有标着<b>扣算力</b>的（AI 分镜 / AI 绘图）才扣服务器余额。
             </div>
@@ -6146,71 +6354,310 @@
                 <span v-if="manga.libToProjSaving" class="spin"></span>{{ manga.libToProjSaving ? '导入中…' : '导入 ' + mnLibSelCount() + ' 条' }}</button>
             </template>
           </x-modal>
+
         </div>
 
         <!-- 页: 视频模板库(2026-11-12): 短视频带货剧情模板 → 换商品名 → 一键填豆包视频页;
              复用现有豆包视频链路建单(计费/下载全不变), 封面/演示视频为外部远程直链 -->
         <!-- ═══ 短剧向导(2026-11-25, 竞品带货/探店短剧 3 步向导同源移植): dsd/tds 共用一套状态 ═══ -->
+        <!-- 页: 短剧/漫剧工作台(2026-12-25 第五十批): 独立顶级菜单, 从「短剧/漫剧制作」完全拆出 -->
+        <div v-else-if="page==='workbench'" class="page">
+          <!-- ═══ 短剧/漫剧工作台(2026-12-25 第五十批): 项目总览 + 四步流水线 ═══ -->
+          <template v-if="page==='workbench'">
+            <!-- 视图: 项目列表 -->
+            <template v-if="md.tab==='list'">
+              <div class="panel panel-pad">
+                <div class="panel-hd"><span class="t">短剧/漫剧工作台 · 项目总览</span>
+                  <span class="sub">主线: 先建短剧/漫剧 → 按剧本整理所有资产图 → 拆分镜 → 逐镜生视频 → 拼接成片</span>
+                  <span class="right">
+                    <button class="btn sm" @click="mdOverview()"><x-ico n="refresh" :s="14"></x-ico>刷新</button>
+                    <button class="btn" @click="mdCreateOpen('drama')"><x-ico n="plus" :s="15"></x-ico>新建短剧</button>
+                    <button class="btn primary" @click="mdCreateOpen('manga')"><x-ico n="plus" :s="15"></x-ico>新建漫剧</button>
+                  </span>
+                </div>
+                <div class="tbl-empty" v-if="md.loading">短剧/漫剧项目加载中…</div>
+                <div class="tbl-empty" v-else-if="!md.projects.length">还没有短剧/漫剧项目 —— 先点「新建短剧」或「新建漫剧」, 从小说 / 剧本文本开始
+                  <button class="btn" style="margin-left:10px" @click="mdCreateOpen('drama')"><x-ico n="plus" :s="14"></x-ico>新建短剧</button>
+                  <button class="btn primary" style="margin-left:8px" @click="mdCreateOpen('manga')"><x-ico n="plus" :s="14"></x-ico>新建漫剧</button></div>
+                <div v-else class="tbl" style="margin-top:8px">
+                  <div class="tbl-row tbl-hd" style="grid-template-columns: 40px 64px 1.4fr 118px 56px 120px 50px 140px 96px 1fr 160px">
+                    <span>#</span><span>类型</span><span>名称</span><span>创建时间</span><span>来源</span><span>风格</span><span>画幅</span><span>资产</span><span>镜头</span><span>状态</span><span style="text-align:right">操作</span>
+                  </div>
+                  <div class="tbl-row" v-for="p in md.projects" :key="p.id" style="grid-template-columns: 40px 64px 1.4fr 118px 56px 120px 50px 140px 96px 1fr 160px">
+                    <span>{{ p.id }}</span>
+                    <span><span class="chip" :class="mdKindCn(p) === '短剧' ? '' : 'gold'"><span class="d"></span>{{ mdKindCn(p) }}</span></span>
+                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="p.title">{{ p.title }}</span>
+                    <span class="dim">{{ fmtTime(p.created_at) }}</span>
+                    <span class="dim">{{ p.source_type === 'novel' ? '小说' : '剧本' }}</span>
+                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ mdStyleName(p.style_key) }}</span>
+                    <span class="dim">{{ p.ratio }}</span>
+                    <span class="dim">资产 {{ p.assets }}{{ p.assets_need_image ? ' · 缺图 ' + p.assets_need_image : '' }}</span>
+                    <span class="dim">出片 {{ p.shots_done }} / {{ p.shots }}</span>
+                    <span><span class="chip" :class="mdRunning(p.id).length ? 'run' : 'ok'"><span class="d"></span>{{
+                      mdRunning(p.id).length ? mdRunning(p.id).map(mdRunText).join(' · ') : '空闲' }}</span></span>
+                    <span style="text-align:right">
+                      <button class="btn sm primary" @click="mdOpen(p.id)">打开工作台</button>
+                      <button class="btn sm ghost" @click="mdProjectDel(p)">删除</button>
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div class="vhint mt8">主线走法: 第①步先把整部剧的角色/场景/道具归纳出来并补齐参考图(按剧本整理所有资产图); 第②步按固定 15 秒一镜把剧本拆成镜头;
+                第③步挑一个引擎把每个镜头生成 15 秒视频; 第④步本机 ffmpeg 免费拼接成片。<br>
+                随时点右上「全部停止」中断当前步骤, 已生成的产物不会丢。</div>
+            </template>
+            <!-- 视图: 项目工作台(四步卡片) -->
+            <template v-else-if="md.detail && md.detail.project">
+              <div class="panel panel-pad">
+                <div class="panel-hd"><span class="t">{{ md.detail.project.title }}</span>
+                  <span class="sub">{{ mdStyleName(md.detail.project.style_key) }} · {{ md.detail.project.ratio }} · 创建于 {{ fmtTime(md.detail.project.created_at) }}</span>
+                  <span class="right">
+                    <button class="btn sm ghost" @click="mdBack()"><x-ico n="chev" :s="13" style="transform:rotate(180deg)"></x-ico>返回列表</button>
+                    <button class="btn sm ghost" :disabled="md.busy" @click="mdStopAll()" title="中断当前正在跑的全部步骤(已生成的产物不会丢)"><x-ico n="x" :s="13"></x-ico>全部停止</button>
+                  </span>
+                </div>
+                <div class="vrow mt8">
+                  <div class="vf" style="min-width:200px"><span class="lb">漫剧名称</span>
+                    <input class="inp" v-model.trim="md.detail.project.title" maxlength="40"></div>
+                  <div class="vf" style="min-width:180px"><span class="lb">画风</span>
+                    <x-select v-model="md.detail.project.style_key" :options="mdStyles().map(s => ({ value: s.value, label: s.label }))"></x-select></div>
+                  <div class="vf" style="min-width:140px"><span class="lb">画幅</span>
+                    <x-select v-model="md.detail.project.ratio" :options="[{value:'9:16',label:'9:16 竖屏'},{value:'16:9',label:'16:9 横屏'}]"></x-select></div>
+                  <span class="vf" style="align-self:flex-end"><button class="btn sm" :disabled="md.busy" @click="mdProjectSave()" title="保存剧名 / 画风 / 画幅(只影响之后新生成的产物)">保存设置</button></span>
+                  <span class="chip ok" style="align-self:flex-end"><span class="d"></span>章节 {{ (md.detail.chapters || []).length }} · 资产 {{ (md.detail.assets || []).length }}</span>
+                </div>
+                <div class="vhint mt8" style="color:var(--warn-t)">改画风 / 画幅只影响之后新生成的资产图与分镜, 已生成产物不变。</div>
+              </div>
+
+              <!-- ── 第①步 全剧资产参考图 ── -->
+              <div class="panel panel-pad mt12">
+                <div class="panel-hd"><span class="t">第①步 · 全剧资产参考图</span>
+                  <span class="sub">从全部章节归纳角色 / 场景 / 道具, 再给每个资产生成形象参考图(分镜与逐镜生成都靠它保持一致)</span>
+                  <span class="right">
+                    <span class="chip" :class="mdAnyRun('assets') ? 'run' : 'ok'"><span class="d"></span>{{ mdAnyRun('assets') ? mdRunText('assets') + '中…' : '空闲' }}</span>
+                    <button class="btn sm ghost" v-if="mdAnyRun('assets')" @click="mdAssetsImgStop()"><x-ico n="x" :s="13"></x-ico>停止参考图</button>
+                    <button class="btn sm ghost" v-if="mdAnyRun('assets')" @click="mdAssetsStop()"><x-ico n="x" :s="13"></x-ico>停止归纳</button>
+                  </span>
+                </div>
+                <div class="vrow mt8">
+                  <div class="vf" style="min-width:200px"><span class="lb">资产归纳方式</span>
+                    <x-select v-model="md.assetMode" :options="[{value:'cloud',label:'服务端 AI(扣算力)'},{value:'doubao',label:'豆包会话(豆包额度)'}]"></x-select></div>
+                  <button class="btn primary" :disabled="md.busy || mdAnyRun('assets')" @click="mdAssetsStart()" title="按剧本归纳整部剧的角色 / 场景 / 道具(AI 归纳会扣算力)">AI 归纳全剧资产</button>
+                  <div class="vf" style="min-width:200px"><span class="lb">参考图引擎</span>
+                    <x-select v-model="md.assetImgEng" :options="[{value:'cloud',label:'AI绘图(扣算力)'},{value:'doubao',label:'豆包图片(豆包额度)'}]"></x-select></div>
+                  <button class="btn" :disabled="md.busy || mdAnyRun('assets') || !md.detail.assets.length" @click="mdAssetsImgStart()" title="给还没出参考图的资产生成形象图(扣算力)">生成缺失参考图</button>
+                  <button class="btn ghost" :disabled="md.busy || mdAnyRun('assets')" @click="mdLibSync()" title="把本剧的角色 / 场景 / 道具沉淀进「角色场景道具库」, 下一部剧直接复用">
+                    <span v-if="md.libSyncing" class="spin"></span>{{ md.libSyncing ? '同步中…' : '同步到角色场景道具库' }}</button>
+                </div>
+                <div class="vhint mt8">「同步到角色场景道具库」把本剧的角色/场景/道具沉淀进「④ 角色场景道具」, 下一部剧可直接复用, 不用重画。资产归纳 / 参考图出完后也会自动同步。</div>
+                <div class="vhint mt8" v-if="!(md.detail.assets || []).length">还没有资产 —— 先点「AI 归纳全剧资产」, 或分镜拆解时 AI 也会自动补充新资产。</div>
+                <template v-else>
+                  <div class="tbl mt8" v-for="kind in ['role','scene','prop']" :key="kind">
+                    <div class="tbl-row tbl-hd" style="grid-template-columns: 60px 1fr 1.4fr 90px 190px">
+                      <span>{{ mdAstCn(kind) }}</span><span>名称</span><span>外形 / 设定</span><span>参考图</span><span style="text-align:right">操作</span>
+                    </div>
+                    <div class="tbl-row" v-for="a in mdAssets(kind)" :key="a.id" style="grid-template-columns: 60px 1fr 1.4fr 90px 190px">
+                      <span class="dim">{{ a.id }}</span>
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="a.name">{{ a.name }}</span>
+                      <span class="dim" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="a.appearance">{{ a.appearance || '—' }}</span>
+                      <span><span class="chip" :class="mdAstImgStat(a).cls"><span class="d"></span>{{ mdAstImgStat(a).text }}</span></span>
+                      <span style="text-align:right">
+                        <button class="btn sm ghost" @click="mdAssetPick(a)">{{ a.image_path ? '换本地图' : '上传本地图' }}</button>
+                        <button class="btn sm ghost" @click="mdAssetNeedToggle(a)">{{ Number(a.need_image) ? '不需要图' : '需要图' }}</button>
+                      </span>
+                    </div>
+                  </div>
+                </template>
+              </div>
+
+              <!-- ── 第②步 固定15秒分镜 ── -->
+              <div class="panel panel-pad mt12">
+                <div class="panel-hd"><span class="t">第②步 · 固定15秒分镜</span>
+                  <span class="sub">按固定 15 秒一镜拆解剧本, 镜镜带收尾衔接, 逐批 AI 拆解</span>
+                  <span class="right">
+                    <span class="chip" :class="mdAnyRun('storyboard') ? 'run' : 'ok'"><span class="d"></span>{{ mdAnyRun('storyboard') ? '拆分镜中…' : '空闲' }}</span>
+                    <button class="btn sm ghost" v-if="mdAnyRun('storyboard')" @click="mdSbStop()">停止拆分镜</button>
+                  </span>
+                </div>
+                <div class="vrow mt8">
+                  <div class="vf" style="min-width:200px"><span class="lb">拆解方式</span>
+                    <x-select v-model="md.sbMode" :options="[{value:'cloud',label:'服务端 AI(扣算力)'},{value:'doubao',label:'豆包会话(豆包额度)'}]"></x-select></div>
+                  <button class="btn primary" :disabled="md.busy || mdAnyRun('storyboard')" @click="mdSbStart()" title="按固定 15 秒一镜把剧本拆成镜头(扣算力)">AI 拆分镜</button>
+                  <button class="btn ghost" :disabled="md.busy || mdAnyRun('storyboard') || !(md.detail.batches||[]).length" @click="mdSbReset()" title="清掉已有分镜重新拆(已经生成的视频不受影响)">重置分镜</button>
+                </div>
+                <div class="tbl mt8" v-if="(md.detail.batches||[]).length">
+                  <div class="tbl-row tbl-hd" style="grid-template-columns: 76px 1.6fr 92px 70px 1fr">
+                    <span>批次</span><span>内容预览</span><span>状态</span><span>出镜</span><span>说明</span>
+                  </div>
+                  <div class="tbl-row" v-for="b in md.detail.batches" :key="b.id" style="grid-template-columns: 76px 1.6fr 92px 70px 1fr">
+                    <span>第 {{ b.batch_no }} 批</span>
+                    <span class="dim" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="b.preview">{{ b.preview }}</span>
+                    <span><span class="chip" :class="b.status==='done' ? 'ok' : b.status==='failed' ? 'bad' : (b.status==='running' ? 'run' : '')"><span class="d"></span>{{ mdBatchCn(b.status) }}</span></span>
+                    <span class="dim">{{ b.shot_count || 0 }} 镜</span>
+                    <span class="dim" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="b.error">{{ b.error || '' }}</span>
+                  </div>
+                </div>
+                <div class="tbl mt8" v-if="(md.detail.shots||[]).length">
+                  <div class="tbl-row tbl-hd" style="grid-template-columns: 60px 1.2fr 60px 92px 1.6fr">
+                    <span>镜号</span><span>标题</span><span>时长</span><span>状态</span><span>画面概要</span>
+                  </div>
+                  <div class="tbl-row" v-for="s in md.detail.shots" :key="s.id" style="grid-template-columns: 60px 1.2fr 60px 92px 1.6fr">
+                    <span>{{ s.shot_no }}</span>
+                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="s.title">{{ s.title || ('第 ' + s.shot_no + ' 镜') }}</span>
+                    <span class="dim">{{ s.duration || 15 }}s</span>
+                    <span><span class="chip" :class="s.status==='done' ? 'ok' : s.status==='failed' ? 'bad' : (s.status==='generating'||s.status==='pending' ? 'run' : '')"><span class="d"></span>{{ mdShotCn(s.status) }}</span></span>
+                    <span class="dim" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="s.summary">{{ s.summary || s.visual_desc || '—' }}</span>
+                  </div>
+                </div>
+                <div class="vhint mt8" v-if="!(md.detail.batches||[]).length && !(md.detail.shots||[]).length">还没有分镜 —— 建议先把第①步的参考图补齐, 再点「AI 拆分镜」。</div>
+              </div>
+
+              <!-- ── 第③步 12引擎逐镜生成视频 ── -->
+              <div class="panel panel-pad mt12">
+                <div class="panel-hd"><span class="t">第③步 · 逐镜生成视频</span>
+                  <span class="sub">挑一个引擎把每个 15 秒镜头生成视频, 失败镜头可单独重试</span>
+                  <span class="right">
+                    <span class="chip" :class="mdShots().some(s => s.status==='generating'||s.status==='pending') ? 'run' : 'ok'"><span class="d"></span>{{ mdShots().some(s => s.status==='generating'||s.status==='pending') ? '生成中…' : '空闲' }}</span>
+                    <button class="btn sm ghost" v-if="mdShots().some(s => s.status==='generating'||s.status==='pending')" @click="mdVideoStop()">停止生成</button>
+                  </span>
+                </div>
+                <div class="vrow mt8">
+                  <div class="vf" style="min-width:260px"><span class="lb">生成引擎</span>
+                    <x-select v-model="md.engKey" :options="mdEngOpts()"></x-select></div>
+                  <span class="dim" style="font-size:12px;align-self:flex-end">{{ mdEngNote(mdEngCur()) }}</span>
+                </div>
+                <div class="vrow mt8">
+                  <button class="btn" :disabled="md.prechecking || !md.engKey" @click="mdPrecheck()" title="出视频前先免费体检: 检查提示词 / 参考图 / 引擎是否达标">{{ md.prechecking ? '预检中…' : '预检(参考图 / 余额)' }}</button>
+                  <button class="btn primary" :disabled="md.busy || !md.engKey || mdShots().some(s => s.status==='generating'||s.status==='pending')" @click="mdVideoStart()" title="按分镜逐镜生成 15 秒视频(扣算力)">开始逐镜生成</button>
+                </div>
+                <div class="vhint mt8" v-if="md.precheck">
+                  预检结果: 全剧 {{ md.precheck.total_shots }} 镜 · 可生成 {{ md.precheck.gen_shots }} 镜 · 已出片 {{ md.precheck.ok_shots }} 镜<template v-if="md.precheck.blocked_count"> · <b style="color:var(--warn-t)">被拦截 {{ md.precheck.blocked_count }} 镜</b></template> · 预计扣算力 {{ md.precheck.price }}
+                  <div v-if="(md.precheck.blocked||[]).length" style="margin-top:6px">
+                    <div v-for="(bl, i) in md.precheck.blocked" :key="i" class="dim">· {{ bl }}</div>
+                  </div>
+                </div>
+                <div class="tbl mt8" v-if="mdShots().length">
+                  <div class="tbl-row tbl-hd" style="grid-template-columns: 60px 1.2fr 96px 1.4fr 170px">
+                    <span>镜号</span><span>标题</span><span>出片状态</span><span>说明</span><span style="text-align:right">操作</span>
+                  </div>
+                  <div class="tbl-row" v-for="s in mdShots()" :key="s.id" style="grid-template-columns: 60px 1.2fr 96px 1.4fr 170px">
+                    <span>{{ s.shot_no }}</span>
+                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ s.title || ('第 ' + s.shot_no + ' 镜') }}</span>
+                    <span><span class="chip" :class="s.active_video && s.active_video.video_path ? 'ok' : (s.status==='failed'||s.status==='missing_ref') ? 'bad' : (s.status==='generating'||s.status==='pending' ? 'run' : '')"><span class="d"></span>{{ s.active_video && s.active_video.video_path ? '已出片' : mdShotCn(s.status) }}</span></span>
+                    <span class="dim" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="s.last_error">{{ s.last_error || (s.status==='missing_ref' ? '缺参考图: 先回第①步补图, 或把该资产设为「不需要图」' : '') }}</span>
+                    <span style="text-align:right">
+                      <button class="btn sm ghost" v-if="s.active_video && s.active_video.video_path" @click="mdShotReveal(s)">打开成片</button>
+                      <button class="btn sm ghost" v-if="!s.active_video && s.status!=='generating' && s.status!=='pending'" @click="mdShotRetry(s)">生成 / 重试</button>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ── 第④步 本机拼接成片 ── -->
+              <div class="panel panel-pad mt12">
+                <div class="panel-hd"><span class="t">第④步 · 拼接成片</span>
+                  <span class="sub">按镜号顺序把已出片的镜头用本机 ffmpeg 拼成整部片子(100% 本地·免费)</span>
+                  <span class="right">
+                    <span class="chip" :class="(mdMergeHistory()||[]).some(h => h.status==='running') ? 'run' : 'ok'"><span class="d"></span>{{ (mdMergeHistory()||[]).some(h => h.status==='running') ? '拼接中…' : '空闲' }}</span>
+                  </span>
+                </div>
+                <div class="vrow mt8">
+                  <div class="vf" style="min-width:220px"><span class="lb">方案名(可选)</span>
+                    <input class="inp" v-model.trim="md.planName" maxlength="30" placeholder="留空 = 默认全选已出片镜头"></div>
+                  <button class="btn primary" :disabled="md.busy" @click="mdMergeStart()" title="用本机 ffmpeg 把所有镜头拼成成片(本机拼接不扣算力)">开始拼接</button>
+                  <span class="dim" style="font-size:12px;align-self:flex-end">已出片 {{ mdDoneShots().length }} / {{ mdShots().length }} 镜</span>
+                </div>
+                <div class="tbl mt8" v-if="(mdMergeHistory()||[]).length">
+                  <div class="tbl-row tbl-hd" style="grid-template-columns: 140px 100px 100px 90px 1fr 110px">
+                    <span>方案</span><span>状态</span><span>总时长</span><span>大小</span><span>输出文件</span><span style="text-align:right">操作</span>
+                  </div>
+                  <div class="tbl-row" v-for="h in mdMergeHistory()" :key="h.id" style="grid-template-columns: 140px 100px 100px 90px 1fr 110px">
+                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ h.plan_name || '默认拼接' }}</span>
+                    <span><span class="chip" :class="h.status==='done' ? 'ok' : h.status==='failed' ? 'bad' : 'run'"><span class="d"></span>{{ mdMergeCn(h.status) }}{{ h.status==='running' && h.progress ? ' ' + h.progress + '%' : '' }}</span></span>
+                    <span class="dim">{{ mdFmtDur(h.duration) }}</span>
+                    <span class="dim">{{ h.file_size ? (h.file_size / 1048576).toFixed(1) + ' MB' : '—' }}</span>
+                    <span class="dim" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" :title="h.output_path">{{ h.output_path || h.error || '—' }}</span>
+                    <span style="text-align:right">
+                      <button class="btn sm ghost" v-if="h.output_path" @click="mdMergeReveal(h)">打开目录</button>
+                    </span>
+                  </div>
+                </div>
+                <div class="vhint mt8" v-else>还没有拼接记录 —— 第③步出片后点「开始拼接」, 成片自动存到下载目录。</div>
+              </div>
+            </template>
+
+            <!-- 弹窗: 新建漫剧 -->
+            <x-modal v-model="md.createDlg" :title="mdCreateTitle()" width="560px" :locked="md.creating">
+              <label class="field"><span class="lb">{{ md.createKind === 'drama' ? '短剧' : '漫剧' }}名称</span>
+                <input class="inp" v-model.trim="md.createForm.title" maxlength="40" placeholder="例如: 长生仙途 第一季"></label>
+              <div class="vrow mt12">
+                <div class="vf" style="min-width:180px"><span class="lb">画风</span>
+                  <x-select v-model="md.createForm.style_key" :options="mdStyles().map(s => ({ value: s.value, label: s.label }))"></x-select></div>
+                <div class="vf" style="min-width:140px"><span class="lb">画幅</span>
+                  <x-select v-model="md.createForm.ratio" :options="[{value:'9:16',label:'9:16 竖屏'},{value:'16:9',label:'16:9 横屏'}]"></x-select></div>
+              </div>
+              <div class="seg mt12">
+                <button class="seg-i" :class="{on: md.createMode==='novel'}" @click="mdCreateMode('novel')">📖 从小说</button>
+                <button class="seg-i" :class="{on: md.createMode==='text'}" @click="mdCreateMode('text')">✍️ 粘贴剧本</button>
+                <button class="seg-i" :class="{on: md.createMode==='file'}" @click="mdCreateMode('file')">📄 剧本文件</button>
+              </div>
+              <label class="field mt12" v-if="md.createMode==='novel'"><span class="lb">来源小说(取全部有正文的章节)</span>
+                <x-select v-model="md.createForm.novel_id" :options="mnNovelOpts()" placeholder="选择一本小说"></x-select>
+                <span class="dim" v-if="!manga.novels.length" style="font-size:12px;margin-top:6px;color:#ffb3c2">还没有小说, 请先到「短剧/漫剧制作 → ② 写小说/剧本」创建一本</span></label>
+              <label class="field mt12" v-else-if="md.createMode==='text'"><span class="lb">剧本正文(可多章, 自动按「第X章」分批拆镜)</span>
+                <textarea class="inp" rows="8" v-model="md.createForm.text" placeholder="粘贴完整剧本或小说正文…"></textarea></label>
+              <div class="vrow mt12" v-else>
+                <button class="btn" @click="mdPickScriptFile()">选择 .txt / .md 剧本文件</button>
+                <span class="dim" style="font-size:12px;align-self:flex-end;overflow:hidden;text-overflow:ellipsis;max-width:320px;white-space:nowrap">{{ md.createScriptPath || '未选择文件' }}</span>
+              </div>
+              <template #footer>
+                <button class="btn ghost" @click="md.createDlg=false">取消</button>
+                <button class="btn primary" :disabled="md.creating" @click="mdCreate()" title="新建一部剧(填名字 / 画风 / 画幅), 之后才能整理资产图">
+                  <span v-if="md.creating" class="spin"></span>{{ md.creating ? '创建中…' : (md.createKind === 'drama' ? '创建短剧' : '创建漫剧') }}</button>
+              </template>
+            </x-modal>
+          </template>
+        </div>
+
         <div v-else-if="page==='dsd' || page==='tds'" class="page">
-
-          <!-- 2026-12-24(第四十八批): 带货/探店向导页重写 ——
-               原来: 步骤 1 摆 4 个功能重叠的入口, 步骤 3 是 7 列密表格, 业务切换藏在导航里。
-               现在: 页头一键切换带货⇄探店, 三步条可点, 第 1 步按业务切字段, 第 3 步改成分镜卡片流。 -->
-          <div class="dsd-where">
-            <span class="dw-tag">什么时候用这里</span>
-            <span class="dw-txt">只有商品图 / 店铺图, 还没写剧本 —— 这里 3 步直接给你出分镜和成片。</span>
-            <span class="dw-sub">已经写好剧本了?</span>
-            <button class="lnk" @click="goPage('sb')">直接去「③ 单集工作台」(免费拆镜)</button>
-          </div>
-
-          <div class="panel panel-pad mb12">
-            <div class="panel-hd"><span class="t">{{ dsdKindCn() }}</span>
-              <span class="sub">{{ dsd.kind==='tds' ? '拍店铺环境 / 菜品图 → 提炼卖点 → 生成探店分镜 → 成片' : '拍商品图 → 提炼卖点 → 生成带货分镜 → 成片' }}</span>
-              <span class="right">
-                <span class="dsd-kindseg">
-                  <button :class="{on: dsd.kind==='dsd'}" @click="dsdAskSwitch('dsd')">带货短剧</button>
-                  <button :class="{on: dsd.kind==='tds'}" @click="dsdAskSwitch('tds')">探店短剧</button>
-                </span>
+          <!-- DSD_V2_PAGE_V2 · 2026-12-25 第二代: 单页三步流 + 批量队列 + 历史 + 导出 -->
+          <!-- 顶部: 业务切换 + 常驻进度条(任何时候都能看到"我在第几步、还差什么") -->
+          <div class="dsd2-top">
+            <div class="dsd2-kindbar">
+              <span class="dsd2-kindname">{{ dsdKindCn() }}</span>
+              <span class="dsd-kindseg">
+                <button :class="{on: dsd.kind==='dsd'}" @click="dsdAskSwitch('dsd')">带货短剧</button>
+                <button :class="{on: dsd.kind==='tds'}" @click="dsdAskSwitch('tds')">探店短剧</button>
               </span>
+              <span class="spacer"></span>
+              <span class="dim dsd2-kindhint">{{ dsd.kind==='tds' ? '店铺图/菜品图 → 卖点 → 分镜 → 成片' : '商品图 → 卖点 → 分镜 → 成片' }}</span>
+              <button class="btn sm ghost" @click="dsdResetAsk">重新开始</button>
             </div>
-            <div class="dsd-now">
+            <div class="dsd-now dsd2-now">
               <div class="dsd-now-hd">
                 <span class="dsd-now-tag">现在该做</span>
                 <span class="dsd-now-no">第 {{ dsdNow.no }} / 3 步</span>
                 <span class="dsd-now-tt">{{ dsdNow.title }}</span>
                 <span class="spacer"></span>
-                <button class="btn primary sm" v-if="dsdNow.actText" title="上一个操作还在进行中, 等它完成再点" :disabled="dsdBusy()" @click="dsdNow.act()">{{ dsdNow.actText }}</button>
+                <button class="btn primary sm" v-if="dsdNow.actText" :disabled="dsdBusy()" @click="dsdNow.act()" title="当前有任务正在跑, 结束后才能继续这一步">{{ dsdNow.actText }}</button>
               </div>
-              <div class="dsd-now-ds">{{ dsdNow.tip }}</div>
+              <div class="dsd-now-ds">还差: {{ dsdNow.tip }}</div>
               <div class="dsd-now-fee">{{ dsdNow.fee }}</div>
-            </div>
-            <div class="sb-flow">
-              <div class="sb-step" :class="{on: dsd.step===1}" style="cursor:pointer" @click="dsdGoStep(1)">
-                <span class="no">1</span>
-                <div><div class="tt">商品 / 店铺信息<span class="fee free">免费</span></div><div class="dd">传图(≤5张) · 填名称价格地址 · 提炼卖点</div></div>
+              <div class="dsd2-steps">
+                <div class="dsd2-step" v-for="s in dsdStepList()" :key="s.no"
+                     :class="{on: dsd.step===s.no, done: dsdStepDone(s.no)}" @click="dsdGoStep(s.no)">
+                  <span class="n">{{ s.no }}</span>
+                  <span class="t">{{ s.t }}</span>
+                  <span class="d">{{ s.d }}</span>
+                </div>
               </div>
-              <span class="sb-arrow">→</span>
-              <div class="sb-step" :class="{on: dsd.step===2}" style="cursor:pointer" @click="dsdGoStep(2)">
-                <span class="no">2</span>
-                <div><div class="tt">AI 分镜<span class="fee pow">扣算力</span></div><div class="dd">卖点 + 叙事模式 + 成片时长 → 逐镜脚本</div></div>
-              </div>
-              <span class="sb-arrow">→</span>
-              <div class="sb-step" :class="{on: dsd.step===3}" style="cursor:pointer" @click="dsdGoStep(3)">
-                <span class="no">3</span>
-                <div><div class="tt">出片<span class="fee free">手编免费</span></div><div class="dd">逐镜卡片编辑 → 落「③ 单集工作台」或逐镜发布</div></div>
-              </div>
-            </div>
-            <div class="vhint" style="margin-top:8px">全站统一主线: <b>定内容 → 拆分镜 → 配素材 → 逐镜出片 → 导出成片</b>。本向导走完前三步, 后两步在「短剧/漫剧制作 → ③ 单集工作台」里接着做。</div>
-            <div class="vhint" style="margin-top:6px">
-              点任意一步都能回那一步, <b>已经生成的分镜不会丢</b> —— 回第 2 步不用重新生成, 也就不会重复扣算力。<br>
-              <b>全片比例统一 9:16 竖屏</b> —— 每一镜都按这个比例生成, 不会出现一镜竖屏一镜横屏。
             </div>
           </div>
 
-          <!-- ═══ 第 1 步: 商品 / 店铺信息 + 卖点提炼 ═══ -->
+          <!-- ═══ 第 1 步: 素材 ═══ -->
           <template v-if="dsd.step===1">
             <div class="vpanel">
-              <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>① {{ dsd.kind==='tds' ? '店铺 / 菜品图' : '商品图' }}(1-5 张 · 第一张为主图)</div>
+              <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>① 素材 · {{ dsd.kind==='tds' ? '店铺 / 菜品图' : '商品图' }}(最多 5 张, 支持一次多选)</div>
               <div class="ref-col">
                 <div class="ref-strip">
                   <div class="ref-item" v-for="(it, i) in dsd.images" :key="it.path">
@@ -6218,15 +6665,22 @@
                     <div v-else class="ref-ph"><span class="spin"></span></div>
                     <button class="ref-x" @click="dsdRemoveImage(i)" title="移除">✕</button>
                   </div>
-                  <button title="上一个操作还在进行中, 等它完成再点" class="ref-add" v-if="dsd.images.length < 5" :disabled="dsd.imgBusy" @click="dsdPickImages">
+                  <button class="ref-add" v-if="dsd.images.length < 5" :disabled="dsd.imgBusy" @click="dsdPickImages" title="正在上传图片, 结束后才能继续加图(最多 5 张)">
                     <x-ico n="plus" :s="20"></x-ico>
                     <span class="plus-t">{{ dsd.imgBusy ? '上传中…' : '添加图片' }}</span>
                   </button>
                 </div>
               </div>
-              <div class="vhint">PNG / JPG / WebP · 支持一次多选 · {{ dsd.kind==='tds' ? '探店传店铺环境 / 菜品图' : '带货传商品图' }}。</div>
+              <div class="dsd2-empty" v-if="!dsd.images.length">
+                还没有素材 —— 点右边「添加图片」, 一次可以选多张{{ dsd.kind==='tds' ? '店铺环境 / 菜品' : '商品' }}图(最多 5 张)。<br>
+                不想传图也行: 在下面写一段口播稿, 第 2 步手填卖点照样能出分镜。<br>
+                每张图都会当成一条独立素材, 跑队列时各出一条分镜 —— 不是只跑第一张。
+              </div>
+              <div class="vhint">PNG / JPG / WebP · 一次可多选 · 上传免费, 不扣算力 · 已用 <b>{{ dsd.images.length }} / 5</b> 张</div>
+            </div>
 
-              <!-- 新增(第四十八批): 商品卡 / 店铺卡 —— 名称、价格、地址会一起交给 AI 写进脚本 -->
+            <div class="vpanel" style="margin-top:14px">
+              <div class="vpanel-t"><x-ico n="bag" :s="14"></x-ico>{{ dsd.kind==='tds' ? '店铺信息' : '商品信息' }}(会一起交给 AI 写进脚本)</div>
               <div class="dsd-fields">
                 <template v-if="dsd.kind==='tds'">
                   <div class="vf"><span class="lb">店铺名</span>
@@ -6252,70 +6706,67 @@
                          :placeholder="dsd.kind==='tds' ? '如: 老字号 / 商圈位置 / 本地人常去' : '如: 户外露营 / 目标人群 / 使用场景'">
                 </div>
               </div>
-              <div class="vhint">上面填的名称 / 价格 / 地址会一起交给 AI(第 2 步生成脚本时用上), 也会写进「补充线索」兜底。</div>
+              <div class="vhint">名称 / 价格 / 地址 / 线索会合成一段参考资料交给 AI(第 9 参), 最多 200 字 —— 超了会明确提示, 不会偷偷截断。</div>
             </div>
 
-            <!-- 主线: 提炼卖点 -->
-            <div class="vpanel" style="margin-top:14px; border-color:rgba(0,229,192,.5)">
-              <div class="vpanel-t"><x-ico n="zap" :s="14"></x-ico>提炼卖点(下面二选一)</div>
+            <div class="vpanel" style="margin-top:14px">
+              <div class="vpanel-t"><x-ico n="pen" :s="14"></x-ico>口播稿 <span class="opt">(选填, 有现成稿就贴上来)</span></div>
+              <textarea class="inp" v-model="dsd.scriptText" rows="3" maxlength="180"
+                        placeholder="你手里已经写好的口播稿 / 台词 / 卖点草稿, 贴进来 AI 会照着改写"></textarea>
+              <div class="vhint">口播稿 + 卖点方向 合计最多 200 字 —— 超了会明确提示, 不会偷偷截断。当前口播稿 {{ dsd.scriptText.length }} 字。</div>
+            </div>
+
+            <div class="vpanel" style="margin-top:14px">
+              <div class="vpanel-t"><x-ico n="sparkles" :s="14"></x-ico>下一步</div>
               <div class="vrow">
-                <div class="vf wide">
-                  <span class="lb">让 AI 读图自动提炼(约 10~60 秒)。识别卖点免费, 不扣算力。</span>
-                </div>
+                <div class="vf wide"><span class="lb">第 1 步只做素材准备, 这一步不花钱。定了方案才开始跑 AI。</span></div>
                 <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end; gap:8px">
-                  <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="dsd.pointsBusy || !dsd.images.length" @click="dsdRecognize">
-                    <span v-if="dsd.pointsBusy" class="spin"></span><x-ico v-else n="zap" :s="15"></x-ico>{{ dsd.pointsBusy ? '识别中…' : 'AI 识别卖点' }}
-                    <span v-if="!dsd.pointsBusy" class="btn-fee fee-free lg">免费</span>
+                  <button class="btn primary" :disabled="dsdBusy()" @click="dsdGoStep(2)" title="有任务正在跑, 结束后才能进入下一步">
+                    下一步: 设定方案 →<x-ico n="chev" :s="14"></x-ico>
                   </button>
-                  <button class="btn" :disabled="dsd.pointsBusy" @click="dsdGoStep(2)" title="自己写卖点, 免费, 直接去第 2 步">手填卖点 →</button>
                 </div>
               </div>
-              <div class="fee-hint">「AI 识别卖点」<b>免费</b>; <b>上传图片与手填卖点也都免费</b>。真正扣算力的是第 2 步的「AI 分镜」({{ dsdFee() }}, 失败自动退)。</div>
             </div>
-
-            <details class="dsd-fold">
-              <summary class="dsd-fold-hd">
-                <span class="dsd-fold-t">全自动: 一键直出</span>
-                <span class="dsd-fold-d">识别 + 生成分镜 + 弹引擎发布, 中途不用管</span>
-                <span class="dsd-fold-warn">分镜 1 次 + 视频按引擎</span>
-              </summary>
-              <div class="dsd-fold-bd">
-                <div class="vrow">
-                  <div class="vf wide"><span class="lb">上传图后点这里, 全自动跑完: AI 识别卖点 → 生成分镜 → 弹发布选择。</span></div>
-                  <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end">
-                    <button title="上一个操作还在进行中, 等它完成再点" class="btn orch" :disabled="dsd.autoBusy || dsd.pointsBusy || dsd.genBusy || !dsd.images.length" @click="dsdOneShot">
-                      <span v-if="dsd.autoBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.autoBusy ? '自动生成中…' : '一键直出' }}
-                      <span v-if="!dsd.autoBusy" class="btn-fee fee-pow lg">{{ dsdOneShotFee() }}</span>
-                    </button>
-                  </div>
-                </div>
-                <div class="fee-hint"><b>一键直出 = 识别卖点(免费) + 生成分镜(扣 1 次算力) + 逐镜发布(按所选引擎计费)</b>(确切金额在确认弹窗里写清)。<br>全程约 1~2 分钟, 期间请勿重复点击(重复点击会重复扣算力)。</div>
-              </div>
-            </details>
           </template>
 
-          <!-- ═══ 第 2 步: 卖点 + 叙事模式 + 规格 → AI 分镜 ═══ -->
+          <!-- ═══ 第 2 步: 方案 ═══ -->
           <template v-else-if="dsd.step===2">
-            <div class="vpanel" v-if="dsd.shots.length" style="margin-bottom:14px; border-color:rgba(0,229,192,.45)">
-              <div class="vrow">
-                <div class="vf wide"><span class="lb">已经生成过 {{ dsd.shots.length }} 镜 —— 改完参数可以不重新生成, 直接回分镜编辑。</span></div>
-                <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end">
-                  <button class="btn" @click="dsdGoStep(3)"><x-ico n="undo" :s="14"></x-ico>返回分镜编辑(不重新生成)</button>
-                </div>
-              </div>
-            </div>
             <div class="vpanel">
-              <div class="vpanel-t"><x-ico n="pen" :s="14"></x-ico>卖点文案(可手编)</div>
-              <textarea class="inp" v-model="dsd.points" rows="5" maxlength="800"
-                        placeholder="商品/店铺的核心卖点, 每行一条。AI 识别结果会填在这里, 也可以自己写。"></textarea>
+              <div class="vpanel-t"><x-ico n="wand" :s="14"></x-ico>② 方案 · 卖点</div>
+              <textarea class="inp" v-model="dsd.points" rows="4" maxlength="800"
+                        placeholder="卖点文案(可手填)。跑队列时每条素材会自动识别卖点, 这里手填的内容给没有图的条目用。"></textarea>
               <div class="dsd-chips">
                 <span class="dim" style="font-size:11px; align-self:center">快捷句式:</span>
                 <button class="chip" v-for="t in dsdPointTpls()" :key="t" @click="dsdAddPoint(t)" :title="'追加一行: ' + t">{{ t }}</button>
               </div>
-              <div class="vhint">← <button class="lnk" @click="dsdGoStep(1)">回上一步重新识图</button> · 卖点写得越具体, 分镜越有画面感 · 最多 800 字。</div>
+              <div class="vrow" style="margin-top:10px">
+                <div class="vf wide">
+                  <span class="lb">先看看 AI 能从素材里读出什么(只识别, 不生成分镜)。</span>
+                </div>
+                <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end; gap:8px">
+                  <button class="btn" :disabled="dsd.pointsBusy || !dsd.images.length" @click="dsdRecognize" title="正在识别卖点中, 或者还没上传素材图">
+                    <span v-if="dsd.pointsBusy" class="spin"></span><x-ico v-else n="zap" :s="15"></x-ico>{{ dsd.pointsBusy ? '识别中…' : '预览卖点' }}
+                  </button>
+                </div>
+              </div>
+              <div class="vhint">卖点上限 800 字 —— 超了会明确提示, 不会偷偷截断。当前 {{ dsd.points.length }} 字。</div>
             </div>
+
             <div class="vpanel" style="margin-top:14px">
-              <div class="vpanel-t"><x-ico n="wand" :s="14"></x-ico>叙事模式(必选一种)</div>
+              <div class="vpanel-t"><x-ico n="pen" :s="14"></x-ico>卖点方向 / 剧情方向 <span class="opt">(选填)</span></div>
+              <input class="inp" v-model="dsd.direction" maxlength="120"
+                     placeholder="如: 女主加班回家累瘫, 室友递上热汤拯救她">
+              <div class="vhint">卖点方向 + 口播稿 合计最多 200 字 —— 超了会明确提示, 不会偷偷截断。</div>
+            </div>
+
+            <div class="vpanel" style="margin-top:14px">
+              <div class="vpanel-t"><x-ico n="pen" :s="14"></x-ico>作品标题 <span class="opt">(落「③ 单集工作台」用)</span></div>
+              <input class="inp" v-model="dsd.title" maxlength="60" :placeholder="dsdTitlePh()">
+              <div class="vhint">留空就按「带货短剧 + 日期」自动命名; 填了就是落进「③ 单集工作台」后的作品名。</div>
+            </div>
+
+            <div class="vpanel" style="margin-top:14px">
+              <div class="vpanel-t"><x-ico n="film" :s="14"></x-ico>叙事风格(必选一种)</div>
               <div class="dsd-modes">
                 <button class="dsd-mode" v-for="m in dsdModeList()" :key="m.value"
                         :class="{on: dsd.mode===m.value}" @click="dsdModePick(m)">
@@ -6323,117 +6774,191 @@
                   <div class="dd">{{ m.desc }}</div>
                 </button>
               </div>
-              <div class="vhint">模式决定脚本怎么讲这个商品: 选了才会生成。卡片上的「推荐」是按你写的卖点自动匹配的, 「上次用的」是你之前选过的。</div>
+              <div class="vhint">风格决定脚本怎么讲这个商品/门店。卡片上的「推荐」按你写的卖点自动匹配, 「上次用的」是你之前选过的。</div>
             </div>
+
             <div class="vpanel" style="margin-top:14px">
-              <div class="vpanel-t"><x-ico n="film" :s="14"></x-ico>成片规格</div>
+              <div class="vpanel-t"><x-ico n="frame" :s="14"></x-ico>成片规格</div>
               <div class="vrow">
                 <div class="vf" style="min-width:260px">
                   <span class="lb">成片时长(决定镜头数)</span>
                   <x-seg v-model="dsd.duration" :options="dsdDurations.map(t => ({ value: t.value, label: t.label }))"></x-seg>
                 </div>
                 <div class="vf" style="min-width:200px">
-                  <span class="lb">品类 <span class="opt">(选填)</span></span>
+                  <span class="lb">画幅</span>
+                  <x-seg v-model="dsd.ratio" :options="dsdRatios.map(t => ({ value: t.value, label: t.label }))"></x-seg>
+                </div>
+                <div class="vf" style="min-width:200px">
+                  <span class="lb">行业 / 品类 <span class="opt">(选填)</span></span>
                   <input class="inp" v-model="dsd.industry" maxlength="30"
                          :placeholder="dsd.kind==='tds' ? '如: 火锅 / 咖啡 / 密室' : '如: 服装 / 美妆 / 家居'">
                 </div>
               </div>
               <div class="vrow">
                 <div class="vf wide">
-                  <span class="lb">剧情方向 <span class="opt">(选填, 想怎么演直接说)</span></span>
-                  <input class="inp" v-model="dsd.direction" maxlength="200"
-                         placeholder="如: 女主加班回家累瘫, 室友递上热汤拯救她">
+                  <span class="lb">口播人设 <span class="opt">(选填, AI 按这个人设写台词)</span></span>
+                  <input class="inp" v-model="dsd.persona" maxlength="60"
+                         placeholder="如: 毒舌闺蜜 / 专业测评博主 / 邻家姐姐 / 探店达人">
                 </div>
               </div>
-              <div class="vhint">当前时长 {{ dsdDurCn(dsd.duration) }} → 约生成 {{ dsdDurShots(dsd.duration) }} 镜, 每镜含画面描述 + 口播台词 + 景别/情绪。</div>
-              <div class="vrow" style="margin-top:12px">
-                <button class="btn" @click="dsdGoStep(1)"><x-ico n="undo" :s="14"></x-ico>上一步</button>
-                <button class="btn" :disabled="dsd.genBusy || !dsd.points.trim() || !dsd.mode" @click="dsdGenerate(true)"
-                        title="带轮换变化指令重新生成, 避免每次脚本雷同(重新生成会再扣一次算力)">
-                  <x-ico n="redo" :s="14"></x-ico>换个创意
-                </button>
-                <button title="上一个操作还在进行中, 等它完成再点" class="btn primary" :disabled="dsd.genBusy || !dsd.points.trim() || !dsd.mode" @click="dsdGenerate">
-                  <span v-if="dsd.genBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.genBusy ? '生成中…(约 20-40 秒)' : 'AI 分镜' }}
-                  <span v-if="!dsd.genBusy" class="btn-fee fee-pow lg">{{ dsdFeeBadge() }}</span>
-                </button>
+              <div class="vhint">当前 {{ dsdDurCn(dsd.duration) }} → 约 {{ dsdDurShots(dsd.duration) }} 镜 · 画幅 {{ dsd.ratio }}。画幅会写进画面提示词, 落库和逐镜发布也按这个比例。</div>
+            </div>
+
+            <div class="vpanel" style="margin-top:14px" data-dsd-ai="1">
+              <div class="vpanel-t"><x-ico n="sparkles" :s="14"></x-ico>开始生成</div>
+              <div class="vrow">
+                <div class="vf wide">
+                  <span class="lb">本批 {{ dsd.images.length || 1 }} 条(每张素材一条)。每条跑 2 个 AI 步骤: 识别卖点 → 生成分镜。</span>
+                </div>
+                <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end; gap:8px">
+                  <button class="btn" :disabled="dsdBusy()" @click="dsdOneShot"
+                          title="没选过风格时按卖点自动推荐一种, 然后把整批跑完">
+                    <x-ico n="sparkles" :s="15"></x-ico>一键跑完整批
+                  </button>
+                  <button class="btn primary" :disabled="dsdBusy() || !dsd.mode" @click="dsdBatchStart" title="先选一个叙事风格; 队列在跑时也不能再开新队列">
+                    <span v-if="dsd.batchBusy" class="spin"></span><x-ico v-else n="play" :s="15"></x-ico>{{ dsd.batchBusy ? '跑队列中…' : ('开始生成(' + (dsd.images.length || 1) + ' 条)') }}
+                    <span v-if="!dsd.batchBusy" class="btn-fee fee-pow lg">{{ dsdFeeBadge() }}</span>
+                  </button>
+                </div>
               </div>
-              <div class="fee-hint" style="margin-top:8px">
-                <b>「AI 分镜」扣 1 次算力({{ dsdFee() }})</b>, 失败自动退一次;
-                若 AI 这次没写出分镜, 会自动换个创意再试一次, <b>这种情况可能扣 2 次</b>;
-                「换个创意」同样会再扣 1 次。生成后每一镜都能手编, <b>手编不收费</b>。
+              <div class="fee-hint">
+                <b>只有 AI 两步会扣算力</b>: 识别卖点(当前免费) 与 生成分镜(每条 {{ dsdFee() }}, 失败自动退)。<br>
+                <b>上传 / 排队 / 落库 / 导出 / 历史 都免费</b> —— 下面这些动作不扣算力。
+              </div>
+            </div>
+
+            <!-- 队列: 进度可见 / 可取消 / 失败单条可重试 -->
+            <div class="dsd2-queue" v-if="dsd.items.length" data-dsd-free="1">
+              <div class="dsd2-qhd">
+                <span class="t">批量队列 · {{ dsdDoneCount() }} / {{ dsd.items.length }} 条已完成</span>
+                <span class="spacer"></span>
+                <button class="btn sm" v-if="dsd.batchBusy" @click="dsdBatchCancel"><x-ico n="x" :s="13"></x-ico>取消</button>
+                <button class="btn sm ghost" v-else-if="dsdFailedCount()" @click="dsdBatchStart">重跑全部</button>
+                <button class="btn sm ghost" @click="dsdBatchClear"><x-ico n="trash" :s="13"></x-ico>清空队列</button>
+              </div>
+              <div class="dsd2-bar"><i :style="{ width: dsdQueuePct() + '%' }"></i></div>
+              <div class="dsd2-qrow" v-for="it in dsd.items" :key="it.id">
+                <img class="dsd2-qthumb" v-if="it.url" :src="it.url" alt="">
+                <div class="dsd2-qthumb dsd2-qph" v-else><x-ico n="pen" :s="14"></x-ico></div>
+                <div style="flex:1; min-width:0">
+                  <div class="dsd2-qname">{{ it.label }}<span class="dsd2-st" :class="it.status">{{ dsdStatusCn(it.status) }}</span></div>
+                  <div class="dsd2-qmsg" v-if="it.status==='done'">已出 {{ it.shots.length }} 镜 · 约 {{ dsdTotalSeconds(it.shots) }} 秒</div>
+                  <div class="dsd2-qerr" v-else-if="it.status==='failed'">{{ it.error }}</div>
+                  <div class="dsd2-qmsg" v-else-if="it.status==='running'">AI 正在写这一条…</div>
+                  <div class="dsd2-qmsg" v-else-if="it.status==='canceled'">已取消, 没跑</div>
+                  <div class="dsd2-qmsg" v-else>排队中</div>
+                </div>
+                <button class="btn sm" v-if="it.status==='failed' || it.status==='canceled'"
+                        :disabled="dsd.batchBusy" @click="dsdBatchRetry(it)" title="队列正在跑, 结束后才能重试这条"><x-ico n="refresh" :s="13"></x-ico>重试</button>
+                <button class="btn sm" v-if="it.status==='done'" @click="dsdGoStep(3)">看结果</button>
+              </div>
+              <div class="vhint" style="margin-top:8px">排队本身不花钱, 只有真正跑的 AI 那两步才会产生费用。</div>
+            </div>
+          </template>
+
+          <!-- ═══ 第 3 步: 结果 ═══ -->
+          <template v-else-if="dsd.step===3">
+            <div class="dsd2-empty" v-if="!dsd.items.length">
+              还没有结果 —— 回到第 2 步点「开始生成」。<br>
+              一次上传多张素材就会跑成多条, 每条都能单独改、单独落库、单独导出。
+            </div>
+            <div class="dsd2-results" v-if="dsd.items.length">
+              <div class="dsd2-card" v-for="it in dsd.items" :key="it.id">
+                <div class="dsd2-cardhd">
+                  <img class="dsd2-qthumb" v-if="it.url" :src="it.url" alt="">
+                  <div class="dsd2-qthumb dsd2-qph" v-else><x-ico n="pen" :s="14"></x-ico></div>
+                  <div style="flex:1; min-width:0">
+                    <div class="dsd2-qname">{{ it.label }}<span class="dsd2-st" :class="it.status">{{ dsdStatusCn(it.status) }}</span></div>
+                    <div class="dsd2-qmsg">{{ it.shots.length }} 镜 · 约 {{ dsdTotalSeconds(it.shots) }} 秒 · 口播 {{ dsdVoStat(it.shots).chars }} 字</div>
+                  </div>
+                  <button class="btn sm" v-if="it.status==='failed'" :disabled="dsd.batchBusy" @click="dsdBatchRetry(it)" title="队列正在跑, 结束后才能重试这条"><x-ico n="refresh" :s="13"></x-ico>重试这条</button>
+                  <button class="btn sm" v-if="it.status==='done'" @click="dsdExportTxt(it)"><x-ico n="download" :s="13"></x-ico>导出 txt</button>
+                  <button class="btn sm primary" v-if="it.status==='done'" :disabled="dsd.applyBusy" @click="dsdApplySb(it)" title="正在落库, 结束后才能再保存">
+                    <x-ico n="book" :s="13"></x-ico>保存到单集工作台
+                  </button>
+                </div>
+                <div class="dsd2-qerr" v-if="it.status==='failed'" style="margin-top:8px">{{ it.error }}</div>
+                <div class="dsd2-points" v-if="it.points"><b>卖点</b><br>{{ it.points }}</div>
+                <div class="dsd-vostat" v-if="it.shots.length">
+                  <span>口播台词 <b>{{ dsdVoStat(it.shots).chars }}</b> 字 / <b>{{ dsdVoStat(it.shots).lines }}</b> 句</span>
+                  <span>有台词的镜头 <b>{{ dsdVoStat(it.shots).shots }}</b> / {{ it.shots.length }}</span>
+                  <button class="lnk" @click="dsdBalanceSecs(it)">均衡秒数</button>
+                  <button class="lnk" @click="dsdAddShot(it)">加一镜</button>
+                  <button class="lnk" @click="dsdCopyVo(it.shots)">复制台词</button>
+                  <button class="lnk" @click="dsdExportCsv(it.shots)">复制分镜表</button>
+                  <button class="lnk" @click="dsdPublish(it)">逐镜发布</button>
+                </div>
+                <div class="dsd-shotgrid" v-if="it.shots.length">
+                  <div class="dsd-shotcard" v-for="(s, i) in it.shots" :key="i">
+                    <div class="sc-hd">
+                      <span class="sc-no">第 {{ i + 1 }} 镜</span>
+                      <input class="inp sc-sec" type="number" min="4" max="15" v-model.number="s.seconds" @change="dsdClampSec(s)" title="豆包引擎 4~15 秒; 落库也会钳到这个区间">
+                      <input class="inp sc-size" v-model="s.size" placeholder="景别">
+                      <input class="inp sc-emo" v-model="s.emotion" placeholder="情绪">
+                      <span style="flex:1"></span>
+                      <button class="lnk danger" @click="dsdDelShot(i, it)">删除</button>
+                    </div>
+                    <div class="sc-row">
+                      <span class="lb">画面描述</span>
+                      <textarea class="inp" rows="3" v-model="s.scene" placeholder="画面里发生什么"></textarea>
+                    </div>
+                    <div class="sc-row">
+                      <span class="lb">口播台词</span>
+                      <textarea class="inp" rows="2" v-model="s.voiceover" placeholder="这一镜说什么(可空)"></textarea>
+                    </div>
+                    <div class="sc-pv" v-if="dsd.previewOn">实际提示词: {{ dsdShotPrompt(s) }}</div>
+                  </div>
+                </div>
+                <div class="tbl-empty" v-else>这一条还没有分镜 —— 点「重试这条」重新跑。</div>
+                <div class="dsd2-applyrow" v-if="it.status==='done'" data-dsd-free="1">
+                  <span>「保存到单集工作台」落库后就能逐镜生成视频、一键成片、导出剪映 —— 本步免费。</span>
+                </div>
               </div>
             </div>
           </template>
 
-          <!-- ═══ 第 3 步: 分镜卡片流 + 应用 ═══ -->
-          <template v-else-if="dsd.step===3">
-            <div class="panel panel-pad mb12">
-              <div class="panel-hd"><span class="t">分镜脚本 · 共 {{ dsd.shots.length }} 镜 / 约 {{ dsdTotalSeconds() }} 秒</span>
-                <span class="sub">所有字段可直接改, 删镜加镜随意, 改完再应用</span>
-                <span class="right">
-                  <button class="btn sm" @click="dsdBalanceSecs" title="按成片目标时长({{ dsdDurCn(dsd.duration) }})把秒数均衡摊到每镜">均衡秒数</button>
-                  <button class="btn sm" @click="dsdAddShot"><x-ico n="plus" :s="13"></x-ico>加一镜</button>
-                  <button class="btn sm" @click="dsdExportCsv"><x-ico n="download" :s="13"></x-ico>导出分镜表</button>
-                  <button class="btn sm" @click="dsdCopyVo"><x-ico n="copy" :s="13"></x-ico>复制全部台词</button>
-                  <button class="btn sm ghost" @click="dsdGoStep(2)" title="回第 2 步改参数 —— 已生成的分镜会留着, 不用重新生成"><x-ico n="undo" :s="13"></x-ico>回分镜设置</button>
-                  <button class="btn sm ghost danger" @click="dsdResetAsk">重新开始</button>
-                </span>
-              </div>
-              <div class="dsd-vostat">
-                <span>口播台词 <b>{{ dsdVoStat().chars }}</b> 字 / <b>{{ dsdVoStat().lines }}</b> 句</span>
-                <span>有台词的镜头 <b>{{ dsdVoStat().shots }}</b> / {{ dsd.shots.length }}</span>
-                <label class="lnk" style="cursor:pointer"><input type="checkbox" v-model="dsd.previewOn"> 显示每镜实际提示词</label>
-              </div>
+          <!-- ═══ 生成历史(本次会话, 可按 kind 筛) ═══ -->
+          <div class="dsd2-hist" data-dsd-free="1">
+            <div class="dsd2-qhd">
+              <span class="t"><x-ico n="grid" :s="13"></x-ico>生成历史 · {{ dsd.hist.length }} 条</span>
+              <span class="spacer"></span>
+              <button class="btn sm ghost" :class="{on: dsd.histKind==='dsd'}" @click="dsdHistSetKind('dsd')">带货</button>
+              <button class="btn sm ghost" :class="{on: dsd.histKind==='tds'}" @click="dsdHistSetKind('tds')">探店</button>
+              <button class="btn sm ghost" :class="{on: dsd.histKind===''}" @click="dsdHistSetKind('')">全部</button>
+              <button class="btn sm" @click="dsdHistLoad"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
             </div>
-            <div class="panel panel-pad mb12 dsd-shots">
-              <div class="vrow">
-                <div class="vf" style="min-width:260px">
-                  <span class="lb">作品标题 <span class="opt">(落「③ 单集工作台」用)</span></span>
-                  <input class="inp" v-model="dsd.title" maxlength="60" :placeholder="dsdTitlePh()">
+            <div class="dsd2-empty" v-if="!dsd.hist.length">
+              还没有历史 —— 跑完一批之后, 每次生成的卖点 + 分镜都会存在这里(只存本机, 不上云, 不花钱)。<br>
+              历史可以按带货 / 探店筛, 能打开看、能重试、能删除。
+            </div>
+            <div class="dsd2-histrow" v-for="h in dsd.hist" :key="h.id">
+              <span class="dsd2-st" :class="h.kind==='tds' ? 'running' : 'done'">{{ h.kind==='tds' ? '探店' : '带货' }}</span>
+              <span class="dsd2-qname" style="flex:1; min-width:0">{{ h.title || ('历史 ' + h.id) }}</span>
+              <span class="dsd2-qmsg">{{ h.shots.length }} 镜 · {{ dsdHistTime(h.created_at) }}</span>
+              <span class="dsd2-qmsg" v-if="h.in_session">本次会话</span>
+              <button class="btn sm" @click="dsdHistOpen(h)">{{ dsd.histOpen===h.id ? '收起' : '打开' }}</button>
+              <button class="btn sm" @click="dsdHistRetry(h)"><x-ico n="refresh" :s="13"></x-ico>重试</button>
+              <button class="btn sm ghost danger" @click="dsdHistDelete(h)"><x-ico n="trash" :s="13"></x-ico>删除</button>
+            </div>
+            <div class="dsd2-histopen" v-if="dsd.histOpen">
+              <template v-for="h in dsd.hist" :key="'open-' + h.id">
+                <div v-if="h.id===dsd.histOpen">
+                  <div class="dsd2-points"><b>卖点</b><br>{{ h.points || '(空)' }}</div>
+                  <div class="dsd-shotgrid" v-if="h.shots.length">
+                    <div class="dsd-shotcard" v-for="(s, i) in h.shots" :key="i">
+                      <div class="sc-hd">
+                        <span class="sc-no">第 {{ i + 1 }} 镜</span>
+                        <span class="dim">{{ s.seconds }} 秒 · {{ s.size }} · {{ s.emotion }}</span>
+                      </div>
+                      <div class="sc-row"><span class="lb">画面描述</span><div class="sc-pv" style="margin-top:0">{{ s.scene }}</div></div>
+                      <div class="sc-row"><span class="lb">口播台词</span><div class="sc-pv" style="margin-top:0">{{ s.voiceover || '(空)' }}</div></div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div class="dsd-shotgrid" v-if="dsd.shots.length">
-                <div class="dsd-shotcard" v-for="(s, i) in dsd.shots" :key="i">
-                  <div class="sc-hd">
-                    <span class="sc-no">第 {{ i + 1 }} 镜</span>
-                    <input class="inp sc-sec" type="number" min="4" max="15" v-model.number="s.seconds" @change="dsdClampSec(s)" title="豆包引擎 4~15 秒; 落库也会钳到这个区间">
-                    <input class="inp sc-size" v-model="s.size" placeholder="景别">
-                    <input class="inp sc-emo" v-model="s.emotion" placeholder="情绪">
-                    <span style="flex:1"></span>
-                    <button class="lnk danger" @click="dsdDelShot(i)">删除</button>
-                  </div>
-                  <div class="sc-row">
-                    <span class="lb">画面描述</span>
-                    <textarea class="inp" rows="3" v-model="s.scene" placeholder="画面里发生什么"></textarea>
-                  </div>
-                  <div class="sc-row">
-                    <span class="lb">口播台词</span>
-                    <textarea class="inp" rows="2" v-model="s.voiceover" placeholder="这一镜说什么(可空)"></textarea>
-                  </div>
-                  <div class="sc-pv" v-if="dsd.previewOn">实际提示词: {{ dsdShotPrompt(s) }}</div>
-                </div>
-              </div>
-              <div class="tbl-empty" v-else>还没有分镜, 回分镜设置重新生成, 或点右上角「加一镜」手动写。</div>
+              </template>
             </div>
-            <div class="panel panel-pad">
-              <div class="panel-hd"><span class="t">应用方式(二选一)</span>
-                <span class="sub">两种方式都不会改动你刚编辑的分镜内容</span>
-              </div>
-              <div class="vrow" style="margin-top:12px">
-                <button title="还没有分镜, 先生成分镜" class="btn primary" :disabled="dsd.applyBusy || !dsd.shots.length" @click="dsdApplySb">
-                  <x-ico n="book" :s="15"></x-ico>保存到单集工作台
-                </button>
-                <button title="还没有分镜, 先生成分镜" class="btn orch" :disabled="dsd.applyBusy || !dsd.shots.length" @click="dsdPublish">
-                  <x-ico n="film" :s="15"></x-ico>逐镜发布成视频(豆包 / H3 / 云端模型)
-                </button>
-              </div>
-              <div class="vhint" style="margin-top:10px">
-                「保存到单集工作台」= 落库到单集工作台, 后续逐镜生成 / 一键成片 / 剪映导出全流程可用(推荐, <b>这一步不扣算力</b>);
-                「逐镜发布」= 每镜一条独立视频任务, 选豆包(占账号额度)或 Minimax-H3(按次计费 {{ powerPriceKnown('ai_h3') ? powerPrice('ai_h3') : '见个人中心' }} 算力/镜),
-                云端模型族(Seedance / HappyWan / PixVerse)按秒计费, 出片自动下载到本机 —— <b>实际引擎与金额都在确认弹窗里写清楚</b>。
-              </div>
-            </div>
-          </template>
+            <div class="vhint" style="margin-top:8px">历史只存在本机, 不会上传; 查/删/重试都不花钱。</div>
+          </div>
         </div>
         <div v-else-if="page==='vtpl'" class="page">
           <div class="panel panel-pad mb12">
@@ -8685,6 +9210,179 @@
         </div>
 
 
+        <!-- 页: 小说内容下载(2026-12-25 第五十二批) —— 参照软件「AIGC工作台」1:1 复刻。
+             搜索(书名/作者) → 选书 → 列章节(可预览单章) → 下载全书(合并成 1 个 txt)
+             → 按章拆分成每章一个文件。★ 纯本机下载, 不占服务器资源, 不耗算力, 无计费角标。 -->
+        <div v-if="page==='novel_dl'" class="page">
+          <!-- 搜索条 -->
+          <div class="panel panel-pad mb12">
+            <div class="panel-hd"><span class="t">小说内容下载</span>
+              <span class="sub">书名 / 作者 → 搜书 → 列章节 → 合并整本 txt → 按章拆分 · 全程本机下载</span>
+            </div>
+            <div class="field">
+              <span class="lb">书名或作者 <i class="opt">可多选书源并行搜索</i></span>
+              <div class="vrow" style="align-items:center">
+                <input class="inp" style="flex:1;min-width:220px" v-model="nv.kw"
+                       placeholder="例如: 斗破苍穹 / 天蚕土豆" @keyup.enter="nvSearch">
+                <button class="btn primary" :disabled="nv.searching || !nv.kw.trim()" @click="nvSearch" title="按书名搜索可用书源(搜索不扣算力)">
+                  <x-ico n="refresh" :s="14"></x-ico>{{ nv.searching ? '搜索中…' : '搜索' }}
+                </button>
+              </div>
+            </div>
+            <div class="vrow mt12" style="align-items:center">
+              <span class="lb" style="margin:0">书源</span>
+              <button v-for="s in nv.sources" :key="s.key" class="chip"
+                      :class="nv.on.indexOf(s.key) >= 0 ? 'ok' : ''"
+                      style="cursor:pointer" :title="s.desc || s.base"
+                      @click="nvToggleSource(s.key)">
+                <span class="d"></span>{{ s.name }}
+              </button>
+              <span class="hint" v-if="!nv.sources.length">书源加载中…</span>
+              <span class="hint" v-else>点书源可开关 · 勾中的会并行搜</span>
+            </div>
+            <div class="vrow mt12" style="align-items:center" v-if="nv.searching || nv.msg || nv.err">
+              <span class="chip run" v-if="nv.searching"><span class="d"></span>搜索中…</span>
+              <span class="chip ok" v-else-if="!nv.err"><span class="d"></span>{{ nv.msg }}</span>
+              <span class="chip bad" v-else><span class="d"></span>{{ nv.err }}</span>
+            </div>
+          </div>
+
+          <!-- 搜索结果 -->
+          <div class="panel panel-pad mb12" v-if="nv.results.length">
+            <div class="panel-hd"><span class="t">搜索结果</span>
+              <span class="sub">{{ nv.results.length }} 条 · 勾选后可批量下载</span>
+              <span class="right">
+                <button class="btn sm" @click="nvToggleAllResults">{{ nv.sel.length === nv.results.length && nv.sel.length ? '全不选' : '全选' }}</button>
+                <button class="btn sm primary" :disabled="!nv.sel.length" @click="nvDownloadSelected" title="下载勾选的书到本地(按书存成 txt)">
+                  <x-ico n="download" :s="13"></x-ico>下载选中({{ nv.sel.length }})
+                </button>
+              </span>
+            </div>
+            <div class="tbl">
+              <div class="tbl-row tbl-hd" style="grid-template-columns: 34px 1.5fr 1fr .8fr .6fr 1.2fr 74px">
+                <span></span><span>书名</span><span>作者</span><span>来源</span><span>章节数</span><span>最新章节</span><span style="text-align:right">操作</span>
+              </div>
+              <div v-for="(b, i) in nv.results" :key="i" class="tbl-row"
+                   style="grid-template-columns: 34px 1.5fr 1fr .8fr .6fr 1.2fr 74px">
+                <span><input type="checkbox" :checked="nv.sel.indexOf(i) >= 0" @change="nvToggleResult(i)"></span>
+                <span class="c strong" :title="b.title">{{ b.title }}</span>
+                <span class="c dim">{{ b.author || '—' }}</span>
+                <span class="c dim">{{ b.source_name || b.source }}</span>
+                <span class="c dim">{{ b.chapter_count || '—' }}</span>
+                <span class="c dim" :title="b.latest">{{ b.latest || '—' }}</span>
+                <span class="c acts">
+                  <button class="lnk" @click="nvPickBook(i)">看章节</button>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 章节区 -->
+          <div class="panel panel-pad mb12" v-if="nv.cur">
+            <div class="panel-hd"><span class="t">章节 · {{ nv.cur.title }}</span>
+              <span class="sub">{{ nv.cur.source_name || nv.cur.source }} · {{ nv.cur.author || '未知作者' }} · 共 {{ nv.chapters.length }} 章</span>
+              <span class="right">
+                <button class="btn sm" @click="nvLoadChapters"><x-ico n="refresh" :s="13"></x-ico>刷新章节</button>
+                <button class="btn sm" :disabled="!nv.chapters.length" @click="nvDownloadBook" title="下载整本书到本地(逐章抓取, 单章失败不影响整本)">
+                  <x-ico n="download" :s="13"></x-ico>下载全书
+                </button>
+                <button class="btn sm primary" :disabled="!nv.chSel.length" @click="nvDownloadSelectedChapters" title="只下载勾选的章节到本地">
+                  下载选中章节({{ nv.chSel.length }})
+                </button>
+              </span>
+            </div>
+            <div class="tbl-empty" v-if="nv.chLoading">章节加载中…</div>
+            <div class="tbl-empty" v-else-if="!nv.chapters.length">这个书源没返回章节, 换个书源或换个书试试</div>
+            <div class="tbl" v-else>
+              <div class="tbl-row tbl-hd" style="grid-template-columns: 34px 62px 1.9fr 74px">
+                <span></span><span>序号</span><span>章节名</span><span style="text-align:right">操作</span>
+              </div>
+              <div v-for="(c, i) in nv.chapters" :key="i" class="tbl-row"
+                   style="grid-template-columns: 34px 62px 1.9fr 74px">
+                <span><input type="checkbox" :checked="nv.chSel.indexOf(i) >= 0" @change="nvToggleChapter(i)"></span>
+                <span class="c dim mono">{{ c.index }}</span>
+                <span class="c strong" :title="c.title">{{ c.title }}</span>
+                <span class="c acts">
+                  <button class="lnk" @click="nvPreviewChapter(i)">{{ nv.previewLoading ? '读取中…' : '预览' }}</button>
+                </span>
+              </div>
+            </div>
+            <div class="mt12" v-if="nv.preview">
+              <div class="panel-hd"><span class="t">章节预览 · {{ nv.preview.title }}</span>
+                <span class="right"><button class="lnk" @click="nv.preview = null">收起</button></span>
+              </div>
+              <div class="pre-text" style="max-height:320px;overflow:auto">{{ nv.preview.text }}</div>
+            </div>
+          </div>
+
+          <!-- 下载任务(常驻) -->
+          <div class="panel panel-pad">
+            <div class="panel-hd"><span class="t">下载任务</span>
+              <span class="sub">下载 / 拆分任务 · 可取消、可删除、完成后可一键清空</span>
+              <span class="right">
+                <span class="chip" v-if="nv.tasks.length"><span class="d"></span>{{ nv.tasks.length }} 个</span>
+                <button class="lnk" @click="nvTasks"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
+                <button class="lnk danger" @click="nvClearDone">清空已完成</button>
+              </span>
+            </div>
+            <div class="tbl-empty" v-if="!nv.tasks.length">还没有任务 · 上面搜到书后点「下载全书」</div>
+            <div class="tbl" v-else>
+              <div class="tbl-row tbl-hd" style="grid-template-columns: 48px 1.3fr .8fr 1.6fr 1fr 176px">
+                <span>#</span><span>任务</span><span>状态</span><span>进度</span><span>结果</span><span style="text-align:right">操作</span>
+              </div>
+              <div v-for="t in nv.tasks" :key="t.id" class="tbl-row"
+                   style="grid-template-columns: 48px 1.3fr .8fr 1.6fr 1fr 176px">
+                <span class="c dim mono">{{ t.id }}</span>
+                <span class="c strong" :title="t.title">{{ t.kind === 'split' ? ('拆分 · ' + t.title) : t.title }}</span>
+                <span class="c">
+                  <span class="chip" :class="nvStatusCls(t.status)"><span class="d"></span>{{ nvStatusCn(t.status) }}</span>
+                </span>
+                <span class="c dim" :title="t.stage">{{ t.stage }}</span>
+                <span class="c dim">{{ t.kind === 'split'
+                    ? ('已生成 ' + t.generated + ' / 跳过 ' + t.skipped)
+                    : (t.done + ' 章' + (t.failed ? (' · ' + t.failed + ' 失败') : '')) }}</span>
+                <span class="c acts">
+                  <button class="lnk" v-if="nvActive(t)" @click="nvCancelTask(t.id)">取消</button>
+                  <button class="lnk" v-if="t.kind === 'download' && t.failed" @click="nvRetryFailed(t)">补章重试</button>
+                  <button class="lnk" v-if="t.file" @click="nvRevealTask(t)">在文件夹中显示</button>
+                  <button class="lnk" v-if="t.kind === 'download' && t.status === 'done'" @click="nvPickSplitTask(t)">按章拆分</button>
+                  <button class="lnk danger" @click="nvRemoveTask(t.id)">删除</button>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 按章拆分 -->
+          <div class="panel panel-pad mt12" v-if="nv.splitTask">
+            <div class="panel-hd"><span class="t">按章拆分 · {{ nv.splitTask.title }}</span>
+              <span class="sub">把整本 txt 按章节标记拆成每章一个文件, 写进同目录的子目录</span>
+              <span class="right">
+                <button class="lnk" @click="nvSplitPreview">预览章节</button>
+              </span>
+            </div>
+            <div class="vrow mt12" style="align-items:center">
+              <span class="lb" style="margin:0">起始章</span>
+              <input class="inp" type="number" min="1" style="width:92px" v-model.number="nv.splitStart" placeholder="1">
+              <span class="lb" style="margin:0">结束章</span>
+              <input class="inp" type="number" min="1" style="width:92px" v-model.number="nv.splitEnd" placeholder="全部">
+              <button class="btn primary" @click="nvSplit"><x-ico n="folder" :s="14"></x-ico>开始拆分</button>
+              <span class="hint">留空 = 从头 / 到末章 · 已存在的章会跳过</span>
+            </div>
+            <div class="tbl-empty mt12" v-if="nv.splitPreview && !nv.splitPreview.length">这份 txt 里没找到章节标记, 无法拆分</div>
+            <div class="tbl mt12" v-else-if="nv.splitPreview">
+              <div class="tbl-row tbl-hd" style="grid-template-columns: 62px 1.8fr 92px">
+                <span>序号</span><span>章节名</span><span>字数</span>
+              </div>
+              <div v-for="c in nv.splitPreview" :key="c.index" class="tbl-row"
+                   style="grid-template-columns: 62px 1.8fr 92px">
+                <span class="c dim mono">{{ c.index }}</span>
+                <span class="c strong">{{ c.title }}</span>
+                <span class="c dim">{{ c.chars }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- 启动预热(2026-12-20): 改成居中遮罩层 —— 原来只是右下角一张小卡片,
              客户看不到"正在加载"的感觉, 以为程序卡死。
              同时保留「转后台运行」出口: 账号多时(20 个 ≈ 35 秒)不至于把界面锁死,
@@ -8974,6 +9672,8 @@
       <template v-if="prodRow.type==='ai_db_guest' && (resultOf(prodRow).videos || []).length">
         <!-- 视频专区-豆包(2026-12-10): 视频预览(豆包直链有时效; 失效时自动隐藏, 用下方"打开位置"看本机文件) -->
         <video class="dh-preview" :src="resultOf(prodRow).videos[0]" controls preload="metadata"
+               referrerpolicy="no-referrer" @error="$event.target.style.display='none'"></video>
+      </template>
       <template v-if="prodRow.type==='ai_xcdh' && prodNowmFiles.length">
         <!-- 视频专区-H3(2026-12-20): 成片已落在本机(上游直链已打码播不了), 直接播本机文件。
              ⚠ 本机绝对路径必须转 file:// URL —— 裸路径在 file:// 页面里会被当成 "c:xxx"
@@ -8987,8 +9687,6 @@
           <img :src="localFileUrl(prodNowmFiles[0])" referrerpolicy="no-referrer" loading="lazy"
                decoding="async" @error="$event.target.style.visibility='hidden'">
         </div>
-      </template>
-               referrerpolicy="no-referrer" @error="$event.target.style.display='none'"></video>
       </template>
       <template v-if="(prodRow.type==='image' || prodRow.type==='ai_image') && (resultOf(prodRow).images || []).length">
         <div class="fcap" style="color:#9fe8ff">◈ 图片预览(已下载到本机下载目录)</div>
@@ -9189,16 +9887,16 @@
     </div>
   </div>
 
-  <!-- 爆品复刻全流程 loading(2026-11-04 问题3): 上传→拆解→截帧→重绘 阶段标题+耗时实时跳动 -->
+  <!-- 爆品复刻遮罩(2026-12-25 · P50-RKJOB 第五十批改): 复刻已转后台任务, 遮罩只展示
+       进度, 并给出「转后台运行」按钮(照 xcdhOptOverlay / scrOverlay 同款范式) -->
   <div class="lock full t15-gen-lock" v-if="rkxLoading">
     <div class="nova-ring"></div>
-    <div class="big mt12">{{ rkxStageText }}</div>
-    <div class="tip">{{ rkx.stageMsg || 'AI 正在处理, 请勿关闭窗口…' }}</div>
-    <div class="lk-elapsed mono">{{ rkxElapsedText }}</div>
-    <div class="pbar lk-pbar" v-if="rkxStageText==='截取关键帧'">
-      <i :style="{ width: rkxFramePct + '%' }"></i>
-    </div>
-    <div class="tip lk-dim">全程自动执行 · 完成后自动存入「复刻记录」列表</div>
+    <div class="big mt12">{{ rkxJobStageText }}</div>
+    <div class="tip">{{ rkxJobStageMsg || 'AI 正在处理, 可点「转后台运行」先去干别的…' }}</div>
+    <div class="lk-elapsed mono">{{ rkxJobElapsedText }}</div>
+    <div class="pbar lk-pbar"><i :style="{ width: rkxJobProgress + '%' }"></i></div>
+    <div class="tip lk-dim">后台执行 · 完成后自动存入「复刻记录」列表</div>
+    <button class="btn mt12" @click="rkxJobBack">转后台运行</button>
   </div>
 
   <!-- 豆包改写成片级/润色 全屏 loading(2026-12-09): 豆包要排队等空闲号, 期间遮罩防重复点击 -->

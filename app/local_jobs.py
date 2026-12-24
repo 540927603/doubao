@@ -437,6 +437,11 @@ class LocalJobs:
 
     def _recover(self) -> None:
         """崩溃恢复: 上次进程没跑完的作业标记失败 + 清残留 .part/临时目录。"""
+        # 2026-12-25(第五十批 S7): 另一个实例正在跑作业时**不能**把它的 running 标成失败
+        holder = self._xlock_holder()
+        if holder:
+            self._log('检测到另一个客户端实例(PID %d)正在跑本地任务, 本次跳过崩溃恢复' % holder)
+            return
         try:
             with self._conn() as c:
                 n = c.execute("UPDATE tool_jobs SET status='failed', "
@@ -612,20 +617,103 @@ class LocalJobs:
             if self.has_running():
                 raise ToolError('已有本地任务在进行中(%s), 请等它完成或取消后再发起'
                                 % _KIND_CN.get(self.running_kind(), kind))
-            with self._conn() as c:
-                job['id'] = c.execute('INSERT INTO tool_jobs (%s) VALUES (%s)'
-                                      % (cols, marks), tuple(row.values())).lastrowid
+            # 2026-12-25(第五十批 S7): 跨进程闸 —— 进程内的 threading.Lock 管不到「双开 EXE」,
+            #   两个进程会各跑各的 ffmpeg 抢 CPU/磁盘。这里用 PID 锁文件把第二个实例挡住。
+            self._xlock_take()
+            try:
+                with self._conn() as c:
+                    job['id'] = c.execute('INSERT INTO tool_jobs (%s) VALUES (%s)'
+                                          % (cols, marks), tuple(row.values())).lastrowid
+            except Exception:
+                self._xlock_release()
+                raise
             with self._lock:
                 self._active_id = job['id']
         self._cancel_evt.clear()
         self._emit(job)
-        t = threading.Thread(target=self._run, args=(job,),
+        t = threading.Thread(target=self._run_x, args=(job,),
                              name='tool-%s-%d' % (kind, job['id']), daemon=True)
         t.start()
         self._log('作业 #%d 开始 kind=%s src=%s params=%s'
                   % (job['id'], kind, os.path.basename(src) if src else '-',
                      str(params)[:200]))
         return job
+
+    # ── 跨进程单实例闸(2026-12-25 第五十批 S7) ─────────────────────────────
+    #   原来只有进程内的 threading.Lock, 管不到「双开 EXE」: 两个进程各跑各的
+    #   ffmpeg, 抢 CPU/磁盘互相拖慢, 甚至两边都失败。
+    #   现在加一个 PID 锁文件(与作业库同目录): 锁里那个 PID 还活着 → 挡住新作业;
+    #   那个 PID 已经死了(崩溃残留) → 自动接管。
+    def _xlock_path(self) -> str:
+        return os.path.join(os.path.dirname(self.db_file) or '.', 'tool_jobs.lock')
+
+    def _xpid_alive(self, pid: int) -> bool:
+        if pid <= 0:
+            return False
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+        return True
+
+    def _xlock_holder(self) -> int:
+        """另一个还活着的客户端实例 PID(0 = 没有)。"""
+        p = self._xlock_path()
+        try:
+            if not os.path.isfile(p):
+                return 0
+            with open(p, 'r', encoding='utf-8') as f:
+                txt = (f.read() or '').strip()
+            if not txt:
+                return 0
+            head = txt.split()[0]
+            pid = int(head) if head.isdigit() else 0
+            if pid and pid != os.getpid() and self._xpid_alive(pid):
+                return pid
+            return 0
+        except Exception:  # noqa: BLE001
+            return 0
+
+    def _xlock_take(self) -> None:
+        """占跨进程闸: 别的实例还在跑就抛 ToolError。"""
+        holder = self._xlock_holder()
+        if holder:
+            raise ToolError('另一个客户端实例正在跑本地任务(PID %d), '
+                            '请先关掉那个窗口再发起' % holder)
+        p = self._xlock_path()
+        try:
+            with open(p, 'w', encoding='utf-8') as f:
+                f.write('%d %s' % (os.getpid(), time.strftime('%Y-%m-%d %H:%M:%S')))
+                f.flush()
+                os.fsync(f.fileno())
+        except Exception as e:  # noqa: BLE001 锁文件坏了不该挡住用户
+            self._log('跨进程锁写入异常(忽略): %s' % e)
+
+    def _xlock_release(self) -> None:
+        p = self._xlock_path()
+        try:
+            if not os.path.isfile(p):
+                return
+            with open(p, 'r', encoding='utf-8') as f:
+                txt = (f.read() or '').strip()
+            head = txt.split()[0] if txt else ''
+            pid = int(head) if head.isdigit() else 0
+            if pid and pid != os.getpid():
+                return          # 已经不是我们的锁了, 别删别人的
+            os.remove(p)
+        except Exception as e:  # noqa: BLE001
+            self._log('跨进程锁释放异常(忽略): %s' % e)
+
+    def _run_x(self, job: dict) -> None:
+        """作业线程入口: 跑完(含异常)都要把跨进程锁放掉。"""
+        try:
+            self._run(job)
+        finally:
+            self._xlock_release()
 
     def _probe_source(self, params: dict):
         src = str(params.get('src') or '').strip()

@@ -78,18 +78,26 @@ const ICO = {
 // ── 菜单名默认值(2026-11-12): 左侧菜单/页头内置文案, 远程 nav_labels(代理后台自定义)覆盖后仍可回退 ──
 // 2026-11-19(菜单二级化): grp_* 为分组标题默认名, 同样开放给代理后台自定义
 const NAV_LABELS = {
+  // 2026-12-25(第五十二批): 小说内容下载(独立顶级菜单, 与服务端 NAV_TREE 同步)
+  novel_dl: '小说内容下载',
   home: '工作台', profile: '个人中心', accs: '豆包账号', chat: '豆包对话',
   copywriter: '文案智能体', novel: '小说智能体', legal: '法务智能体',
   image: '豆包图片', video: '豆包视频', merge: '视频拼接',
   // 2026-12-20: 豆包批量视频 —— 之前漏在这里, 代理后台改了名, 菜单变了但页头标题不变
   bv: '豆包批量视频',
   subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', drama: '短剧二创',
-  remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布',
+  remake: '爆品复刻', vrev: '视频反推剧本', svparse: '短视频解析', canvas: '分镜画布',
   // 2026-12-23(第四十一批): 与服务端 Clientcfg::NAV_TREE 同步 ——
   //   按"做一部剧"的顺序编号, 客户一眼知道先点哪个(① 一部剧总控台 = 唯一起点)
   sb: '③ 单集工作台',
   sb_series: '① 一部剧总控台',
   manga: '② 写小说/剧本', manga_lib: '④ 角色场景道具',
+  // 2026-12-25(第五十批): 漫剧工作台从「短剧/漫剧制作」里**完全拆出**, 提为独立顶级菜单
+  //   「短剧/漫剧工作台」(用户原话: "漫剧工作台 这个单独一个菜单自己做吧, 别混入现在的
+  //   短剧/漫剧制作了")。页面 key = workbench, 第一屏 = 项目总览(先建短剧/漫剧)。
+  //   四层键同步: NAV_LABELS / bridge.NAV_LABEL_DEFAULTS / bridge.NAV_SIDEBAR_KEYS /
+  //   Clientcfg::NAV_TREE / state.nav; 旧键 md 已下线(goPage('md') 仍作别名兼容)。
+  workbench: '短剧/漫剧工作台',
   dsd: '带货短剧', tds: '探店短剧',
   vtpl: '视频模板', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐',
   ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5',
@@ -131,7 +139,7 @@ const NAV_LABELS = {
  * 与服务端 t15_ai_lj_cfg、客户端 app/engine/ai_ljvideo.py 同口径。
  */
 const LJ_ENG = {
-  h3s25:    { key: 'h3s25',    type: 'ai_h3s25',    label: '云端Seedance 2.5', price: 0.36,
+  h3s25:    { key: 'h3s25',    type: 'ai_h3s25',    label: '云端Seedance 2.5', price: 0.16,
                defDur: 15, minDur: 4,  maxDur: 15, maxImg: 10, maxVid: 5,  maxAud: 5 },
   h3s26:    { key: 'h3s26',    type: 'ai_h3s26',    label: '云端Seedance 2.6', price: 0.20,
                defDur: 15, minDur: 4,  maxDur: 30, maxImg: 10, maxVid: 5,  maxAud: 5 },
@@ -424,6 +432,15 @@ const app = createApp({
       rbTasks: [],
 
       // 2026-12-20: 代理后台「EXE菜单名称自定义」可把一级/二级菜单对客户隐藏(远程 nav_hidden 下发)
+      // 2026-12-25(第五十二批): 小说内容下载(纯本机下载, 不耗算力, 无计费)
+      nv: {
+        kw: '', searching: false, msg: '', err: '',
+        sources: [], on: [], results: [], sel: [],
+        cur: null, chapters: [], chSel: [], chLoading: false,
+        preview: null, previewLoading: false,
+        tasks: [], splitTask: null, splitStart: '', splitEnd: '', splitPreview: null,
+      },
+
       navHidden: [],
       // 2026-12-20: 启动预热遮罩可以「转后台运行」关掉(界面不锁死)
       prewarmBg: false,
@@ -477,8 +494,17 @@ const app = createApp({
           // 2026-12-11(资产库): 跨作品复用的角色/场景/道具(与短剧/漫剧页共用同一页的子页签)
           { key: 'manga_lib', ico: 'folder', label: '④ 角色场景道具' },
         ]},
+        // 2026-12-25(第五十批): 漫剧工作台从「短剧/漫剧制作」组里完全拆出, 提为独立顶级菜单
+        //   「短剧/漫剧工作台」—— 用户原话: "别混入现在的短剧/漫剧制作了"。
+        //   页面 key = workbench; 第一屏 = 项目总览(先建短剧/漫剧 → 资产图 → 分镜 →
+        //   逐镜视频 → 拼接)。组内 ①-④ 顺序不动;「短剧/漫剧制作」本身保留待下架。
+        { key: 'workbench', ico: 'film', label: '短剧/漫剧工作台' },
         // 2026-11-25(短剧向导, 竞品带货/探店短剧同源移植): 3 步向导(识卖点→AI分镜→一键应用)
         // 2026-11-25(二级化): 两个一级项收进「带货/探店短剧」分组(手风琴, 首次默认收起)
+        // 2026-12-25(第五十二批): 小说内容下载 —— 独立顶级菜单(不是 manga 页里的子页签)
+        //   key/label 必须与 NAV_LABELS / pageNames / bridge.NAV_LABEL_DEFAULTS /
+        //   服务端 Clientcfg::NAV_TREE 四处同步, 少一处代理后台就改不到这个名字
+        { key: 'novel_dl', ico: 'book', label: '小说内容下载' },
         { key: 'grp_dsd', ico: 'bag', label: '带货/探店短剧', children: [
           { key: 'dsd', ico: 'bag', label: '带货短剧' },
           { key: 'tds', ico: 'store', label: '探店短剧' },
@@ -503,6 +529,8 @@ const app = createApp({
         // 2026-12-22 改名: 侧栏原本有两个「无限画布」(本项 + 飞书账号组里的 RB 无限画布), 客户分不清 ——
         //   本项就是编排分镜用的画布, 改叫「分镜画布」; RB 那个「无限画布」保持不动。
         { key: 'canvas', ico: 'frame', label: '分镜画布' },
+        // 2026-12-25(第五十批): 视频反推剧本 —— 独立顶级菜单(参照软件 AIGC 工作台同款)
+        { key: 'vrev', ico: 'film', label: '视频反推剧本' },
         { key: 'grp_tools', ico: 'wrench', label: '视频工具', children: [
           // 2026-11-14(视频拼接): 本地 ffmpeg 直拼多段视频为一条, 全程不经服务器/不耗算力
           { key: 'merge', ico: 'layers', label: '视频拼接' },
@@ -564,8 +592,25 @@ const app = createApp({
         presetName: '',      // 参数模板名输入
         lastRoot: '',        // 上次读到的项目根目录(换项目时重置集数/勾选)
       },
-      pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: 'H3 视频专区', ai_xcdh_img: 'H3 图片专区', grp_xcdh: '云端无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '③ 单集工作台', sb_series: '① 一部剧总控台', manga: '② 写小说/剧本', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB 工作流专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片',
-                       drama: '短剧二创', manga_lib: '④ 角色场景道具',
+      // ── 视频反推剧本(2026-12-25, 第五十批) ────────────────────────
+      vrev: {
+        inited: false,      // 配置只拉一次
+        cfg: null,          // {price,max_mb,models,fps,source,block_field}
+        file: null,         // {path,name,size,duration,width,height}
+        running: false,     // 跑批中(页面内联进度, 不锁客户端)
+        stage: '',          // preparing/probing/compressing/uploading/model/done/failed/canceled
+        pct: 0,             // 进度 0-100
+        msg: '',            // 阶段说明
+        result: '',         // 反推出的剧本(可编辑)
+        resultId: 0,        // 当前结果对应的记录 id
+        editId: 0,          // 正在编辑的记录 id(非 0 = 编辑模式)
+        model: '',          // 选中的反推模型
+        hist: [],           // 反推记录(服务端存, 可改/可删/可清空)
+        histLoading: false,
+        err: '',
+      },
+      pageNames: { vrev: '视频反推剧本', home: '工作台', accs: '豆包账号', novel_dl: '小说内容下载', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: 'H3 视频专区', ai_xcdh_img: 'H3 图片专区', grp_xcdh: '云端无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '③ 单集工作台', sb_series: '① 一部剧总控台', manga: '② 写小说/剧本', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB 工作流专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片',
+                       drama: '短剧二创', manga_lib: '④ 角色场景道具', workbench: '短剧/漫剧工作台',
                        grp_drama: '短剧/漫剧制作', grp_dsd: '带货/探店短剧',
                        grp_create: '豆包创作专区', grp_tools: '视频工具',
                        grp_asset: '素材灵感', grp_ai: 'AI 应用' },
@@ -635,7 +680,7 @@ const app = createApp({
         history: [], histLoading: false,
         histPage: 1, histSize: 10,   // 本地历史分页(前端切页)
         _thumbs: {},             // rec.id → dataURL 缩略缓存(列表缩略懒加载)
-        useDlg: false, useRec: null, useThumbs: [], usePrompt: '',  // 「使用」弹窗
+        useDlg: false, useRec: null, useThumbs: [], usePrompt: '', useAuto: false,  // 「使用」弹窗
         // ── 批量复刻(2026-11-16, 2026-11-19 多平台化): 三平台口令逐条添加 →
         // 本机解析去重 → 勾选 → 全自动流水线 ──
         mode: 'single',          // single(单条精修, 原流程) | batch(批量复刻)
@@ -648,6 +693,15 @@ const app = createApp({
         batchJobs: [],           // 批量作业列表(rkx_batch_event 原位热更)
         batchLoading: false,
         batchOpen: 0,            // 展开明细的作业 id(0=全部收起)
+        // ── 后台复刻任务队列(2026-12-25 · P50-RKJOB): 单条/批量复刻都转后台, 前台不卡 ──
+        jobs: [],                // 正在运行中的任务(rkx_job_event 原位热更 + 兜底轮询)
+        jobLoading: false,
+        jobStarting: false,      // 发起防重
+        jobId: 0,                // 当前盯着的任务 id(0=没盯)
+        jobOverlayHide: false,   // 用户点了「转后台运行」→ 收遮罩, 任务继续跑
+        jobEngines: {},          // 引擎→任务类型(桥层下发 = LJ_ENGINE_TYPE 单一来源)
+        jobTimer: null,          // 兜底轮询句柄(没有任务在跑时自停)
+
       },
       // ── 短视频解析(2026-11-18, 移植 test10): 抖音/快手/小红书口令一站式解析+下载 ──
       // 解析在本机 Chromium 直跑(与爆品复刻共用会话锁), 下载本机直链落 data/svparse/;
@@ -831,6 +885,29 @@ const app = createApp({
         _mkNovel: null,         // 转漫剧弹窗的目标小说(不在列表里时单独兜底, 不污染 novels)
         glossaryOpen: false,    // 名词对照表展开(2026-12-21 第八批 UI 重整)
       },
+      // ── 漫剧工作台(2026-12-24, 四步流水线): manga 页第 4 个子页签 ──
+      // ① 全剧资产+参考图 → ② 固定15秒分镜 → ③ 12引擎逐镜生成视频 → ④ 本机 ffmpeg 拼接成片。
+      // 全走 md_* 桥接口: md_event 推送 + 3s 轮询兜底; 不动四层 nav 键集合。
+      md: {
+        tab: 'list',            // list=项目列表 | ws=项目工作台
+        loading: false,
+        createKind: 'manga',    // drama=新建短剧 | manga=新建漫剧(决定画风默认值)
+        libSyncing: false,      // 同步到角色场景道具库进行中
+        projects: [], engines: [],
+        pid: 0, detail: null,   // detail = md_project_detail 返回
+        createDlg: false, creating: false,
+        createMode: 'novel',    // novel=从小说 / text=粘贴剧本 / file=剧本文件
+        createForm: { title: '', novel_id: 0, style_key: 'real', ratio: '9:16', text: '' },
+        createScriptPath: '',
+        assetMode: 'cloud',     // ① 资产归纳: cloud=服务端 / doubao=本机豆包会话
+        assetImgEng: 'cloud',   // ① 参考图: cloud=AI绘图 / doubao=豆包图片
+        sbMode: 'cloud',        // ② 分镜: cloud=服务端 / doubao=本机豆包会话
+        engKey: '',             // ③ 选中引擎 key
+        precheck: null, prechecking: false,
+        planName: '',           // ④ 拼接方案名(留空=默认全选已生成镜头)
+        busy: false,
+        _detailAt: 0,           // 推送→详情刷新节流
+      },
       // ── 无限画布(2026-11-05): 分镜板拖拽编排 → 拼提示词 → 复用豆包视频链路建单 ──
       // 数据口径与服务端 CanvasProject 对齐: 节点={id,x,y,title,prompt,duration,
       // images[],size,camera,transition,collapsed,characters}; 总时长硬上限 15 秒。
@@ -888,33 +965,43 @@ const app = createApp({
       //   A 落分镜工作台(dsd_to_sb → 白送逐镜生成/一键成片/剪映导出)
       //   B 逐镜批量出片(canvas_batch_publish → engSelOpen 选豆包/H3, 无限发布同链路)
       dsd: {
-        kind: 'dsd',             // dsd=带货短剧 / tds=探店短剧
-        step: 1,                 // 1 识卖点 / 2 AI 分镜 / 3 应用
+        kind: 'dsd',           // dsd=带货短剧 / tds=探店短剧
+        step: 1,                 // 1 素材 / 2 方案 / 3 结果
         imgBusy: false,          // 图片上传中(计数)
         images: [],              // [{path(本机), url(base64预览), remote(ai_ref直链)}]
-        hint: '',                // 卖点补充线索(商品名/店铺名/类目)
+        hint: '',                // 补充线索(商品名/店铺名/类目)
         points: '',              // 卖点文案(AI 识别结果, 可手编)
         pointsBusy: false,
-        industry: '',            // 品类(如 服装/美妆/餐饮, 可空)
-        mode: '',                // 叙事模式 key(DSD_MODES/TDS_MODES)
+        industry: '',            // 行业/品类(可空)
+        mode: '',                // 叙事风格 key(DSD_MODES/TDS_MODES)
         duration: 30,            // 成片时长 15/30/45/60
-        direction: '',           // 剧情方向补充(可空)
+        direction: '',           // 卖点方向/剧情方向(可空)
+        persona: '',             // 口播人设(可空)
+        scriptText: '',          // 用户自己的口播稿(可空)
+        ratio: '9:16',           // 画幅 9:16 / 16:9 / 1:1
         genBusy: false,          // 分镜生成中
-        _autoMode: false,        // 本次模式是"一键直出自动推荐"的(不写进记忆参数)
-        prefMode: '',            // 记忆里的模式(卡片上标「上次用的」)
-        _prefsLoaded: false,      // 偏好(行业/模式)是否已从服务端拉过
-        shots: [],               // AI 分镜 [{seconds,size,scene,voiceover,emotion}]
+        _autoMode: false,        // 本次风格是自动推荐的(不写进记忆参数)
+        prefMode: '',            // 记忆里的风格(卡片上标「上次用的」)
+        _prefsLoaded: false,      // 偏好是否已从 localStorage 拉过
+        shots: [],               // 兼容字段(旧模板已不直接用)
         title: '',               // 作品标题(落分镜工作台用)
         applyBusy: false,        // 落库/发布进行中
-        autoBusy: false,         // 一键直出全流程进行中(识别→生成→发布)
+        autoBusy: false,         // 一键跑完整批进行中
         varyCount: 0,            // 换个创意计数(>0 后每次生成都带轮换变化指令)
-        varyCount: 0,            // 换个创意计数(>0 后每次生成都带轮换变化指令)
-        // ── 第四十八批(2026-12-24): 商品卡 / 店铺卡 + 提示词预览 ──
         shopName: '',            // 商品名 / 店铺名
         shopAddr: '',            // 探店: 地址 / 商圈
         shopLink: '',            // 带货: 商品链接(选填)
         priceAnchor: '',         // 价格锚点(到手价 / 人均)
         previewOn: false,        // 第 3 步显示每镜实际提示词
+        // ── 第二代的批量队列 / 历史 / 导出(2026-12-25) ──
+        items: [],               // 队列项 [{id,seq,label,image,remote,status,error,points,shots,params}]
+        batchId: 0,              // 当前队列 id(桥端)
+        batchBusy: false,        // 队列运行中
+        cancelFlag: false,       // 取消标记(跑完当前这条就停)
+        hist: [],                // 生成历史
+        histKind: '',            // 历史筛选('' = 全部 / dsd / tds)
+        histOpen: 0,             // 正在查看的历史 id
+        lastExport: '',          // 最近一次导出的文件路径
       },
       // ── 剧本模式(2026-11-18, 移植 test10 DoubaoScript): 豆包视频页三模式 ──
       // 拆剧(chat)/角色归纳(chat)/定妆照(image)/逐集视频(video)全部经本地队列复用豆包引擎
@@ -1038,9 +1125,9 @@ const app = createApp({
         // 2026-11-27(云端Seedance 2.0 fast): 同云端视频中转 seedance2.0 族特惠版, 图≤9, 成片 15 秒
         ai_h3s: { noun: '云端Seedance 2.0 fast', hint: '画面描述(可选参考图≤9) → Seedance 2.0 fast 一次出片(15 秒), 自动下载到本机, 无需豆包账号',
                   ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
-        // 2026-11-30(云端Seedance 2.5): 按秒计费(0.36 算力/秒), 时长 4~15 秒可选
+        // 2026-11-30(云端Seedance 2.5): 按秒计费(0.16 算力/秒), 时长 4~15 秒可选
         // 2026-12-20: 参考素材上限按上游目录放宽到 图≤10 / 视频≤5 / 音频≤5
-        ai_h3s25: { noun: '云端Seedance 2.5', hint: '画面描述(可选参考图≤10/视频≤5/音频≤5) → Seedance 2.5 一次出片(4~15 秒), 自动下载到本机, 无需豆包账号',
+        ai_h3s25: { noun: '云端Seedance 2.5', hint: '画面描述(可选参考图≤10/视频≤5/音频≤5; 图 PNG/JPG/WEBP≤10MB, 视频 MP4/MOV/WEBM≤25MB, 音频 MP3/WAV≤15MB) → Seedance 2.5 一次出片(4~15 秒), 自动下载到本机, 无需豆包账号',
                     ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
         // 2026-12-20(云端视频中转新增): 云端Seedance 2.6 / HappyWan / PixVerse V7
         ai_h3s26: { noun: '云端Seedance 2.6', hint: '画面描述(可选参考图≤10/视频≤5/音频≤5) → Seedance 2.6 一次出片(4~30 秒), 自动下载到本机, 无需豆包账号',
@@ -1069,8 +1156,13 @@ const app = createApp({
         // 2026-11-17(文案智能体): 短视频文案场景模板, 拼结构化提示词 → 豆包采集 → .md
         copywriter: { noun: '文案', hint: '选模板填要素 → 自动拼结构化提示词发给豆包, 文案全文采集并落 .md 到本机',
                       ph: '按模板填写: 商品名称与卖点 / 视频主题 / 爆款原文案…' },
+        // 2026-12-25(第五十批): 视频反推剧本 —— 独立顶级菜单页(页面块在 typePages 分支之前,
+        //   不会进这个通用生成表单; 这里只登记页面说明, 菜单/页头名对得上)
+        vrev: { noun: '视频反推剧本', hint: '选一条本地视频 → 自动压缩上传 → 多模态模型反推出可拍摄的中文剧本',
+                ph: '' },
       },
       typeForms: {
+        vrev: { prompt: '', account_key: '' },   // 2026-12-25(第五十批): 视频反推剧本(独立页, 占位防通用代码取空)
         chat: { prompt: '', account_key: '' },
         // 2026-11-26(图生图): mode=t2i 文生图(原逻辑不变) / i2i 图生图(参考图必选,
         // 引擎发送时提示词自动附带「参考发送的图片」); refImages 与视频页同款结构
@@ -1164,9 +1256,9 @@ const app = createApp({
       // 无限量视频专区: 提示词模板 + 一键优化
       xcdhTplDlg: { show: false, cur: null },
       xcdhFixDlg: { show: false, fixes: [], warns: [], before: '', after: '' },
-      typeTasks: { chat: [], image: [], video: [], ai_image: [], ai_dh: [], ai_music: [], ai_h3: [], ai_h3s: [], ai_h3s25: [], ai_h3s26: [], ai_happywan: [], ai_pixverse: [], ai_xcdh: [], ai_xcdh_img: [], ai_agnes: [], ai_db_guest: [], novel: [], legal: [], copywriter: [] },
-      typeLimits: { chat: 20, image: 20, video: 20, ai_image: 20, ai_dh: 20, ai_music: 20, ai_h3: 20, ai_h3s: 20, ai_h3s25: 20, ai_h3s26: 20, ai_happywan: 20, ai_pixverse: 20, ai_xcdh: 20, ai_xcdh_img: 20, ai_agnes: 20, ai_db_guest: 20, novel: 20, legal: 20, copywriter: 20 },
-      typeHasMore: { chat: false, image: false, video: false, ai_image: false, ai_dh: false, ai_music: false, ai_h3: false, ai_h3s: false, ai_h3s25: false, ai_h3s26: false, ai_happywan: false, ai_pixverse: false, ai_xcdh: false, ai_xcdh_img: false, ai_agnes: false, ai_db_guest: false, novel: false, legal: false, copywriter: false },
+      typeTasks: { chat: [], image: [], video: [], ai_image: [], ai_dh: [], ai_music: [], ai_h3: [], ai_h3s: [], ai_h3s25: [], ai_h3s26: [], ai_happywan: [], ai_pixverse: [], ai_xcdh: [], ai_xcdh_img: [], ai_agnes: [], ai_db_guest: [], novel: [], legal: [], copywriter: [], vrev: [] },
+      typeLimits: { chat: 20, image: 20, video: 20, ai_image: 20, ai_dh: 20, ai_music: 20, ai_h3: 20, ai_h3s: 20, ai_h3s25: 20, ai_h3s26: 20, ai_happywan: 20, ai_pixverse: 20, ai_xcdh: 20, ai_xcdh_img: 20, ai_agnes: 20, ai_db_guest: 20, novel: 20, legal: 20, copywriter: 20, vrev: 20 },
+      typeHasMore: { chat: false, image: false, video: false, ai_image: false, ai_dh: false, ai_music: false, ai_h3: false, ai_h3s: false, ai_h3s25: false, ai_h3s26: false, ai_happywan: false, ai_pixverse: false, ai_xcdh: false, ai_xcdh_img: false, ai_agnes: false, ai_db_guest: false, novel: false, legal: false, copywriter: false, vrev: false },
       typeAdding: false, taskTimer: null,
       engineDone: 0, engineTotal: 0,
       qrOpening: false,          // 扫码成功 → 账号浏览器启动 loading
@@ -1404,9 +1496,47 @@ const app = createApp({
     const copyTplDesc = computed(() =>
       (COPY_TPLS.find(t => t.value === state.typeForms.copywriter.tpl) || COPY_TPLS[0]).desc);
     // 2026-11-04(问题3): 全流程进行中 → 阻塞式 loading 框(阶段标题 + 耗时秒数实时跳动)
+    // P50(2026-12-25): 后台复刻任务 —— 复刻已转后台队列, 遮罩只展示进度
+    const rkxJobActive = computed(() =>
+      state.rkx.jobs.some(j => j && (j.status === 'queued' || j.status === 'running')));
+    const rkxJobRunningCount = computed(() =>
+      state.rkx.jobs.filter(j => j && j.status === 'running').length);
+    const rkxJobCurrent = computed(() => {
+      const rk = state.rkx;
+      return rk.jobs.find(j => j && j.id === rk.jobId) || rk.jobs[0] || null;
+    });
+    const rkxJobStageText = computed(() => {
+      const j = rkxJobCurrent.value;
+      return (j && j.stage) || rkxStageText.value;
+    });
+    const rkxJobStageMsg = computed(() => {
+      const j = rkxJobCurrent.value;
+      return (j && j.detail) || '';
+    });
+    const rkxJobProgress = computed(() => {
+      const j = rkxJobCurrent.value;
+      return Math.max(0, Math.min(100, Number((j && j.progress) || 0)));
+    });
+    const rkxJobElapsedText = computed(() => {
+      const j = rkxJobCurrent.value;
+      if (!j) return '0 秒';
+      const st = Number(j.started_at || 0);
+      const fin = Number(j.finished_at || 0);
+      const end = fin || Math.floor(Date.now() / 1000);
+      const s = st ? Math.max(0, end - st) : 0;
+      return s >= 60 ? (Math.floor(s / 60) + ' 分 ' + (s % 60) + ' 秒') : (s + ' 秒');
+    });
     const rkxLoading = computed(() => {
       const rk = state.rkx;
-      return rk.stage === 'uploading' || rk.stage === 'analyzing' || rk.stage === 'redrawing' || rk.capturing;
+      if (rk.jobOverlayHide) return false;      // P50: 已点「转后台运行」→ 收遮罩, 任务照跑
+      // P50: 遮罩只盯"用户刚发起的那条任务"; 后台跑着的历史任务不再弹遮罩
+      // (用户进页面看到列表就行, 别再把整窗盖住)
+      if (rk.jobId) {
+        return rk.jobs.some(j => j && j.id === rk.jobId
+          && (j.status === 'queued' || j.status === 'running'));
+      }
+      return rk.stage === 'uploading' || rk.stage === 'analyzing' || rk.stage === 'redrawing'
+        || rk.capturing;
     });
     const rkxStageText = computed(() => {
       const rk = state.rkx;
@@ -1496,6 +1626,7 @@ const app = createApp({
       // 套餐 / 积分 / 批量复刻
       xcdh_subscribe: 1, rb_claim_gift: 1, rb_claim_all_gifts: 1,
       remake_batch_start: 1, remake_redraw_frames: 1,
+      remake_job_start: 1,  // P50-RKJOB 后台复刻任务发起防重
     };
     const ACT_API_INFLIGHT = new Set();
     async function callApi(name, ...args) {
@@ -1830,7 +1961,7 @@ const app = createApp({
     const POWER_PRICE_FALLBACK = {
       doubao_captcha: 0.02, ai_image_t2i: 0.04, ai_image_i2i: 0.04, ai_dh: 0.80,
       ai_music: 1.00, remake: 0.50, canvas: 0.10, sb_ai: 0.10, dsd: 0.10,
-      ai_h3: 0.80, ai_h3s: 2.40, ai_h3s25: 0.36, ai_h3s26: 0.20,
+      ai_h3: 0.80, ai_h3s: 2.40, ai_h3s25: 0.16, ai_h3s26: 0.20,
       ai_happywan: 0.24, ai_pixverse: 0.20,
     };
     function powerPrice(key) {
@@ -5163,6 +5294,9 @@ const app = createApp({
             if (state.page === 'sb') sbTick();
             // 短剧/漫剧兜底轮询(2026-11-19): nv_event 推送丢失时也能刷出章节/大纲状态
             if (state.page === 'manga') mnTick();
+            // 2026-12-25(第五十批): 漫剧工作台独立成页 → 兜底轮询跟着新页 key 走
+            //   (原来挂在 mnTick 里的 mg.tab==='md' 分支, 拆页后必须单独调 mdTick)
+            if (state.page === 'workbench') mdTick();
             // RB国内版任务画布: 节点状态/成片回填(2026-12-14)
             if (isRbFormPage()) {
               // 画布是多镜头视频编排, 只在视频页跑
@@ -5233,8 +5367,9 @@ const app = createApp({
     function navOn(k) {
       if (state.page === k) return true;
       if (state.page === 'manga' && state.manga) {
-        if (k === 'manga') return state.manga.tab !== 'lib';
+        if (k === 'manga') return state.manga.tab !== 'lib' && state.manga.tab !== 'md';
         if (k === 'manga_lib') return state.manga.tab === 'lib';
+        if (k === 'md') return state.manga.tab === 'md';
       }
       return false;
     }
@@ -5905,10 +6040,17 @@ const app = createApp({
       if (p === 'manga' && state.manga && state.manga.tab === 'lib') {
         return state.pageNames['manga_lib'] || '④ 角色场景道具';
       }
+      // 2026-12-25(第五十批): 漫剧工作台独立成页 → 页头按新页 key 取名
+      if (p === 'workbench') {
+        return state.pageNames['workbench'] || '短剧/漫剧工作台';
+      }
       return state.pageNames[p] || '';
     }
 
     function goPage(p, skipDsdGuard) {
+      // 2026-12-25(第五十批): 旧菜单键 'md'(漫剧工作台原是 manga 页的 md 子页签)已下线,
+      //   新顶级菜单键 = 'workbench'; 老链接 / 代理后台存量排序里还留着 'md' 的当别名映射过去。
+      if (p === 'md') p = 'workbench';
       // 2026-12-22(第十批): 带货↔探店是两个业务, 切换会把当前进度(图/卖点/分镜)整个清空 ——
       //   原来一点就没, 客户白干。现在有内容时先问一句, 不确认就不换页。
       if (!skipDsdGuard && (p === 'dsd' || p === 'tds') && state.page !== p && state.dsd.kind !== p
@@ -5930,6 +6072,11 @@ const app = createApp({
       if (state.page === p) {
         if (p === 'manga') { state.manga.tab = 'novel'; }
         else if (p === 'manga_lib') { state.manga.tab = 'lib'; }
+        // 2026-12-25(第五十批): 再点一次「短剧/漫剧工作台」回到项目总览(第一屏)
+        else if (p === 'workbench') {
+          state.md.tab = 'list'; state.md.pid = 0; state.md.detail = null;
+          mdOverview();
+        }
         return;
       }
       // 智能字幕/切片/工具箱是独立菜单组件: 互相切换不共享已选源文件(2026-11-20 修复串台)
@@ -5946,6 +6093,10 @@ const app = createApp({
           || p === 'ai_happywan' || p === 'ai_pixverse') loadPowerSummary();
       // 2026-12-06: 无限量视频专区 —— 档位由中转下发, 进页拉一次(每次进页刷新, 档位变了立刻生效)
       if (p === 'drama') drEnter();
+      // 2026-12-25(第五十批): 视频反推剧本页初始化(拉配置 + 历史 + 生效单价)
+      if (p === 'vrev') vrevEnter();
+      // 2026-12-25(第五十二批): 进「小说内容下载」页拉一次书源 + 任务列表
+      if (p === 'novel_dl') nvEnter();
       // 第二十三批: 剧集工作台进页拉一次总览(剧集库 + 各集进度)
       if (p === 'sb_series') sbSeriesOvLoad();
       // 剧本资产库: 跳到短剧/漫剧页的「剧本资产库」子页(独立菜单 → 同页不同 tab)
@@ -5953,6 +6104,15 @@ const app = createApp({
       //   客户从侧栏点「剧本资产库」进去看到的是空页面(左栏"还没有带资产的剧本"、
       //   右栏"素材库还是空的"), 像是功能坏了。剧本清单 + 素材一起拉。
       if (p === 'manga_lib') { state.manga.tab = 'lib'; state.page = 'manga'; mnLibEnter(); return; }
+      // 2026-12-25(第五十批): 漫剧工作台已是独立顶级菜单(page key='workbench'),
+      //   不再是 manga 页的 md 子页签。进入的第一屏 = 项目总览(先建短剧/漫剧),
+      //   绝不能一进来就落在「角色场景道具」页 —— 那是用户明确骂过的点。
+      if (p === 'workbench') {
+        state.page = 'workbench';
+        state.md.tab = 'list'; state.md.pid = 0; state.md.detail = null;
+        mdEnter();
+        return;
+      }
       // 2026-12-23(第三十三批): 「短剧/漫剧制作」和「剧本资产库」是同一页的两个子页签。
       //   从别的页面进来时必须把页签拨回默认(写小说) —— 否则点「短剧/漫剧制作」
       //   看到的还是上次的「剧本资产库」页签, 客户反馈"两个菜单点出来一模一样"。
@@ -6050,6 +6210,10 @@ const app = createApp({
       }
       rkxHistory();
       if (state.rkx.mode === 'batch') rkxBatchList();   // 批量模式下回来补拉作业列表
+      // P50(2026-12-25): 后台复刻任务 —— 列表常驻, 进页面补拉一次 + 兜底轮询
+      rkxJobList();
+      if (!state.rkx.jobEngines || !Object.keys(state.rkx.jobEngines).length) rkxJobEngines();
+      rkxJobTimerOn();
     }
     async function rkxHistory() {
       state.rkx.histLoading = true;
@@ -6104,7 +6268,7 @@ const app = createApp({
       rk.video = it;
       rk.up = null; rk.anl = null; rk.frames = [];
       rk.stage = ''; rk.stageMsg = '';
-      rkxRun();                              // 选完即自动跑: 上传 → 拆解 → 截帧 → 重绘
+      rkxRunBackground();                    // P50-RKJOB 选完即转后台任务(不卡前台页面)
     }
     async function rkxRun() {
       const rk = state.rkx;
@@ -6142,6 +6306,129 @@ const app = createApp({
         return;
       }
       rkxRedraw();                           // 自动进入 AI 重绘
+    }
+
+    // ═══════════ 后台复刻任务队列(2026-12-25 · P50 第五十批) ═══════════
+    // 单条复刻不再在前台同步跑: 选完视频即入队(remake_job_start), 全链在
+    // 客户端后台线程执行, 前台只展示进度; 复刻页下方「正在运行中的任务」列表
+    // 常驻, 可取消/重试/删除, 成功后点「使用」→ 复用 engSelOpen 选引擎直接走完。
+    async function rkxRunBackground() {
+      const rk = state.rkx;
+      if (!rk.video) return toast('请先选择爆品视频', 'warn');
+      if (rk.jobStarting) return toast('上一个任务正在发起中, 请稍候', 'warn');
+      rk.jobStarting = true;
+      try {
+        const r = await callApi('remake_job_start', rk.video.path,
+                                rk.video.name || '', rk.name || '');
+        if (!r.ok) return toast(r.msg || '发起失败', 'error');
+        const job = (r.data && r.data.job) || {};
+        rk.jobId = job.id || 0;
+        rk.jobOverlayHide = false;        // 新任务 → 重新显示遮罩(带「转后台运行」)
+        if (job.id) {
+          const idx = rk.jobs.findIndex(x => x.id === job.id);
+          if (idx >= 0) rk.jobs.splice(idx, 1, job); else rk.jobs.unshift(job);
+        }
+        rk.video = null;                  // 会话交给后台, 前台回初始态
+        rk.stage = ''; rk.stageMsg = '';
+        toast('已转入后台队列 · 下方「正在运行中的任务」可看进度', 'success');
+        rkxJobTimerOn();
+      } finally { rk.jobStarting = false; }
+    }
+    // 任务列表(事件推送 + 兜底轮询共用同一份数据)
+    async function rkxJobList() {
+      const rk = state.rkx;
+      rk.jobLoading = true;
+      try {
+        const r = await callApi('remake_job_list');
+        if (r.ok) rk.jobs = (r.data && r.data.jobs) || [];
+      } finally { rk.jobLoading = false; }
+    }
+    // 兜底轮询: 只在有任务在跑时继续, 空转就停(离开页面也不会空转)
+    function rkxJobTimerOn() {
+      const rk = state.rkx;
+      if (rk.jobTimer) return;
+      rk.jobTimer = setInterval(() => rkxJobTick(), 5000);
+    }
+    function rkxJobTick() {
+      const rk = state.rkx;
+      if (!rk.jobTimer) return;
+      const busy = rk.jobs.some(j => j && (j.status === 'queued' || j.status === 'running'));
+      if (!busy) { clearInterval(rk.jobTimer); rk.jobTimer = null; return; }
+      rkxJobList();
+    }
+    // 引擎 → 任务类型: 桥层下发(单一来源 = bridge.LJ_ENGINE_TYPE), 前端不另造映射
+    async function rkxJobEngines() {
+      const r = await callApi('remake_job_engines');
+      if (r.ok && r.data && r.data.engines) state.rkx.jobEngines = r.data.engines;
+    }
+    function rkxJobType(engine) {
+      const m = state.rkx.jobEngines || {};
+      return (m[engine] && m[engine].type) || '';
+    }
+    // 状态徽标(状态机与 bridge 端一致)
+    function rkxJobStatus(st) {
+      return { queued: { cls: '', txt: '排队中' }, running: { cls: 'run', txt: '执行中' },
+               succeeded: { cls: 'ok', txt: '已完成' }, failed: { cls: 'bad', txt: '失败' },
+               canceled: { cls: '', txt: '已取消' } }[st] || { cls: '', txt: st || '未知' };
+    }
+    function rkxJobElapsed(j) {
+      const s = Math.max(0, Math.floor(Number((j && j.elapsed) || 0)));
+      return s >= 60 ? (Math.floor(s / 60) + ' 分 ' + (s % 60) + ' 秒') : (s + ' 秒');
+    }
+    // 「转后台运行」: 收掉全屏遮罩, 任务照跑(照 xcdhOptOverlayBack / scrOverlayBack 同款)
+    function rkxJobBack() {
+      const rk = state.rkx;
+      rk.jobOverlayHide = true;
+      toast('已转后台运行, 可在下方「正在运行中的任务」查看进度', 'info');
+    }
+    async function rkxJobCancel(j) {
+      const yes = await askConfirm({ title: '取消复刻任务',
+        message: '取消后不再继续(已产生的扣费按服务端规则退)。确定取消「'
+                 + (j.name || ('#' + j.id)) + '」吗?', okText: '取消', danger: true });
+      if (!yes) return;
+      const r = await callApi('remake_job_cancel', j.id);
+      if (!r.ok) return toast(r.msg || '取消失败', 'error');
+      toast(r.msg || '正在取消', 'info');
+    }
+    async function rkxJobDelete(j) {
+      const yes = await askConfirm({ title: '删除复刻任务',
+        message: '删除这条任务记录(已写入「复刻记录」的重绘结果不受影响)。确定删除「'
+                 + (j.name || ('#' + j.id)) + '」吗?', okText: '删除', danger: true });
+      if (!yes) return;
+      const r = await callApi('remake_job_delete', j.id);
+      if (!r.ok) return toast(r.msg || '删除失败', 'error');
+      state.rkx.jobs = state.rkx.jobs.filter(x => x.id !== j.id);
+      toast('已删除', 'success');
+    }
+    async function rkxJobRetry(j) {
+      const r = await callApi('remake_job_retry', j.id);
+      if (!r.ok) return toast(r.msg || '重试失败', 'error');
+      const job = (r.data && r.data.job) || null;
+      if (job) {
+        const idx = state.rkx.jobs.findIndex(x => x.id === job.id);
+        if (idx >= 0) state.rkx.jobs.splice(idx, 1, job); else state.rkx.jobs.unshift(job);
+      }
+      toast(r.msg || '已重新排队', 'success');
+      rkxJobTimerOn();
+    }
+    // 任务行「使用」: 产物已进「复刻记录」→ 复用现有 engSelOpen 选引擎,
+    // 选定后**直接走完**(填表 + 自动提交), 不用再去目标页点一次提交。
+    async function rkxJobUse(j) {
+      const rk = state.rkx;
+      if (!j || !j.rec_id) return toast('这条任务还没有可用产物', 'warn');
+      let rec = rk.history.find(x => x && x.id === j.rec_id);
+      if (!rec) { await rkxHistory(); rec = rk.history.find(x => x && x.id === j.rec_id); }
+      if (!rec) return toast('没找到这次复刻的产物(可能已被删除)', 'warn');
+      rkxUseOpen(rec, { autoSubmit: true });
+    }
+    // 「使用」→ 选引擎 → 直接走完: 填表后自动提交(只有任务行「使用」带
+    // autoSubmit; 复刻记录里的「使用」保持原行为: 只填表, 用户自己点提交)。
+    function rkxUseAutoSubmit(engine) {
+      const rk = state.rkx;
+      if (!rk.useAuto) return;
+      const t = rkxJobType(engine) || '';
+      if (!t) { toast('该引擎的提交类型未知, 已填好表单, 请手动提交', 'warn'); return; }
+      setTimeout(() => { addTypeTask(t); }, 60);
     }
     // 隐藏 <video id="rkxVideo" crossorigin="anonymous">: 源=本站直链(nginx 已带 CORS),
     // file:// 源的 WebView2 里 canvas.toDataURL 才不会被 taint —— 这是截帧能导出的关键。
@@ -6270,7 +6557,7 @@ const app = createApp({
     }
     // ── 「使用」弹窗(2026-11-04 问题3): 列表点「使用」→ 弹窗看提示词+成功重绘图 →
     // 点「发起视频」才带数据跳到豆包视频页; 失败的图片直接丢弃, 只保留成功的。
-    function rkxUseOpen(rec) {
+    function rkxUseOpen(rec, opts) {  // P50-RKJOB opts.autoSubmit: 任务行「使用」直接走完
       const rk = state.rkx;
       const imgs = (rec.images || []).filter(x => x.local);   // 失败/丢图的直接不展示
       if (!rec.prompt && !imgs.length) return toast('这条记录没有可复用的内容', 'warn');
@@ -6278,6 +6565,7 @@ const app = createApp({
       rk.usePrompt = rec.prompt || '';
       rk.useThumbs = imgs.map(() => '');
       rk.useDlg = true;
+      rk.useAuto = !!(opts && opts.autoSubmit);  // P50-RKJOB
       imgs.forEach((im, i) => {
         callApi('read_image_dataurl', im.local).then(r => {
           if (r.ok && r.data && r.data.url && rk.useRec && rk.useRec.id === rec.id
@@ -6301,7 +6589,7 @@ const app = createApp({
       // 修: 先收掉来源弹窗再开引擎弹窗(引擎弹窗另加了 z=120 兜底)。
       rk.useDlg = false;
       rk.useRec = null;
-      engSelOpen({
+      const ctx = {
         title: rec.name || rec.video_name || '爆品复刻',
         shots: 1,
         prompt,
@@ -6312,15 +6600,19 @@ const app = createApp({
           rk.useRec = null;
           rkxClearSession();
           rkxFillVideo(prompt, images);
+          rkxUseAutoSubmit('doubao');
         },
-        // 2026-12-20: 云端模型族(2.0 fast / 2.5 / 2.6 / HappyWan / PixVerse V7)同样可选
-        goH3s: () => rkxUseCloud('h3s', prompt, images),
-        goH3s25: () => rkxUseCloud('h3s25', prompt, images),
-        goH3s26: () => rkxUseCloud('h3s26', prompt, images),
-        goHappywan: () => rkxUseCloud('happywan', prompt, images),
-        goPixverse: () => rkxUseCloud('pixverse', prompt, images),
+        // P50(2026-12-25): 补 h3 分支(原来只有云端模型族有回调, H3 走默认填表
+        // 分支); 任务行「使用」选定引擎后直接走完(填表 + 自动提交)。
+        goH3: () => { engSelFillH3(ctx); rkxUseAutoSubmit('h3'); },
+        goH3s: () => { rkxUseCloud('h3s', prompt, images); rkxUseAutoSubmit('h3s'); },
+        goH3s25: () => { rkxUseCloud('h3s25', prompt, images); rkxUseAutoSubmit('h3s25'); },
+        goH3s26: () => { rkxUseCloud('h3s26', prompt, images); rkxUseAutoSubmit('h3s26'); },
+        goHappywan: () => { rkxUseCloud('happywan', prompt, images); rkxUseAutoSubmit('happywan'); },
+        goPixverse: () => { rkxUseCloud('pixverse', prompt, images); rkxUseAutoSubmit('pixverse'); },
         close: () => { rk.useDlg = false; rk.useRec = null; },
-      });
+      };
+      engSelOpen(ctx);
     }
     // 复刻「使用」→ 云端模型族(2.0 fast / 2.5 / 2.6 / HappyWan / PixVerse V7):
     // 带提示词 + 复刻帧参考图跳对应页(参考图按各模型上限裁, 提示词 @图片N 同步重排)
@@ -9517,7 +9809,7 @@ const app = createApp({
     }
 
     // ── Minimax-H3 全能参考(2026-11-25): 参考视频≤3 / 参考音频≤3 ──
-    // 大小/扩展名上限在桥层 pick_h3_media 里已挡(视频≤30MB 音频≤15MB, 超限直接弹错),
+    // 大小/扩展名上限在桥层 pick_h3_media 里已挡(视频≤25MB 音频≤15MB, 超限直接弹错),
     // 这里只做数量上限与去重; 音频不能单独用(须搭配图或视频)的校验在提交时做。
     function h3Size(n) {
       n = Number(n) || 0;
@@ -13643,6 +13935,7 @@ const app = createApp({
       loadAccounts(); mnNovels(); mnLoadPresets();
       if (state.manga.tab === 'works') mnWorks();
       else if (state.manga.tab === 'lib') mnLibEnter();
+      else if (state.manga.tab === 'md') mdEnter();
     }
     async function mnNovels() {
       state.manga.nvLoading = true;
@@ -14409,6 +14702,8 @@ const app = createApp({
       if (state.page !== 'manga' || document.hidden) return;
       if (mg.tab === 'novel' && mg.id) await mnDetail();
       else if (mg.tab === 'works') mnWorks();
+      // 2026-12-25(第五十批): 漫剧工作台已独立成页, 不再是 manga 页的 md 子页签
+      //   (原来这一行把 mdTick 挂在 mnTick 里, 拆页后必须由独立的页 key 轮询)
     }
     function mnOnEvent(p) {
       p = p || {};
@@ -14431,112 +14726,525 @@ const app = createApp({
       if (mine && state.page === 'manga') mnTick();
     }
 
-    // ══ 短剧向导(2026-11-25, 竞品带货/探店短剧 3 步向导同源移植) ══
-    // 第1步 上传商品/店铺图(≤5张) → AI 识别卖点(可手编)
-    // 第2步 品类 + 叙事模式 + 成片时长 + 剧情方向 → AI 分镜
-    // 第3步 分镜手编后二选一应用:
-    //   A 落分镜工作台(dsd_to_sb) — 白送逐镜生成/一键成片/剪映导出全家桶
-    //   B 逐镜批量出片(canvas_batch_publish) — engSelOpen 选豆包/H3, 无限发布同链路
-    // AI 两环走服务端 DsdAi(T15_POWER_CANVAS 按次, 失败自动退款); 本页只做
-    // 参数整形与流畅编排, 计费/鉴权/提示词资产全在服务端。
+    // ══ 漫剧工作台(2026-12-24, 四步流水线): ①资产 ②分镜 ③逐镜视频 ④拼接 ══
+    // 与剧本分镜同范式: 校验 + js_api + md_event 呈现, 3s 轮询兜底。
+    // 严禁在这里直连云端视频 API —— 全部经 md_* 桥方法, 由编排器排队扣费。
+    const MD_STYLES = [
+      { value: 'real',      label: '真人剧' },
+      { value: 'manga2d',   label: '2D漫画版' },
+      { value: 'cg3d',      label: '3D漫CG' },
+      { value: 'xianxia2d', label: '国漫仙侠漫剧 2D' },
+      { value: 'xianxia3d', label: '国漫仙侠漫剧 3D' },
+      { value: 'city3d',    label: '国漫都市漫剧 3D' },
+    ];
+    const MD_AST_CN = { role: '角色', scene: '场景', prop: '道具' };
+    const MD_BATCH_CN = { pending: '待生成', running: '生成中', done: '完成', failed: '失败', canceled: '已停止' };
+    const MD_SHOT_CN = {
+      draft: '待分镜', pending: '排队中', generating: '生成中', done: '已出片',
+      failed: '失败', missing_ref: '缺参考图',
+    };
+    const MD_MERGE_CN = { running: '拼接中', done: '完成', failed: '失败', canceled: '已取消' };
+    function mdStyles() { return MD_STYLES; }
+    function mdStyleName(k) { return (MD_STYLES.find(x => x.value === k) || {}).label || (k || ''); }
+    function mdAstCn(k) { return MD_AST_CN[k] || k || ''; }
+    function mdBatchCn(s) { return MD_BATCH_CN[s] || s || ''; }
+    function mdShotCn(s) { return MD_SHOT_CN[s] || s || '待分镜'; }
+    function mdMergeCn(s) { return MD_MERGE_CN[s] || s || ''; }
+    // 同步取详情数据(渲染用); 异步拉取是下方 async mdDetail(force) —— 两者绝不可同名, 函数声明提升会让后者覆盖前者
+    function mdDetailData() { const d = state.md.detail; return d || {}; }
+    function mdRunning(pid) {
+      const p = (state.md.projects || []).find(x => Number(x.id) === Number(pid));
+      return (p && p.running) || [];
+    }
+    function mdRunText(k) {
+      return { assets: '归纳资产', img: '生成参考图', storyboard: '拆分镜', video: '逐镜生成', merge: '拼接中' }[k] || k;
+    }
+    // 引擎下拉: 12 引擎(md_overview.engines), 标签带计费口径, 豆包引擎注明走豆包号
+    function mdEngOpts() {
+      return (state.md.engines || []).map(e => ({
+        value: e.key,
+        label: (e.label || e.key)
+          + (Number(e.need_doubao) ? ' · 豆包额度' : ' · 扣算力')
+          + (e.fixed_sec ? ' · ' + e.fixed_sec + '秒/镜' : ''),
+      }));
+    }
+    function mdEngCur() {
+      return (state.md.engines || []).find(e => e.key === state.md.engKey) || null;
+    }
+    async function mdEnter() {
+      const md = state.md;
+      if (!md.engines.length) mdOverview();
+      if (!(state.manga.novels || []).length && !state.manga.nvLoading) mnNovels();
+      if (md.tab === 'ws' && md.pid) mdDetail(true);
+    }
+    async function mdOverview() {
+      state.md.loading = true;
+      const r = await callApi('md_overview');
+      state.md.loading = false;
+      if (r.ok) {
+        state.md.projects = (r.data && r.data.projects) || [];
+        state.md.engines = (r.data && r.data.engines) || [];
+        if (!state.md.engKey && state.md.engines.length) state.md.engKey = state.md.engines[0].key;
+      } else if (r.msg) toast(r.msg, 'error');
+    }
+    async function mdOpen(pid) {
+      state.md.pid = Number(pid) || 0;
+      state.md.tab = 'ws';
+      state.md.detail = null;
+      state.md.precheck = null;
+      state.md.planName = '';
+      mdDetail(true);
+    }
+    function mdBack() {
+      state.md.tab = 'list';
+      state.md.pid = 0;
+      state.md.detail = null;
+      mdOverview();
+    }
+    // 2026-12-25(第五十批): 「新建短剧」「新建漫剧」两个入口(用户要求工作台第一屏先建剧)。
+    //   短剧 = 真人剧画风(style_key='real'), 漫剧 = 2D漫画版('manga2d') —— 同一套 md 项目
+    //   体系, 只是画风默认不同, 不新建第二套后端。
+    function mdKindCn(p) {
+      return String((p || {}).style_key || '') === 'real' ? '短剧' : '漫剧';
+    }
+    function mdCreateTitle() {
+      return state.md.createKind === 'drama' ? '新建短剧' : '新建漫剧';
+    }
+    function mdCreateOpen(kind) {
+      const k = (kind === 'drama') ? 'drama' : 'manga';
+      state.md.createKind = k;
+      state.md.createForm = {
+        title: '', novel_id: 0,
+        style_key: k === 'drama' ? 'real' : 'manga2d',
+        ratio: '9:16', text: '',
+      };
+      state.md.createMode = 'novel';
+      state.md.createScriptPath = '';
+      state.md.createDlg = true;
+    }
+    function mdCreateMode(m) {
+      state.md.createMode = m;
+      state.md.createScriptPath = '';
+    }
+    async function mdPickScriptFile() {
+      const r = await callApi('md_pick_script_file');
+      const p = (r.ok && r.data && r.data.path) || '';
+      if (p) state.md.createScriptPath = p;
+    }
+    async function mdCreate() {
+      const f = state.md.createForm;
+      const title = (f.title || '').trim();
+      if (!title) return toast('请填写' + (state.md.createKind === 'drama' ? '短剧' : '漫剧') + '名称', 'warn');
+      const mode = state.md.createMode;
+      if (mode === 'novel' && !f.novel_id) return toast('请选择来源小说', 'warn');
+      if (mode === 'text' && !(f.text || '').trim()) return toast('请粘贴剧本正文', 'warn');
+      if (mode === 'file' && !state.md.createScriptPath) return toast('请先选择剧本文本文件(.txt/.md)', 'warn');
+      state.md.creating = true;
+      let r;
+      if (mode === 'novel') {
+        r = await callApi('md_project_create', title, '', f.novel_id, f.style_key, '', f.ratio);
+      } else if (mode === 'text') {
+        r = await callApi('md_project_create', title, f.text || '', 0, f.style_key, '', f.ratio);
+      } else {
+        r = await callApi('md_project_create_file', state.md.createScriptPath, title, f.style_key, '', f.ratio);
+      }
+      state.md.creating = false;
+      if (!r.ok) return toast(r.msg || '创建失败', 'error');
+      state.md.createDlg = false;
+      toast((state.md.createKind === 'drama' ? '短剧' : '漫剧') + '已创建, 共 '
+        + ((r.data && r.data.chapters) || 0) + ' 章 — 从第①步开始', 'success');
+      await mdOverview();
+      mdOpen((r.data && r.data.pid) || 0);
+    }
+    // ── 资产同步到角色场景道具库(2026-12-25 第五十批): md_assets → lib_assets ──
+    // 「按剧本整理所有资产图」要成为一步, 关键就是这一步能把资产沉淀进角色场景道具库
+    // (work_kind='manga'), 换个项目还能直接复用, 不再每部剧重画一遍。
+    async function mdLibSync() {
+      if (!state.md.pid) return toast('先打开一个项目', 'warn');
+      state.md.libSyncing = true;
+      const r = await callApi('md_assets_lib_sync', state.md.pid);
+      state.md.libSyncing = false;
+      if (!r.ok) return toast(r.msg || '同步失败', 'error');
+      const d = r.data || {};
+      toast('已同步 ' + (d.synced || 0) + ' 条资产到角色场景道具库(新增 ' + (d.created || 0)
+        + ' · 更新 ' + (d.updated || 0) + ')', 'success');
+      mdDetail(true);
+    }
+    async function mdProjectSave() {
+      const p = mdDetailData().project;
+      if (!p) return;
+      state.md.busy = true;
+      const r = await callApi('md_project_update', state.md.pid, {
+        title: (p.title || '').trim() || ('漫剧 #' + state.md.pid),
+        style_key: p.style_key || 'real', ratio: p.ratio || '9:16',
+      });
+      state.md.busy = false;
+      if (!r.ok) return toast(r.msg || '保存失败', 'error');
+      toast('项目设置已保存', 'success');
+      mdDetail(true); mdOverview();
+    }
+    async function mdProjectDel(p) {
+      if (!p || !p.id) return;
+      if (!confirm('删除漫剧「' + (p.title || ('#' + p.id)) + '」? 已生成的镜头/参考图/成片记录都会一并删除, 不可恢复。')) return;
+      const r = await callApi('md_project_delete', p.id);
+      if (!r.ok) return toast(r.msg || '删除失败', 'error');
+      toast('已删除', 'success');
+      if (state.md.pid === p.id) mdBack(); else mdOverview();
+    }
+    async function mdStopAll() {
+      if (!state.md.pid) return;
+      state.md.busy = true;
+      const r = await callApi('md_stop_all', state.md.pid);
+      state.md.busy = false;
+      if (!r.ok) return toast(r.msg || '停止失败', 'error');
+      toast('已请求全部停止', 'success');
+      mdDetail(true); mdOverview();
+    }
+    // ── 详情与刷新(推送热更 + 3s 轮询兜底共用) ──
+    function mdDetailSoon() {
+      const md = state.md;
+      const now = Date.now();
+      if (now - (md._detailAt || 0) < 900) return;
+      md._detailAt = now;
+      mdDetail(true);
+    }
+    async function mdDetail(force) {
+      const md = state.md;
+      if (!md.pid) return;
+      if (!force && document.hidden) return;
+      const r = await callApi('md_project_detail', md.pid);
+      if (!r.ok) {
+        if (r.msg) toast(r.msg, 'error');
+        return;
+      }
+      if (r.data) state.md.detail = r.data;
+      // 引擎在列表页没加载出来时(直达详情)补一次
+      if (!state.md.engines.length) mdOverview();
+    }
+    async function mdTick() {
+      const md = state.md;
+      // 2026-12-25(第五十批): 独立页后页 key 变了 —— 还写 'manga' 会让兜底轮询永远不跑
+      if (state.page !== 'workbench' || md.tab !== 'ws' || !md.pid || document.hidden) return;
+      await mdDetail(true);
+    }
+    function mdOnEvent(p) {
+      p = p || {};
+      const pid = Number(p.pid || 0);
+      // 不是当前打开的项目: 只给终态轻提醒
+      if (!pid || pid !== state.md.pid) {
+        const finalKinds = { assets_done: '全剧资产归纳完成', sb_done: '分镜拆解完成',
+                            video_gen_done: '逐镜生成完成' };
+        if (finalKinds[p.kind]) toast('漫剧: ' + finalKinds[p.kind], 'success');
+        return;
+      }
+      const k = String(p.kind || '');
+      if (k === 'assets_done') toast('第①步 全剧资产归纳完成', 'success');
+      else if (k === 'assets_stopped') toast('资产归纳已停止', 'info');
+      else if (k === 'assets_error') toast('资产归纳失败: ' + (p.msg || '未知原因'), 'error');
+      else if (k === 'asset_img_done_all') toast('第①步 参考图已全部生成', 'success');
+      else if (k === 'asset_img_stopped') toast('参考图生成已停止', 'info');
+      else if (k === 'asset_img_blocked') toast('参考图被拦截: ' + (p.msg || '部分素材未生成'), 'warn');
+      else if (k === 'sb_done') toast('第②步 分镜拆解完成', 'success');
+      else if (k === 'sb_stopped') toast('分镜拆解已停止', 'info');
+      else if (k === 'sb_error') toast('分镜拆解失败: ' + (p.msg || '未知原因'), 'error');
+      else if (k === 'video_gen_done') toast('第③步 逐镜生成完成, 可去第④步拼接成片', 'success');
+      else if (k === 'video_gen_stopped') toast('逐镜生成已停止', 'info');
+      else if (k === 'video_gen_blocked') toast('逐镜生成被拦截: ' + (p.msg || '请看预检结果'), 'warn');
+      else if (k === 'video_gen_shot_done') { /* 单镜完成, 静默刷新 */ }
+      else if (k === 'video_gen_shot_error') toast('镜头生成失败: ' + (p.msg || '未知原因'), 'error');
+      mdDetailSoon();
+    }
+    // ── 第①步 全剧资产 ──
+    function mdAssets(kind) {
+      return (mdDetailData().assets || []).filter(a => a.kind === kind);
+    }
+    function mdAstImgStat(a) {
+      if (a.image_path) return { text: '有图', cls: 'ok' };
+      if (!Number(a.need_image)) return { text: '不需要图', cls: 'dim' };
+      if (a.status === 'generating') return { text: '生成中', cls: 'run' };
+      if (a.status === 'failed') return { text: '生成失败', cls: 'bad' };
+      return { text: '缺图', cls: 'warn' };
+    }
+    function mdAnyRun(kind) { return mdRunning(state.md.pid).includes(kind); }
+    async function mdAssetsStart() {
+      if (mdAnyRun('assets')) return toast('资产归纳正在进行中', 'warn');
+      if (!mdDetailData().project) return;
+      state.md.busy = true;
+      const r = await callApi('md_assets_start', state.md.pid, state.md.assetMode, {});
+      state.md.busy = false;
+      if (!r.ok) return toast(r.msg || '启动失败', 'error');
+      toast('已开始归纳全剧资产(' + (state.md.assetMode === 'cloud' ? '服务端' : '豆包会话') + ')', 'success');
+      mdDetail(true);
+    }
+    async function mdAssetsStop() {
+      const r = await callApi('md_assets_stop', state.md.pid);
+      if (!r.ok) return toast(r.msg || '停止失败', 'error');
+      toast('已请求停止归纳', 'info');
+    }
+    async function mdAssetsImgStart() {
+      // img 与资产归纳共用同一个项目级运行槽(_asset_runs), 守卫同款
+      if (mdAnyRun('assets')) return toast('资产/参考图任务正在进行中', 'warn');
+      state.md.busy = true;
+      const r = await callApi('md_assets_img_start', state.md.pid, state.md.assetImgEng, {});
+      state.md.busy = false;
+      if (!r.ok) return toast(r.msg || '启动失败', 'error');
+      toast('已开始生成参考图(' + (state.md.assetImgEng === 'cloud' ? 'AI绘图·扣算力' : '豆包图片') + ')', 'success');
+      mdDetail(true);
+    }
+    async function mdAssetsImgStop() {
+      const r = await callApi('md_assets_img_stop', state.md.pid);
+      if (!r.ok) return toast(r.msg || '停止失败', 'error');
+      toast('已请求停止参考图', 'info');
+    }
+    async function mdAssetPick(a) {
+      const r = await callApi('md_asset_pick_image', state.md.pid, a.id);
+      if (!r.ok) return toast(r.msg || '选择失败', 'error');
+      if (r.data && r.data.path) { toast('参考图已更新', 'success'); mdDetail(true); }
+    }
+    async function mdAssetNeedToggle(a) {
+      const r = await callApi('md_asset_need_image', a.id, !Number(a.need_image));
+      if (!r.ok) return toast(r.msg || '设置失败', 'error');
+      mdDetail(true);
+    }
+    // ── 第②步 固定15秒分镜 ──
+    function mdBatches() { return mdDetailData().batches || []; }
+    function mdShots() { return mdDetailData().shots || []; }
+    async function mdSbStart() {
+      if (mdAnyRun('storyboard')) return toast('分镜拆解正在进行中', 'warn');
+      state.md.busy = true;
+      const r = await callApi('md_storyboard_start', state.md.pid, state.md.sbMode, {});
+      state.md.busy = false;
+      if (!r.ok) return toast(r.msg || '启动失败', 'error');
+      toast('已开始拆分镜(' + (state.md.sbMode === 'cloud' ? '服务端·扣算力' : '豆包会话') + ')', 'success');
+      mdDetail(true);
+    }
+    async function mdSbStop() {
+      const r = await callApi('md_storyboard_stop', state.md.pid);
+      if (!r.ok) return toast(r.msg || '停止失败', 'error');
+      toast('已请求停止拆分镜', 'info');
+    }
+    async function mdSbReset() {
+      if (!confirm('重置会清空全部已拆镜头与批次, 重新从第①步的资产开始拆。确定继续?')) return;
+      state.md.busy = true;
+      const r = await callApi('md_storyboard_reset', state.md.pid);
+      state.md.busy = false;
+      if (!r.ok) return toast(r.msg || '重置失败', 'error');
+      toast('分镜已重置, 可重新拆解', 'success');
+      state.md.precheck = null;
+      mdDetail(true);
+    }
+    // ── 第③步 12 引擎逐镜生成视频 ──
+    function mdEngNote(e) {
+      if (!e) return '';
+      const bits = [];
+      if (e.note) bits.push(e.note);
+      if (Number(e.supports_audio)) bits.push('支持音频');
+      if (Number(e.max_images)) bits.push('参考图≤' + e.max_images);
+      return bits.join(' · ');
+    }
+    async function mdPrecheck() {
+      if (!state.md.engKey) return toast('请先选择生成引擎', 'warn');
+      state.md.prechecking = true;
+      const r = await callApi('md_video_precheck', state.md.pid, state.md.engKey, {});
+      state.md.prechecking = false;
+      if (!r.ok) return toast(r.msg || '预检失败', 'error');
+      state.md.precheck = r.data || null;
+      const pc = r.data || {};
+      if (!pc.ok) toast('预检未通过: ' + (pc.blocked_count || 0) + ' 个镜头被拦截', 'warn');
+      else toast('预检通过: ' + (pc.gen_shots || 0) + ' 镜待生成, 预计扣 ' + (pc.price || 0) + ' 算力', 'success');
+    }
+    async function mdVideoStart() {
+      if (mdAnyRun('video')) return toast('逐镜生成正在进行中', 'warn');
+      if (!state.md.engKey) return toast('请先选择生成引擎', 'warn');
+      state.md.busy = true;
+      const r = await callApi('md_video_start', state.md.pid, state.md.engKey, {});
+      state.md.busy = false;
+      if (!r.ok) return toast(r.msg || '启动失败', 'error');
+      toast('已开始逐镜生成(' + ((mdEngCur() || {}).label || state.md.engKey) + ')', 'success');
+      mdDetail(true);
+    }
+    async function mdVideoStop() {
+      const r = await callApi('md_video_stop', state.md.pid);
+      if (!r.ok) return toast(r.msg || '停止失败', 'error');
+      toast('已请求停止逐镜生成', 'info');
+    }
+    async function mdShotRetry(s) {
+      if (!state.md.engKey) return toast('请先选择生成引擎', 'warn');
+      const r = await callApi('md_shot_generate', s.id, state.md.engKey, {});
+      if (!r.ok) return toast(r.msg || '重试失败', 'error');
+      toast('镜头 ' + s.shot_no + ' 已重新入队', 'success');
+      mdDetail(true);
+    }
+    async function mdShotReveal(s) {
+      const av = s.active_video || {};
+      if (!av.video_path) return toast('该镜头还没有可用成片', 'warn');
+      const r = await callApi('reveal_path', av.video_path);
+      if (!r.ok) toast(r.msg || '打开失败', 'error');
+    }
+    // ── 第④步 拼接成片(本机 ffmpeg, 免费) ──
+    function mdMergeHistory() { return mdDetailData().merge_history || []; }
+    function mdDoneShots() {
+      return mdShots().filter(s => s.active_video && s.active_video.video_path);
+    }
+    async function mdMergeStart() {
+      if (mdAnyRun('merge')) return toast('拼接正在进行中', 'warn');
+      const shots = mdDoneShots();
+      if (!shots.length) return toast('还没有镜头出片, 先完成第③步', 'warn');
+      state.md.busy = true;
+      const r = await callApi('md_merge_start', state.md.pid, [], (state.md.planName || '').trim());
+      state.md.busy = false;
+      if (!r.ok) return toast(r.msg || '拼接启动失败', 'error');
+      const d = r.data || {};
+      if (d.missing && Number(d.missing.length)) {
+        toast('有 ' + d.missing.length + ' 个镜头缺成片已跳过, 其余 ' + (d.clips || shots.length) + ' 镜开始拼接', 'warn');
+      } else {
+        toast('开始拼接 ' + (d.clips || shots.length) + ' 个镜头(本机 ffmpeg·免费)', 'success');
+      }
+      mdDetail(true);
+    }
+    async function mdMergeReveal(h) {
+      if (!h || !h.output_path) return;
+      const r = await callApi('reveal_path', h.output_path);
+      if (!r.ok) toast(r.msg || '打开失败', 'error');
+    }
+    function mdFmtDur(sec) {
+      const n = Number(sec) || 0;
+      return n >= 60 ? Math.floor(n / 60) + '分' + Math.round(n % 60) + '秒' : Math.round(n * 10) / 10 + '秒';
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // 带货/探店短剧 第二代(2026-12-25): 单页三步流 + 批量队列 + 历史 + 导出
+    //   ① 素材(商品图/店铺图/口播稿, 一次多张) → ② 方案(卖点方向/行业/风格/时长/画幅/口播人设)
+    //   → ③ 结果(分镜卡片 + 一键落库 + 跳分镜工作台出片)
+    //   顶部进度条常驻; 一次多素材按队列串行跑, 进度可见 / 可取消 / 失败单条可重试;
+    //   生成历史可按 kind 筛, 可打开 / 重试 / 删除; 卖点+分镜+口播稿可导出 txt。
+    // ⚠ 只有 AI 两步会扣算力(识别卖点 / 生成分镜); 上传/排队/落库/导出/历史 都免费。
+    // ⚠ 第四十八批的 4 个 P0 一个都不动: 落库仍走 _sb_auto_assets_local(不扣算力);
+    //   hint 仍走第 9 参透传; 卖点 800 字超限仍明确报错(不静默截断); source 仍按 kind 写。
+    // ═══════════════════════════════════════════════════════════════
+
+    // 字数上限(与 bridge.py 的 DSD_MAX_* 一一对应, 门禁会比对两处是否一致)
+    const DSD2_MAX_POINTS = 800;     // 卖点文案
+    const DSD2_MAX_HINT = 200;       // 商品卡 + 补充线索 + 口播人设 合计
+    const DSD2_MAX_DIRECTION = 200;  // 卖点方向 + 口播稿 + 画幅提示 合计
+    const DSD2_MAX_INDUSTRY = 30;    // 行业/品类
+    const DSD2_MAX_IMAGES = 5;       // 素材张数上限
+    const DSD2_RATIOS = [{ value: '9:16', label: '9:16 竖屏' },
+                         { value: '16:9', label: '16:9 横屏' },
+                         { value: '1:1', label: '1:1 方形' }];
+
     function dsdEnter(kind) {
       const d = state.dsd;
-      // 首次进入或切换业务时套用记忆参数; 同类重入不动, 保护未保存的手选
       if (d.kind !== kind || !d._prefsLoaded) {
         if (d.kind !== kind) {
-          // 切换业务: 两类短剧脚本口径不同(AI 提示词按 kind 分流), 全量重置防串台
-          d.kind = kind; d.step = 1; d.images = []; d.hint = ''; d.points = '';
-          d.industry = ''; d.mode = ''; d.direction = ''; d.shots = []; d.title = '';
-          d.varyCount = 0;
-          // 2026-12-24(第四十八批): 商品卡/店铺卡字段一并清掉, 免得把带货的商品名带到探店去
+          // 切业务: 两类短剧脚本口径不同(AI 提示词按 kind 分流), 全量重置防串台
+          d.kind = kind; d.step = 1;
+          d.images = []; d.hint = ''; d.points = '';
+          d.industry = ''; d.mode = ''; d.direction = ''; d.persona = '';
+          d.scriptText = ''; d.ratio = '9:16'; d.title = ''; d.varyCount = 0;
           d.shopName = ''; d.shopAddr = ''; d.shopLink = ''; d.priceAnchor = '';
-          // 2026-12-24: prefMode 原来不清 → 切到探店后卡片上还挂着「上次用的」带货模式
           d.prefMode = '';
-          // 2026-12-22(第十批): 换业务后记忆参数要重新按新业务回填
+          d.items = []; d.batchId = 0; d.batchBusy = false; d.cancelFlag = false;
+          d.hist = []; d.histOpen = 0; d.lastExport = '';
           d._prefsLoaded = false;
         }
-        dsdLoadPrefs();                            // P1-3: 记忆上次的模式/时长/品类
+        dsdLoadPrefs();
         d._prefsLoaded = true;
       }
     }
     function dsdKindCn() { return state.dsd.kind === 'tds' ? '探店短剧' : '带货短剧'; }
-    // ── 2026-12-22(第十批)短剧向导页重整: 只改展示与前端跳转, 不动任何计费/退款语义 ──
     // 单价(服务端 T15_POWER_DSD = 'dsd', 按次; 失败自动退)
     function dsdFee() {
       const p = powerPrice('dsd');
       return p > 0 ? ('约 ' + p + ' 算力/次') : '按次计费';
     }
-    // 「现在该做什么」结论条: 客户一眼知道现在在哪一步、下一步点哪个、这一步要扣多少
-    // 「现在该做什么」结论条 —— 改成 computed(原来模板里调了 5 次, 每处都重算一遍)
+    // 三步说明(步骤条上显示)
+    function dsdStepList() {
+      return [
+        { no: 1, t: '素材', d: '商品图 / 店铺图 + 口播稿' },
+        { no: 2, t: '方案', d: '卖点方向 / 行业 / 风格 / 时长 / 画幅 / 人设' },
+        { no: 3, t: '结果', d: '分镜卡片 + 落库 + 导出' },
+      ];
+    }
+    function dsdStepDone(no) {
+      const d = state.dsd;
+      if (no === 1) return d.images.length > 0 || !!String(d.scriptText || '').trim();
+      if (no === 2) return !!(d.mode && (d.images.length || String(d.points || '').trim()));
+      return dsdDoneCount() > 0;
+    }
+    // 「现在该做什么」结论条 —— 常驻页面顶部
     const dsdNow = computed(() => {
       const d = state.dsd;
       if (d.step === 1) {
-        if (!d.images.length) {
-          return { no: 1, title: '先上传 1-5 张商品图 / 店铺图',
-                   tip: '带货传商品图, 探店传店铺环境或菜品图。不上传也能做 —— 直接手填卖点即可。',
-                   fee: '上传和手填都免费',
-                   actText: '上传商品 / 店铺图', act: function () { dsdPickImages(); } };
+        if (!d.images.length && !String(d.scriptText || '').trim()) {
+          return { no: 1, title: '先准备素材',
+                   tip: '上传 1-5 张' + (d.kind === 'tds' ? '店铺 / 菜品' : '商品') + '图, 或写一段口播稿。',
+                   fee: '上传素材免费, 不扣算力',
+                   actText: '上传素材', act: function () { dsdPickImages(); } };
         }
-        if (!d.points.trim()) {
-          return { no: 1, title: '点「AI 识别卖点」, 让 AI 读图提炼卖点',
-                   tip: '不想用 AI 也可以, 点下面的「手填卖点」自己写, 一样免费。',
-                   fee: '识别卖点免费, 不扣算力',
-                   actText: 'AI 识别卖点', act: function () { dsdRecognize(); } };
-        }
-        return { no: 1, title: '卖点已经识别好了',
-               tip: '可以去第 2 步设定分镜, 也可以先回上面把卖点改一改。',
-               fee: '下一步生成分镜扣 1 次算力',
-               actText: '去第 2 步: 设定分镜', act: function () { dsdGoStep(2); } };
+        return { no: 1, title: '素材已就绪',
+               tip: '下一步定方案(卖点方向 / 行业 / 风格 / 时长 / 画幅 / 口播人设)。',
+               fee: '第 1 步不扣算力',
+               actText: '去第 2 步: 设定方案', act: function () { dsdGoStep(2); } };
       }
       if (d.step === 2) {
-        if (!d.points.trim()) {
-          return { no: 2, title: '卖点还是空的, 先把它写上',
-                   tip: '回第 1 步识别卖点, 或直接在下面把卖点写上。',
-                   fee: '生成分镜扣 1 次算力',
-                   actText: '回第 1 步: 识别卖点', act: function () { dsdGoStep(1); } };
+        const miss = [];
+        if (!d.mode) miss.push('叙事风格');
+        if (!d.images.length && !String(d.points || '').trim()) miss.push('卖点(或图片)');
+        if (miss.length) {
+          return { no: 2, title: '还差: ' + miss.join(' + '),
+                   tip: '缺 ' + miss.join(' + ') + ' —— 补齐了就能开跑。',
+                   fee: 'AI 生成分镜扣 1 次算力(' + dsdFee() + ')' };
         }
-        if (!d.mode) {
-          return { no: 2, title: '选一种叙事模式(必选一种)',
-                   tip: '卡片上的「推荐」是按你写的卖点自动匹配的, 直接点它也行。',
-                   fee: '生成分镜扣 1 次算力(' + dsdFee() + ')' };
-        }
-        return { no: 2, title: '点「AI 分镜」',
-               tip: '生成后每一镜都能手编, 手编不收费。',
-               fee: '生成扣 1 次算力(' + dsdFee() + '), AI 空稿会自动重试, 可能扣 2 次',
-               actText: 'AI 分镜', act: function () { dsdGenerate(); } };
+        const n = d.images.length || 1;
+        return { no: 2, title: '点「开始生成」跑队列',
+               tip: '本批 ' + n + ' 条, 串行跑, 随时可取消, 失败的能单条重试。',
+               fee: '每条 1 次 AI 分镜, 本批 ' + n + ' 次(' + dsdFee() + '/条)',
+               actText: '开始生成', act: function () { dsdBatchStart(); } };
       }
-      return { no: 3, title: '分镜已就绪, 改完直接应用',
-             tip: '共 ' + d.shots.length + ' 镜 / 约 ' + dsdTotalSeconds() + ' 秒。每一镜都能改。',
-             fee: '手编免费; 应用成片才会扣算力(实际引擎与单价在确认弹窗里)',
-             actText: '应用到单集工作台', act: function () { dsdApplySb(); } };
+      return { no: 3, title: '结果已就绪',
+             tip: '共 ' + d.items.length + ' 条, 成功 ' + dsdDoneCount() + ' 条。每条都能改分镜、落库、导出。',
+             fee: '落库 / 导出 / 历史 本步免费',
+             actText: '去第 3 步: 看结果', act: function () { dsdGoStep(3); } };
     });
-    // 步骤条跳转: 三步都能点回去 —— 关键: 回第 2 步后**已生成的分镜不丢**,
-    //   客户不必重新生成(重新生成 = 再扣 1 次算力, 而且会覆盖手编的内容)
+    // 步骤跳转: 三步都能点回去 —— 回第 2 步不会清掉已跑出来的结果
     function dsdGoStep(n) {
       const d = state.dsd;
-      if (n === 3 && !d.shots.length) {
-        toast('还没有分镜 —— 先在第 2 步生成, 或回第 1 步识别卖点', 'warn');
+      if (n === 3 && !d.items.length) {
+        toast('还没有结果 —— 先在第 2 步生成', 'warn');
         return;
       }
       d.step = n;
+      if (n === 3) dsdHistLoad();
     }
     // 切换带货/探店前确认(会清空当前进度)
     async function dsdAskSwitch(kind) {
       const d = state.dsd;
       const toCn = kind === 'tds' ? '探店短剧' : '带货短剧';
       const ok = await askConfirm({ title: '切到' + toCn, okText: '切换(清空当前进度)',
-        message: '当前' + dsdKindCn() + '的进度(已上传图片 / 已识别卖点 / 已生成的分镜)会被清空, 确认切换?' });
+        message: '当前' + dsdKindCn() + '的进度(已上传素材 / 已识别卖点 / 已跑出来的分镜)会被清空, 确认切换?' });
       if (!ok) return;
       dsdEnter(kind);          // 这里做全量重置
       goPage(kind, true);     // skipDsdGuard: 已经确认过, 别再问一遍
     }
-    // 「重新开始」二次确认(会删掉已编辑的分镜, 再做要重新扣算力)
+    // 「重新开始」二次确认
     async function dsdResetAsk() {
       const ok = await askConfirm({ title: '重新开始', okText: '清空重来',
-        message: '会清掉当前已上传的图片、卖点和分镜。分镜删了要重新生成, 也就是再扣 1 次算力。确认重来?' });
+        message: '会清掉当前已上传的素材、卖点和全部结果。确认重来?' });
       if (ok) dsdReset();
     }
-    // 用户手选叙事模式 → 立即记住(自动推荐的模式不算, 见 dsdGenerate)
+    function dsdReset() {
+      const d = state.dsd;
+      d.step = 1; d.images = []; d.points = ''; d.hint = ''; d.shots = [];
+      d.industry = ''; d.mode = ''; d.direction = ''; d.persona = '';
+      d.scriptText = ''; d.ratio = '9:16'; d.title = ''; d.varyCount = 0;
+      d.shopName = ''; d.shopAddr = ''; d.shopLink = ''; d.priceAnchor = '';
+      d.items = []; d.batchId = 0; d.batchBusy = false; d.cancelFlag = false;
+      d.hist = []; d.histOpen = 0; d.lastExport = '';
+      d._prefsLoaded = false;
+      toast('已重新开始', 'info');
+    }
+    // ── 叙事风格 / 时长 / 标题 ──
     function dsdModePick(m) {
       const d = state.dsd;
       d.mode = m.value;
@@ -14548,47 +15256,118 @@ const app = createApp({
     function dsdDurCn(v) { const t = DSD_DURATIONS.find(x => x.value === Number(v)); return (t && t.label) || (v + ' 秒'); }
     function dsdDurShots(v) { const t = DSD_DURATIONS.find(x => x.value === Number(v)); return (t && t.shots) || 5; }
     function dsdTitlePh() { return state.dsd.kind === 'tds' ? '探店短剧 ' + new Date().toLocaleDateString('zh-CN') : '带货短剧 ' + new Date().toLocaleDateString('zh-CN'); }
-
-    // ── P1-3: 叙事模式/时长/品类按业务记忆(localStorage, 一键直出免手选的前提) ──
+    // 模式 / 时长 / 行业 / 人设 / 画幅 按业务记忆(localStorage)
     function dsdLoadPrefs() {
       const d = state.dsd;
       try {
         const p = (JSON.parse(localStorage.getItem('dsd_prefs_v1') || '{}')[d.kind]) || {};
         if (p.mode && dsdModeList().some(m => m.value === p.mode)) { d.mode = p.mode; d.prefMode = p.mode; }
         if (p.duration && DSD_DURATIONS.some(t => t.value === Number(p.duration))) d.duration = Number(p.duration);
-        if (p.industry) d.industry = String(p.industry).slice(0, 30);
+        if (p.industry) d.industry = String(p.industry).slice(0, DSD2_MAX_INDUSTRY);
+        if (p.persona) d.persona = String(p.persona).slice(0, 60);
+        if (p.ratio && DSD2_RATIOS.some(r => r.value === p.ratio)) d.ratio = p.ratio;
       } catch (e) { /* 坏数据忽略, 走默认值 */ }
     }
     function dsdSavePrefs() {
       const d = state.dsd;
       try {
         const all = JSON.parse(localStorage.getItem('dsd_prefs_v1') || '{}');
-        all[d.kind] = { mode: d.mode, duration: d.duration, industry: d.industry };
+        all[d.kind] = { mode: d.mode, duration: d.duration, industry: d.industry,
+                        persona: d.persona, ratio: d.ratio };
         localStorage.setItem('dsd_prefs_v1', JSON.stringify(all));
       } catch (e) { /* 存不进(隐私模式等)不影响主流程 */ }
     }
-
-    // ── 第1步: 图片上传 + AI 识别卖点 ──
+    // ── 方案参数(第 2 步)→ 传给桥层的参数包 ──
+    function dsdPlanParams() {
+      const d = state.dsd;
+      return {
+        kind: d.kind, points: d.points || '', industry: d.industry || '',
+        mode: d.mode || '', duration: Number(d.duration) || 30,
+        direction: d.direction || '', persona: d.persona || '',
+        script: d.scriptText || '', ratio: d.ratio || '9:16',
+        hint: d.hint || '', name: d.shopName || '', addr: d.shopAddr || '',
+        price: d.priceAnchor || '', link: d.shopLink || '', title: d.title || '',
+      };
+    }
+    // 第 9 参 hint: 商品卡 + 补充线索 + 口播人设
+    function dsdParamsHint(p) {
+      p = p || {};
+      const k = p.kind === 'tds' ? 'tds' : 'dsd';
+      const a = [];
+      if (p.name) a.push((k === 'tds' ? '店铺名' : '商品名') + ': ' + p.name);
+      if (k === 'tds' && p.addr) a.push('地址: ' + p.addr);
+      if (p.price) a.push('价格: ' + p.price);
+      if (k === 'dsd' && p.link) a.push('商品链接: ' + p.link);
+      if (p.hint) a.push('补充线索: ' + p.hint);
+      if (p.persona) a.push('口播人设: ' + p.persona);
+      return a.join('\n');
+    }
+    // 第 6 参 direction: 卖点方向 + 口播稿 + 画幅提示
+    function dsdParamsDirection(p, vary) {
+      p = p || {};
+      const a = [];
+      if (vary && state.dsd.varyCount > 0) {
+        a.push(DSD_VARY_HINTS[(state.dsd.varyCount - 1) % DSD_VARY_HINTS.length]);
+      }
+      if (p.direction) a.push(p.direction);
+      if (p.script) a.push('【用户口播稿】' + p.script);
+      a.push('画面按 ' + (p.ratio || '9:16') + ' 构图设计。');
+      return a.join('\n');
+    }
+    function dsdRefText(params) { return dsdParamsHint(params || dsdPlanParams()); }
+    function dsdDirectionText(vary) { return dsdParamsDirection(dsdPlanParams(), vary); }
+    // 参数体检: 任何超限都**明确提示**, 不静默截断
+    function dsdValidatePlan() {
+      const d = state.dsd;
+      if (d.images.length > DSD2_MAX_IMAGES) {
+        return '素材最多 ' + DSD2_MAX_IMAGES + ' 张, 现在有 ' + d.images.length + ' 张 —— 请先删掉多余的(不会自动丢图)';
+      }
+      if ([15, 30, 45, 60].indexOf(Number(d.duration)) < 0) {
+        return '成片时长只能是 15 / 30 / 45 / 60 秒, 当前是 ' + d.duration + ' —— 请重新选一档';
+      }
+      if (!d.mode) return '还没选叙事风格 —— 选一种再生成';
+      if (String(d.industry || '').length > DSD2_MAX_INDUSTRY) {
+        return '行业/品类最多 ' + DSD2_MAX_INDUSTRY + ' 字, 当前 ' + d.industry.length + ' 字 —— 请精简(不会自动截断)';
+      }
+      const hn = dsdRefText().length;
+      if (hn > DSD2_MAX_HINT) {
+        return '商品/店铺信息 + 补充线索 + 口播人设 合计最多 ' + DSD2_MAX_HINT + ' 字, 当前 ' + hn + ' 字 —— 请精简(不会自动截断)';
+      }
+      const dn = dsdDirectionText(false).length;
+      if (dn > DSD2_MAX_DIRECTION) {
+        return '卖点方向 + 口播稿 合计最多 ' + DSD2_MAX_DIRECTION + ' 字, 当前 ' + dn + ' 字 —— 请精简(不会自动截断)';
+      }
+      const pn = String(d.points || '').trim().length;
+      if (pn > DSD2_MAX_POINTS) {
+        return '卖点文案最多 ' + DSD2_MAX_POINTS + ' 字, 当前 ' + pn + ' 字 —— 请精简(不会自动截断)';
+      }
+      if (!d.images.length && !pn) {
+        return '还没有素材也没有卖点 —— 先上传图片, 或在第 2 步手填卖点';
+      }
+      return '';
+    }
+    // ── 第 1 步: 素材上传 ──
     async function dsdPickImages() {
       const d = state.dsd;
-      const left = 5 - d.images.length;
-      if (left <= 0) return toast('最多上传 5 张图片', 'warn');
-      // 2026-12-24(第四十八批): 原来 imgBusy++ 在 await 之后 → 连点两次会开两个选图框,
-      //   上传还会互相插队; 忙标志必须在 await 之前置上。
+      const left = DSD2_MAX_IMAGES - d.images.length;
+      if (left <= 0) return toast('素材最多 ' + DSD2_MAX_IMAGES + ' 张(已到上限) —— 要加新的先删掉一张', 'warn');
       d.imgBusy++;
       try {
         const r = await callApi('pick_ref_images', true);
         if (!r.ok) { toast(r.msg || '选择失败', 'error'); return; }
         const items = (r.data && r.data.items) || [];
-        if (!items.length) return;                     // 用户取消
-        let okN = 0, badN = 0;
+        if (!items.length) return;
+        let okN = 0, badN = 0, overN = 0;
         for (const it of items) {
-          if (d.images.length >= 5) { toast('最多 5 张, 多余的未添加', 'warn'); break; }
+          if (d.images.length >= DSD2_MAX_IMAGES) {
+            overN++;
+            toast('素材最多 ' + DSD2_MAX_IMAGES + ' 张 —— 多出来的 ' + overN + ' 张没有添加(不会静默丢弃, 先删一张再传)', 'warn');
+            break;
+          }
           const up = await callApi('dsd_upload_image', it.path);
           if (!up.ok) { toast(up.msg || '图片上传失败', 'error'); badN++; continue; }
           const remote = (up.data && up.data.url) || '';
           if (!remote) {
-            // 服务端没给直链 = 这张没真上传成功(旧代码照样收下, 后面生成时才炸)
             toast('有一张图没上传成功(服务端没给直链), 已跳过', 'warn');
             badN++;
             continue;
@@ -14598,133 +15377,303 @@ const app = createApp({
           okN++;
           loadThumbAt(d.images, d.images.indexOf(rec));
         }
-        if (okN) toast('已添加 ' + okN + ' 张图' + (badN ? ('(' + badN + ' 张失败)') : ''), 'success');
+        if (okN) toast('已添加 ' + okN + ' 张素材' + (badN ? ('(' + badN + ' 张失败)') : ''), 'success');
       } finally { d.imgBusy--; }
     }
     function dsdRemoveImage(i) { state.dsd.images.splice(i, 1); }
+    // ── 第 2 步: 队列(批量 / 取消 / 单条重试) ──
+    function dsdItemFromJob(j, params) {
+      // 缩略图用 base64 预览(本机绝对路径浏览器渲染不出来, 也不能直接当 src)
+      const src = (state.dsd.images || []).find(x => x.path === (j.image || ''));
+      return {
+        id: Number(j.id || 0), seq: Number(j.seq || 0),
+        label: j.label || ('素材 ' + (j.seq || 0)),
+        image: j.image || '', remote: j.remote || '',
+        url: (src && src.url) || '',
+        status: j.status || 'pending', error: j.error || '',
+        points: j.points || '', shots: j.shots || [], charged: j.charged || 0,
+        params: params || dsdPlanParams(),
+      };
+    }
+    function dsdItemById(id) { return state.dsd.items.find(x => Number(x.id) === Number(id)) || null; }
+    function dsdDoneCount() { return state.dsd.items.filter(x => x.status === 'done').length; }
+    function dsdFailedCount() { return state.dsd.items.filter(x => x.status === 'failed').length; }
+    function dsdQueuePct() {
+      const d = state.dsd;
+      const n = d.items.length || 1;
+      return Math.round((dsdDoneCount() + dsdFailedCount()) * 100 / n);
+    }
+    function dsdStatusCn(s) {
+      return { pending: '待跑', running: '跑选中', done: '已完成',
+               failed: '失败', canceled: '已取消' }[s] || s || '';
+    }
+    async function dsdBatchStart() {
+      const d = state.dsd;
+      if (d.batchBusy) return false;
+      const err = dsdValidatePlan();
+      if (err) { toast(err, 'warn'); return false; }
+      const p = dsdPlanParams();
+      const items = d.images.map((im, i) => ({ image: im.path, remote: im.remote, label: '素材 ' + (i + 1) }));
+      if (!items.length) items.push({ image: '', remote: '', label: '手填卖点' });
+      const n = items.length;
+      const ok = await askConfirm({
+        title: '开始生成 ' + n + ' 条', okText: '开始跑',
+        message: '本批 ' + n + ' 条, 每条跑 2 个 AI 步骤(识别卖点 → 生成分镜)。\n'
+          + '生成分镜每条扣 1 次算力(' + dsdFee() + '), 本批合计 ' + n + ' 次。\n'
+          + '上传 / 排队 / 落库 / 导出 / 历史 都免费。\n'
+          + '跑的过程中可以取消, 失败的能单条重试。确认开始?' });
+      if (!ok) return false;
+      const r = await callApi('dsd_batch_enqueue', d.kind, items, p);
+      if (!r.ok) { toast(r.msg || '建队列失败', 'error'); return false; }
+      d.batchId = ((r.data && r.data.batch && r.data.batch.id) || 0);
+      d.items = ((r.data && r.data.jobs) || []).map(j => dsdItemFromJob(j, p));
+      d.cancelFlag = false;
+      await dsdBatchLoop();
+      return true;
+    }
+    async function dsdBatchLoop() {
+      const d = state.dsd;
+      d.batchBusy = true;
+      try {
+        for (;;) {
+          if (d.cancelFlag) break;
+          const it = d.items.find(x => x.status === 'pending');
+          if (!it) break;
+          await dsdGenerate(false, it);
+        }
+      } finally {
+        d.batchBusy = false;
+      }
+      await dsdRefreshQueue();
+      const okN = dsdDoneCount(), badN = dsdFailedCount();
+      if (d.cancelFlag) {
+        toast('已取消 —— 正在跑的那条跑完就停, 剩下的不再跑', 'info');
+      } else if (badN) {
+        toast('本批跑完: 成功 ' + okN + ' 条, 失败 ' + badN + ' 条(失败的可单条重试)', 'warn');
+      } else {
+        toast('本批跑完: 成功 ' + okN + ' 条', 'success');
+      }
+      d.step = 3;
+    }
+    async function dsdBatchCancel() {
+      const d = state.dsd;
+      d.cancelFlag = true;
+      d.items.forEach(x => { if (x.status === 'pending') x.status = 'canceled'; });
+      const r = await callApi('dsd_batch_cancel', d.batchId);
+      if (!r.ok) { toast(r.msg || '取消失败', 'error'); return; }
+      toast('已取消 —— 正在跑的那条跑完就停, 剩下的不再跑', 'info');
+      await dsdRefreshQueue();
+    }
+    async function dsdBatchRetry(it) {
+      const d = state.dsd;
+      if (!it || d.batchBusy) return;
+      const r = await callApi('dsd_batch_retry', d.batchId, it.id);
+      if (!r.ok) { toast(r.msg || '重置失败', 'error'); return; }
+      it.status = 'pending'; it.error = '';
+      d.cancelFlag = false;
+      await dsdBatchLoop();
+    }
+    async function dsdBatchClear() {
+      const d = state.dsd;
+      if (!d.batchId) return;
+      const r = await callApi('dsd_batch_clear', d.batchId);
+      if (!r.ok) { toast(r.msg || '清不掉队列', 'error'); return; }
+      d.batchId = 0; d.items = [];
+      toast('队列已清空', 'info');
+    }
+    async function dsdRefreshQueue() {
+      const d = state.dsd;
+      if (!d.batchId) return;
+      const r = await callApi('dsd_batch_status', d.batchId);
+      if (!r.ok) return;
+      const jobs = (r.data && r.data.jobs) || [];
+      jobs.forEach(j => {
+        const it = dsdItemById(j.id);
+        if (!it) return;
+        it.status = j.status || it.status;
+        it.error = j.error || '';
+        if (!it.shots || !it.shots.length) it.shots = j.shots || [];
+      });
+    }
+    // ── AI 第 1 步: 识别卖点(预览: 只识别, 不生成分镜) ──
     async function dsdRecognize() {
       const d = state.dsd;
-      if (!d.images.length) return toast('请先上传商品图/店铺图(1-5 张)', 'warn'), false;
+      const remotes = d.images.map(x => x.remote).filter(Boolean);
+      if (!remotes.length) { toast('请先上传商品图/店铺图(1-5 张)', 'warn'); return false; }
       if (d.pointsBusy) return false;
       d.pointsBusy = true;
-      // 2026-12-21(审查): 「AI 识别卖点」要等 10~60 秒 —— 原来界面上连个转圈都没有,
-      //   客户以为没点上就连点。这里全程盖住整窗并写清预期。
-      //   2026-12-22(第十八批): 服务端 2026-11-26 起「识别卖点不再单独扣费」,
-      //   原文案里「重复点击会重复扣算力」是错的 —— 改成实话(这一步免费, 要扣的是下一步生成分镜)。
       genLockOpen('正在识别卖点…', '这一步调用云端识别模型, 约 10~60 秒。识别卖点不扣算力, 但要等它出结果才能往下走, 期间请勿重复点击。', 'ai');
       try {
-        const remote = d.images.map(x => x.remote).filter(Boolean);
-        const r = await callApi('dsd_points', d.kind, remote, d.hint);
-        if (!r.ok) { toast(r.msg || '识别失败, 请重试', 'error'); return false; }
+        const r = await callApi('dsd_points', d.kind, remotes, dsdRefText());
+        if (!r || !r.ok) { toast((r && r.msg) || '识别失败, 请重试', 'error'); return false; }
         d.points = (r.data && r.data.points) || '';
-        d.step = 2;                                  // 识别成功自动进下一步(可回上一步手编)
-        toast('卖点识别完成, 已进入分镜设置', 'success');
+        toast('卖点识别完成 —— 可以直接改, 或点「开始生成」', 'success');
         return true;
       } finally { d.pointsBusy = false; genLockClose(); }
     }
-
-    // ── 第2步: 参数 + AI 生成分镜 ──
-    // vary=true = 「换个创意」按钮: 带轮换变化指令重写; AI 空稿时自动换创意重试 1 次
-    async function dsdGenerate(vary) {
+    // ── AI 两步: 识别卖点 → 生成分镜(单条) ──
+    async function dsdGenerate(vary, item) {
       const d = state.dsd;
-      if (!d.points.trim()) { d.step = 1; toast('请先完成卖点识别或手动填写卖点', 'warn'); return false; }
-      if (!d.mode) { toast('请选择一个叙事模式', 'warn'); return false; }
-      if (d.genBusy) return false;
-      d.genBusy = true;
-      genLockOpen('AI 正在生成分镜…', '这一步调用云端模型写分镜, 约 10~60 秒。期间请勿重复点击(重复点击会重复扣算力)。', 'ai');
+      const it = item || d.items[0];
+      if (!it) { toast('没有可生成的条目', 'warn'); return false; }
+      if (it.status === 'running') return false;
+      it.status = 'running'; it.error = '';
+      const p = it.params || dsdPlanParams();
+      const hint = dsdRefText(p);
+      const direction = dsdParamsDirection(p, vary);
+      let points = '';
+      let charged = 0;
       try {
-        if (vary === true) d.varyCount++;
-        const attempt = async () => {
-          const hint = d.varyCount > 0
-            ? DSD_VARY_HINTS[(d.varyCount - 1) % DSD_VARY_HINTS.length] + ' ' : '';
-          // 第 9 个参数 hint: 把第 1 步填的名称/价格/地址/线索交给后端(2026-12-24 后端新增)
-          const r = await callApi('dsd_script', d.kind, d.points, d.industry, d.mode,
-            d.duration, (hint + d.direction).slice(0, 200), d.images.length,
-            dsdRefText());
-          if (!r.ok) { toast(r.msg || '生成失败, 请重试', 'error'); return null; }
-          return r.data || {};
-        };
-        let data = await attempt();
-        let shots = data.shots || [];
-        if (!shots.length) {              // AI 空稿: 自动换创意重试, 不停在报错上
-          d.varyCount++;
-          // 2026-12-21(审查): 空稿重试 = **第二次调用** → 可能扣两次算力。
-          toast('AI 这次没写出分镜, 已自动换个创意重试(本次可能扣 2 次算力)', 'warn');
-          data = await attempt();
-          shots = data.shots || [];
+        if (it.remote) {
+          const r1 = await callApi('dsd_points', d.kind, [it.remote], hint);
+          if (!r1 || !r1.ok) throw new Error((r1 && r1.msg) || '识别卖点失败');
+          points = (r1.data && r1.data.points) || '';
+          charged += Number((r1.data && r1.data.charged) || 0);
         }
-        if (!shots.length) {
-          toast('AI 连续两次没写出分镜, 请调整卖点后重试', 'warn');
-          return false;
+        if (!points) points = String(p.points || d.points || '').trim();
+        if (!points) throw new Error('这一条没有卖点(没图也没手填卖点)');
+        if (points.length > DSD2_MAX_POINTS) {
+          throw new Error('卖点文案最多 ' + DSD2_MAX_POINTS + ' 字, 当前 ' + points.length + ' 字 —— 请精简后再生成');
         }
-        const newShots = shots.map(s => ({
-          // P0-2: AI 可能写出 20/30 秒的单镜, 豆包引擎实际 4~15 秒, 生成时就钳住
-          seconds: Math.min(15, Math.max(4, Math.round(Number(s.seconds) || 4))),
-          size: s.size || '中景',
-          scene: s.scene || '', voiceover: s.voiceover || '', emotion: s.emotion || '',
-        }));
-        // 2026-12-24(第四十八批): 原来 r.data.failed 被整个忽略 —— 部分镜失败也按成功收,
-        //   整份覆盖分镜, 失败的那几镜变成空镜。
-        const failed = Array.isArray(data.failed) ? data.failed : [];
-        let failN = 0;
+        const r2 = await callApi('dsd_script', d.kind, points, p.industry, p.mode,
+          p.duration, direction, it.remote ? 1 : 0, hint);
+        if (!r2 || !r2.ok) throw new Error((r2 && r2.msg) || '生成分镜失败');
+        charged += Number((r2.data && r2.data.charged) || 0);
+        const shots = ((r2.data && r2.data.shots) || []).map(dsdNormShot);
+        const failed = Array.isArray(r2.data && r2.data.failed) ? r2.data.failed : [];
+        if (!shots.length) throw new Error('AI 这次没写出分镜 —— 点这条的「重试」再跑一次');
+        it.points = points;
+        // 部分镜失败(第四十八批的口径, v2 重写时补回来): 失败的那几镜保留原内容,
+        // 不要被整份覆盖成空镜; 同时把失败原因攒起来明确提示。
+        //   只有新旧镜头数一致才按序号对位(否则会盖错镜 —— 比第四十八批更严)。
         const failMsg = [];
+        const sameLen = !!(it.shots && it.shots.length === shots.length);
         for (const f of failed) {
-          failN++;
           const msg = String((f && (f.msg || f.error || f.message)) || '').slice(0, 80);
           if (msg) failMsg.push(msg);
           const idx = Number(f && (f.index != null ? f.index : (f.no != null ? f.no : f.i)));
-          if (Number.isFinite(idx) && idx >= 0 && idx < newShots.length && d.shots[idx]) {
-            // 失败的那一镜保留原来手编的内容, 别清空
-            newShots[idx] = Object.assign({}, d.shots[idx]);
+          if (sameLen && Number.isFinite(idx) && idx >= 0 && idx < shots.length && it.shots[idx]) {
+            shots[idx] = Object.assign({}, it.shots[idx]);
           }
         }
-        d.shots = newShots;
-        if (!d.title.trim()) d.title = dsdTitlePh();  // 默认作品名, 用户可改
-        // 2026-12-22(第十批): 只有**用户自己选过**的模式才写进记忆参数
-        if (!d._autoMode) dsdSavePrefs();
-        d._autoMode = false;
-        d.varyCount = 0;                 // 2026-12-24: 原来永不复位, 轮换索引一直往前跑
-        d.step = 3;
-        if (failN) {
-          toast('已生成 ' + newShots.length + ' 镜, 但有 ' + failN + ' 镜失败'
-                + (failMsg.length ? (': ' + failMsg[0]) : '') + '(失败的那几镜保留了原内容, 可直接改)', 'warn');
-        } else {
-          toast('分镜脚本已生成(共 ' + d.shots.length + ' 镜), 可手编后应用', 'success');
+        it.shots = shots;
+        it.failedShots = failed;
+        if (failMsg.length) {
+          toast('部分镜头生成失败, 已保留这些镜头原来的内容: ' + failMsg.join(' / '), 'warn');
         }
+        it.status = 'done';
+        it.charged = charged;
+        d.varyCount = 0;
+        await callApi('dsd_batch_item_done', d.batchId, it.id, points, shots, charged, p.title || dsdTitlePh());
         return true;
-      } finally { d.genBusy = false; genLockClose(); }
+      } catch (e) {
+        it.status = 'failed';
+        it.error = String((e && e.message) || e || '失败');
+        await callApi('dsd_batch_item_failed', d.batchId, it.id, it.error);
+        toast('第 ' + it.seq + ' 条失败: ' + it.error + '(可以单条重试)', 'warn');
+        return false;
+      }
     }
-    // ── 第四十八批(2026-12-24): 带货/探店向导配套 ──
+    function dsdNormShot(s) {
+      // 单镜秒数钳 4~15(豆包引擎实际区间, 落库也会再钳一次)
+      return {
+        seconds: Math.min(15, Math.max(4, Math.round(Number(s.seconds) || 4))),
+        size: s.size || '中景',
+        scene: s.scene || '', voiceover: s.voiceover || '', emotion: s.emotion || '',
+      };
+    }
+    // 一键跑完整批(没选过风格时按卖点自动推荐)
+    async function dsdOneShot() {
+      const d = state.dsd;
+      if (!d.images.length) {
+        return toast('一键跑完整批前请先上传 1-5 张' + (d.kind === 'tds' ? '店铺/菜品' : '商品') + '图', 'warn');
+      }
+      if (!d.mode) {
+        d.mode = dsdModeRec() || (d.kind === 'tds' ? 'immersive' : 'daily');
+        d._autoMode = true;
+        toast('未选过叙事风格, 已按卖点自动推荐「' + dsdModeCn(d.mode) + '」', 'info');
+      }
+      return await dsdBatchStart();
+    }
     function dsdBusy() {
       const d = state.dsd;
-      return !!(d.pointsBusy || d.genBusy || d.applyBusy || d.autoBusy || d.imgBusy);
+      return !!(d.pointsBusy || d.genBusy || d.applyBusy || d.autoBusy || d.imgBusy || d.batchBusy);
     }
-    function dsdRefText() {                    // 第 1 步的商品卡/店铺卡 → 交给 AI 的参考信息
-      const d = state.dsd;
-      const a = [];
-      if (d.shopName) a.push((d.kind === 'tds' ? '店铺名' : '商品名') + ': ' + d.shopName);
-      if (d.kind === 'tds' && d.shopAddr) a.push('地址: ' + d.shopAddr);
-      if (d.priceAnchor) a.push('价格: ' + d.priceAnchor);
-      if (d.kind === 'dsd' && d.shopLink) a.push('商品链接: ' + d.shopLink);
-      if (d.hint) a.push('补充线索: ' + d.hint);
-      return a.join('\n');
+    // ── 第 3 步: 分镜手编 + 落库 / 发布 / 导出 ──
+    function dsdDelShot(i, it) { const t = it || state.dsd.items[0]; if (t) t.shots.splice(i, 1); }
+    function dsdAddShot(it) {
+      const t = it || state.dsd.items[0];
+      if (t) t.shots.push({ seconds: 4, size: '中景', scene: '', voiceover: '', emotion: '' });
     }
-    function dsdVoStat() {                    // 口播台词统计
+    function dsdClampSec(s) {
+      const v = Math.round(Number(s.seconds) || 4);
+      s.seconds = Math.min(15, Math.max(4, v));
+    }
+    function dsdBalanceSecs(it) {
+      const t = it || state.dsd.items[0];
+      if (!t || !t.shots.length) return toast('还没有分镜, 先生成或手动添加', 'warn');
+      const n = t.shots.length;
+      const target = Math.max(1, Math.min(Number(t.params && t.params.duration) || 30, n * 15));
+      let secs = new Array(n).fill(Math.floor(target / n));
+      let rem = target - secs.reduce((a, b) => a + b, 0);
+      for (let i = n - 1; i >= 0 && rem > 0; i--) { secs[i]++; rem--; }
+      let diff = 0;
+      secs = secs.map(v => { const nv = Math.min(15, Math.max(4, v)); diff += v - nv; return nv; });
+      while (diff !== 0) {
+        const idx = secs.findIndex(v => (diff > 0 ? v < 15 : v > 4));
+        if (idx < 0) break;
+        secs[idx] += diff > 0 ? 1 : -1;
+        diff += diff > 0 ? -1 : 1;
+      }
+      t.shots.forEach((s, i) => { s.seconds = secs[i]; });
+      toast('已均衡分配: 共 ' + secs.reduce((a, b) => a + b, 0) + ' 秒 / ' + n + ' 镜(每镜 4~15 秒)', 'success');
+    }
+    function dsdModeRec() {
       const d = state.dsd;
-      let chars = 0, lines = 0, shots = 0;
-      for (const s of d.shots) {
+      const text = [d.points, d.hint, d.direction, d.persona].join(' ');
+      if (!text.trim()) return '';
+      for (const [re, mode] of (DSD_MODE_HINTS[d.kind] || [])) {
+        if (re.test(text) && dsdModeList().some(m => m.value === mode)) return mode;
+      }
+      return '';
+    }
+    function dsdPointTpls() { return DSD_POINT_TPL[state.dsd.kind] || []; }
+    function dsdAddPoint(t) {
+      const d = state.dsd;
+      d.points = (String(d.points || '').replace(/\s+$/, '') + '\n' + t).trim();
+    }
+    function dsdValidateShots(shots) {
+      const rows = Array.isArray(shots) ? shots : (state.dsd.shots || []);
+      const bad = [];
+      rows.forEach((s, i) => {
+        if (!String(s.scene || '').trim()) bad.push(i + 1);
+      });
+      if (!bad.length) return '';
+      return '第 ' + bad.join('、') + ' 镜没有画面描述 —— 每镜至少要有画面描述才能出片, 先补上再应用。';
+    }
+    function dsdVoStat(shots) {
+      const rows = Array.isArray(shots) ? shots
+        : ((state.dsd.items[0] && state.dsd.items[0].shots) || state.dsd.shots || []);
+      let chars = 0, lines = 0, n = 0;
+      for (const s of rows) {
         const v = String(s.voiceover || '').trim();
         if (!v) continue;
-        shots++;
+        n++;
         chars += v.replace(/\s/g, '').length;
-        const seg = v.split(/[。！？!?；;]/).filter(x => x.trim());
-        lines += Math.max(1, seg.length);
+        lines += Math.max(1, v.split(/[。！？!?；;]/).filter(x => x.trim()).length);
       }
-      return { chars: chars, lines: lines, shots: shots };
+      return { chars: chars, lines: lines, shots: n };
     }
-    function dsdCopyVo() {                     // 复制全部口播台词(拿去配音/贴文案)
+    function dsdTotalSeconds(shots) {
+      const rows = Array.isArray(shots) ? shots
+        : ((state.dsd.items[0] && state.dsd.items[0].shots) || state.dsd.shots || []);
+      return rows.reduce((a, s) => a + (Number(s.seconds) || 0), 0);
+    }
+    function dsdCopyVo(shots) {
+      const rows = Array.isArray(shots) ? shots
+        : ((state.dsd.items[0] && state.dsd.items[0].shots) || state.dsd.shots || []);
       const parts = [];
-      state.dsd.shots.forEach((s, i) => {
+      rows.forEach((s, i) => {
         const v = String(s.voiceover || '').trim();
         if (v) parts.push('第' + (i + 1) + '镜: ' + v);
       });
@@ -14736,213 +15685,132 @@ const app = createApp({
           () => toast('复制失败, 请手动全选复制', 'warn'));
       } catch (e) { toast('复制失败, 请手动全选复制', 'warn'); }
     }
-    function dsdExportCsv() {                  // 导出分镜表(CSV, 可直接粘进 Excel)
-      const d = state.dsd;
-      if (!d.shots.length) return toast('还没有分镜可以导出', 'warn');
+    function dsdExportCsv(shots) {
+      const rows = Array.isArray(shots) ? shots
+        : ((state.dsd.items[0] && state.dsd.items[0].shots) || state.dsd.shots || []);
+      if (!rows.length) return toast('还没有分镜可以导出', 'warn');
       const head = '镜号,秒数,景别,情绪,画面描述,口播台词';
-      const rows = d.shots.map((s, i) => [
+      const body = rows.map((s, i) => [
         i + 1, s.seconds || '', s.size || '', s.emotion || '',
         String(s.scene || '').replace(/[\r\n]+/g, ' '),
         String(s.voiceover || '').replace(/[\r\n]+/g, ' '),
       ].map(x => '"' + String(x).replace(/"/g, '""') + '"').join(','));
-      const csv = '\ufeff' + [head].concat(rows).join('\r\n');
+      const csv = '\ufeff' + [head].concat(body).join('\r\n');
       try {
         navigator.clipboard.writeText(csv).then(
-          () => toast('分镜表已复制到剪贴板(' + d.shots.length + ' 行)', 'success'),
+          () => toast('分镜表已复制到剪贴板(' + rows.length + ' 行)', 'success'),
           () => toast('复制失败, 请手动导出', 'warn'));
       } catch (e) { toast('复制失败, 请手动导出', 'warn'); }
     }
-    function dsdValidateShots() {              // 出片前体检: 每镜都要有画面描述
-      const bad = [];
-      state.dsd.shots.forEach((s, i) => {
-        if (!String(s.scene || '').trim()) bad.push(i + 1);
-      });
-      if (!bad.length) return '';
-      return '第 ' + bad.join('、') + ' 镜没有画面描述 —— 每镜至少要有画面描述才能出片, 先补上再应用。';
-    }
-    function dsdResetFields() {                // 应用/发布成功后清空输入
+    // 导出 txt 到本机下载目录(桥层新接口, 本步免费)
+    async function dsdExportTxt(it) {
       const d = state.dsd;
-      d.step = 1; d.images = []; d.points = ''; d.hint = ''; d.shots = [];
-      d.industry = ''; d.mode = ''; d.direction = ''; d.title = '';
-      d.shopName = ''; d.shopAddr = ''; d.shopLink = ''; d.priceAnchor = '';
-      d._prefsLoaded = false;
+      const t = it || null;
+      const rows = (t && t.shots) || [];
+      if (!rows.length) return toast('没有分镜可以导出', 'warn');
+      const r = await callApi('dsd_export_txt', d.kind,
+        (t && t.title) || d.title || dsdTitlePh(),
+        (t && t.points) || '', rows, (t && t.params) || dsdPlanParams());
+      if (!r.ok) return toast(r.msg || '导出失败', 'error');
+      d.lastExport = (r.data && r.data.path) || '';
+      toast('已导出到本机下载目录: ' + d.lastExport, 'success');
+      return true;
     }
-    // ── 第3步: 分镜手编 + 应用 ──
-    function dsdDelShot(i) { state.dsd.shots.splice(i, 1); }
-    function dsdAddShot() {
-      state.dsd.shots.push({ seconds: 4, size: '中景', scene: '', voiceover: '', emotion: '' });
-    }
-    function dsdClampSec(s) {                      // P0-2: 手填秒数钳到引擎实际区间 4~15
-      const v = Math.round(Number(s.seconds) || 4);
-      s.seconds = Math.min(15, Math.max(4, v));
-    }
-    // P2-7: 按成片目标时长均衡摊秒(水位法, 每镜 4~15 秒; 目标超 n*15 时封顶)
-    function dsdBalanceSecs() {
+    // 商品/店铺图随镜挂参考图(让商品出镜)
+    function dsdShotLocalImages(it, i) {
       const d = state.dsd;
-      const n = d.shots.length;
-      if (!n) return toast('还没有分镜, 先生成或手动添加', 'warn');
-      const target = Math.max(1, Math.min(Number(d.duration) || 30, n * 15));
-      let secs = new Array(n).fill(Math.floor(target / n));
-      let rem = target - secs.reduce((a, b) => a + b, 0);
-      for (let i = n - 1; i >= 0 && rem > 0; i--) { secs[i]++; rem--; }
-      let diff = 0;
-      secs = secs.map(v => { const nv = Math.min(15, Math.max(4, v)); diff += v - nv; return nv; });
-      while (diff !== 0) {                         // 钳制削掉/补足的秒数顺摊到有余量的镜头
-        const idx = secs.findIndex(v => (diff > 0 ? v < 15 : v > 4));
-        if (idx < 0) break;
-        secs[idx] += diff > 0 ? 1 : -1;
-        diff += diff > 0 ? -1 : 1;
-      }
-      d.shots.forEach((s, i) => { s.seconds = secs[i]; });
-      toast('已均衡分配: 共 ' + secs.reduce((a, b) => a + b, 0) + ' 秒 / ' + n + ' 镜(每镜 4~15 秒)', 'success');
-    }
-    // P2-6: 叙事模式智能推荐(关键词命中第一个即返回, 无命中返回空)
-    function dsdModeRec() {
-      const d = state.dsd;
-      const text = [d.points, d.hint, d.direction].join(' ');
-      if (!text.trim()) return '';
-      for (const [re, mode] of (DSD_MODE_HINTS[d.kind] || [])) {
-        if (re.test(text) && dsdModeList().some(m => m.value === mode)) return mode;
-      }
-      return '';
-    }
-    // P2-8: 卖点快捷句式(按业务取模板, 点击追加到卖点文案)
-    function dsdPointTpls() { return DSD_POINT_TPL[state.dsd.kind] || []; }
-    function dsdAddPoint(t) {
-      const d = state.dsd;
-      d.points = (String(d.points || '').replace(/\s+$/, '') + '\n' + t).trim();
-    }
-    // P1-4: 一键直出 —— 传图后一路自动: 识别卖点 → 生成分镜 → 弹引擎发布
-    // 模式/时长/品类沿用记忆(P1-3), 从没选过模式时按卖点自动推荐, 全程无人工断点
-    async function dsdOneShot() {
-      const d = state.dsd;
-      if (d.autoBusy) return;
-      if (!d.images.length) return toast('一键直出前请先上传 1-5 张商品图/店铺图', 'warn');
-      // 2026-12-22(第十批): 已经识别过卖点再跑一次 = 白跑一遍 —— 先说清楚再跑
-      //   2026-12-22(第十八批): 识别卖点本身免费, 要扣算力的是其中的「生成分镜」那一步
-      if (d.points && d.points.trim()) {
-        const ok = await askConfirm({ title: '已经识别过卖点', okText: '仍然重新识别',
-          message: '现在再跑一次「一键直出」会**重新识别卖点 + 重新生成分镜**。\n识别卖点免费; 生成分镜那一步要扣 1 次算力(' + dsdFee() + ', 失败自动退)。\n要继续吗?' });
-        if (!ok) return;
-      }
-      d.autoBusy = true;
-      // 2026-12-21(审查): 一键直出 = 识别卖点 + 生成分镜 两步串联, 原来全程无遮罩,
-      //   客户点完看不到动静就再点一次 → 生成分镜那步直接扣两次算力。
-      genLockOpen('一键直出进行中…', '会连做两步: ①识别卖点(免费) ②生成分镜(扣 1 次算力), 全程约 1~2 分钟。期间请勿重复点击(重复点击会重复扣算力)。', 'ai');
-      try {
-        if (await dsdRecognize() !== true) return;
-        if (!d.mode) {
-          d.mode = dsdModeRec() || (d.kind === 'tds' ? 'immersive' : 'daily');
-          // 2026-12-22(第十批): 自动推荐的模式**不写进记忆参数** ——
-          //   客户从没手选过, 下次却被告知"沿用上次的选择", 会莫名其妙。
-          d._autoMode = true;
-          toast('未选过叙事模式, 已按卖点自动推荐「' + dsdModeCn(d.mode) + '」', 'info');
-        }
-        if (await dsdGenerate() !== true) return;
-        toast('卖点+分镜已就绪, 请选引擎发布', 'success');
-        dsdPublish();
-      } finally { d.autoBusy = false; genLockClose(); }
-    }
-    // P0-1: 商品图智能挂参考图 —— 主图每镜必挂保商品一致性, 首镜给全貌,
-    // 其余镜头轮换一张辅助图补画面素材(远程直链由 bridge 落地下载, 零计费)
-    // 分镜 refs 要**本机绝对路径**(前端缩略图走 read_image_dataurl, 远端直链打不开);
-    // 远端直链只给"逐镜发布"那条链路用(桥端会下载落本机)
-    function dsdShotLocalImages(i) {
-      const locals = state.dsd.images.map(x => x.path).filter(Boolean);
+      const one = (it && it.image) ? [it.image] : [];
+      const locals = one.length ? one : d.images.map(x => x.path).filter(Boolean);
       if (!locals.length) return [];
       if (locals.length === 1) return [locals[0]];
       if (i === 0) return locals.slice(0, 9);
       const aux = locals.slice(1);
       return [locals[0], aux[(i - 1) % aux.length]];
     }
-    function dsdShotImages(i) {
-      const remotes = state.dsd.images.map(x => x.remote).filter(Boolean);
+    function dsdShotImages(it, i) {
+      const d = state.dsd;
+      const one = (it && it.remote) ? [it.remote] : [];
+      const remotes = one.length ? one : d.images.map(x => x.remote).filter(Boolean);
       if (!remotes.length) return [];
       if (remotes.length === 1) return [remotes[0]];
-      if (i === 0) return remotes.slice(0, 9);     // 开场镜头交代店铺/商品整体
+      if (i === 0) return remotes.slice(0, 9);
       const aux = remotes.slice(1);
       return [remotes[0], aux[(i - 1) % aux.length]];
     }
-    // 单镜自包含提示词(画面 + 口播台词), 与画布逐镜发布口径一致
     function dsdShotPrompt(s) {
       const scene = String(s.scene || '').trim();
       const vo = String(s.voiceover || '').trim();
       return vo ? scene + '\n口播台词: ' + vo : scene;
     }
-    function dsdTotalSeconds() { return state.dsd.shots.reduce((a, s) => a + (Number(s.seconds) || 0), 0); }
-    async function dsdApplySb() {
+    // 落「③ 单集工作台」(本步免费 —— 资产走本地推导, 不调 AI 归纳)
+    async function dsdApplySb(it) {
       const d = state.dsd;
-      if (!d.shots.length) return toast('还没有分镜, 先生成或手动添加', 'warn');
-      // 2026-12-24(第四十八批): 落库前体检 —— 原来空画面描述的镜头也照样落库
-      const bad = dsdValidateShots();
+      const t = it || d.items[0];
+      if (!t) return toast('还没有可落库的结果', 'warn');
+      if (!t.shots || !t.shots.length) return toast('这一条还没有分镜', 'warn');
+      const bad = dsdValidateShots(t.shots);
       if (bad) return toast(bad, 'warn');
       if (d.applyBusy) return;
       d.applyBusy = true;
       try {
-        // 商品图一起落进分镜 refs(2026-11-27): 原来只落文字 → 分镜里没参考图 → 商品不出镜
-        const sbShots = d.shots.map((s, i) => Object.assign({}, s, {
-          refs: dsdShotLocalImages(i),
+        const sbShots = t.shots.map((s, i) => Object.assign({}, s, {
+          refs: dsdShotLocalImages(t, i),
         }));
-        const r = await callApi('dsd_to_sb', d.kind, d.title || dsdTitlePh(), sbShots, d.points);
+        const r = await callApi('dsd_to_sb', d.kind, t.title || d.title || dsdTitlePh(),
+          sbShots, t.points || '', (t.params && t.params.ratio) || d.ratio || '9:16');
         if (!r.ok) return toast(r.msg || '落库失败', 'error');
-        const n = (r.data && r.data.shots) || d.shots.length;
-        // 2026-12-24: 后台改成「本地推导资产, 不调 AI 归纳」→ 这一步真不扣算力;
-        //   原来还会再弹一条「已自动开始归纳角色/场景/道具 · 本次扣 X 算力」(与「不扣算力」矛盾)
-        toast((r.data && r.data.msg) || ('已保存到单集工作台(共 ' + n + ' 镜, 本步不扣算力)'), 'success');
-        // P1-5: 落库即引导一键成片, 不让用户停在列表页找入口
-        // 2026-12-22(第十一批): 先问清楚再换页
+        const n = (r.data && r.data.shots) || t.shots.length;
+        t.applied = (r.data && r.data.id) || t.applied;
+        toast((r.data && r.data.msg) || ('已保存到单集工作台(共 ' + n + ' 镜, 本步免费)'), 'success');
         const yes = await askConfirm({ title: '已保存到单集工作台', okText: '直接一键成片',
-          message: '作品已创建(共 ' + n + ' 镜)。要现在直接启动一键成片吗?\n全自动: 资产概念图 → 逐镜生成视频(尾帧引用自动生效) → 导出剪映草稿+本地拼接。' });
+          message: '作品已创建(共 ' + n + ' 镜)。要现在直接启动一键成片吗?\n全自动: 资产概念图 → 逐镜生成视频 → 导出剪映草稿 + 本地拼接。' });
         goPage('sb');
-        await sbOpen((r.data && r.data.id) || 0);   // 深链直达新作品工作台
-        // 2026-12-22(第十一批): 跨页接力
-        setHandoff('dsd', dsdKindCn(), n + ' 镜已落成作品《' + (d.title || dsdTitlePh()) + '》',
+        await sbOpen((r.data && r.data.id) || 0);
+        setHandoff('dsd', dsdKindCn(), n + ' 镜已落成作品《' + (t.title || dsdTitlePh()) + '》',
                    '下一步: 一键成片, 或逐镜生成视频', '一键成片', function () { sbOrchOpen(); });
         if (yes) sbOrchOpen();
-        // 应用成功后清空输入(下次进入是干净的向导)
-        dsdResetFields();
       } finally { d.applyBusy = false; }
     }
-    function dsdPublish() {
+    // 逐镜发布成视频(豆包 / H3 / 云端模型) —— 实际引擎与金额在确认弹窗里写清
+    function dsdPublish(it) {
       const d = state.dsd;
-      if (!d.shots.length) return toast('还没有分镜, 先生成或手动添加', 'warn');
-      // 2026-12-24(第四十八批): 逐镜发布前也体检 —— 空画面描述的镜头发出去就是空片
-      const bad = dsdValidateShots();
+      const t = it || d.items[0];
+      if (!t) return toast('还没有可发布的结果', 'warn');
+      if (!t.shots || !t.shots.length) return toast('这一条还没有分镜', 'warn');
+      const bad = dsdValidateShots(t.shots);
       if (bad) return toast(bad, 'warn');
-      const shots = d.shots.map((s, i) => ({
+      const shots = t.shots.map((s, i) => ({
         title: dsdKindCn() + '镜' + String(i + 1).padStart(2, '0'),
         prompt: dsdShotPrompt(s),
-        images: dsdShotImages(i),                  // P0-1: 商品/店铺图随镜挂参考图, 让商品出镜
+        images: dsdShotImages(t, i),
       })).filter(s => s.prompt);
       const nRef = shots.filter(s => s.images.length).length;
       if (!shots.length) return toast('每镜至少要有画面描述才能发布', 'warn');
+      const ratio = (t.params && t.params.ratio) || d.ratio || '9:16';
       engSelOpen({
         title: dsdKindCn() + '逐镜发布 · ' + shots.length + ' 镜',
         shots: shots.length,
         prompt: '每镜一条独立任务(画面 + 口播台词), 队列串行生成, 出片自动下载到本机。'
               + (nRef ? '已自动挂 ' + nRef + ' 镜商品/店铺参考图, 商品会出镜。' : '未上传图片, 纯文提示词生成。')
               + '选豆包=占账号额度可选清晰度; 选 H3=按次计费, 提交撞限流自动等待重试。',
-        accountModes: true,                        // 豆包账号模式选择(多号轮换/单号排队)
-        ratio: '9:16',
-        go: (res, acc) => dsdPublishGo(shots, 'doubao', res, acc),
-        goH3: () => dsdPublishGo(shots, 'h3', '', null),
-        goH3s: () => dsdPublishGo(shots, 'h3s', '', null),
-        goH3s25: () => dsdPublishGo(shots, 'h3s25', '', null),
-        // 2026-12-20: 新增 3 个云端模型
-        goH3s26: () => dsdPublishGo(shots, 'h3s26', '', null),
-        goHappywan: () => dsdPublishGo(shots, 'happywan', '', null),
-        goPixverse: () => dsdPublishGo(shots, 'pixverse', '', null),
+        accountModes: true,
+        ratio: ratio,
+        go: (res, acc) => dsdPublishGo(shots, 'doubao', res, acc, ratio),
+        goH3: () => dsdPublishGo(shots, 'h3', '', null, ratio),
+        goH3s: () => dsdPublishGo(shots, 'h3s', '', null, ratio),
+        goH3s25: () => dsdPublishGo(shots, 'h3s25', '', null, ratio),
+        goH3s26: () => dsdPublishGo(shots, 'h3s26', '', null, ratio),
+        goHappywan: () => dsdPublishGo(shots, 'happywan', '', null, ratio),
+        goPixverse: () => dsdPublishGo(shots, 'pixverse', '', null, ratio),
       });
     }
-    async function dsdPublishGo(shots, engine, resolution, acc) {
-      const d = state.dsd;
+    async function dsdPublishGo(shots, engine, resolution, acc, ratio) {
       const n = shots.length;
       const ljc = LJ_ENG[engine] || null;
       if (engine === 'h3' || engine === 'h3s' || ljc) {
-        // H3 0.8 / Seedance2.0 1.6 算力/镜 / 云端模型族按秒计费(单价 × 秒数)
         const isS = engine === 'h3s';
         const unit = ljc ? powerPrice(ljc.type) : (isS ? powerPrice('ai_h3s') : powerPrice('ai_h3'));
-        const nm = ljc ? ljc.label : (isS ? '云端Seedance 2.0 fast' : 'Minimax-H3');
+        const nm = ljc ? ljc.label : (isS ? '云端Seedance2.0' : 'Minimax-H3');
         const dur = ljc ? ljDur(engine)
                     : isS ? (Number((state.typeForms.ai_h3s || {}).duration) || 15) : 15;
         const cost = (ljc ? (n * unit * dur) : (n * unit)).toFixed(2).replace(/\.00$/, '');
@@ -14950,43 +15818,101 @@ const app = createApp({
                              : ('按次计费 ' + unit + ' 算力/镜');
         const yes = await askConfirm({ title: '逐镜发布(' + nm + ')', okText: '发布 ' + n + ' 镜',
           message: '将逐镜发起 ' + n + ' 镜 ' + nm + ' 视频, ' + billText + ', 预计消耗 ' + cost
-                 + ' 算力, 比例 9:16, 每镜固定 ' + dur + ' 秒(成片约 ' + (n * dur) + ' 秒)。\n每镜独立任务, 提交撞限流自动排队重试, 出片落本机 downloads。确认发布?' });
+                 + ' 算力, 比例 ' + (ratio || '9:16') + ', 每镜固定 ' + dur + ' 秒(成片约 ' + (n * dur) + ' 秒)。\n每镜独立任务, 提交撞限流自动排队重试, 出片落本机 downloads。确认发布?' });
         if (!yes) return;
       } else {
-        // 豆包账号模式说明(2026-11-26): 轮换=LRU摊匀防风控 / 单号=固定一号串行
         const accText = engAccModeText(acc, n);
         const yes = await askConfirm({ title: '逐镜发布(豆包)', okText: '发布 ' + n + ' 镜',
           message: '将逐镜发起 ' + n + ' 镜豆包视频任务, 队列串行生成, 清晰度 '
                  + ({ '720p': '720P', '1080p': '1080P', '2k': '2K', '4k': '4K' }[resolution] || '720P')
-                 + ', 比例 9:16。' + (accText ? accText + '\n' : '') + '确认发布?' });
+                 + ', 比例 ' + (ratio || '9:16') + '。' + (accText ? accText + '\n' : '') + '确认发布?' });
         if (!yes) return;
       }
-      d.applyBusy = true;
+      state.dsd.applyBusy = true;
       try {
         const account = (engine === 'h3' || engine === 'h3s' || ljc) ? '' : engAccKeyOf(acc, '');
         const duration = ljc ? ljDur(engine)
                       : engine === 'h3s25' ? (Number((state.typeForms.ai_h3s25 || {}).duration) || 15)
                       : engine === 'h3s' ? (Number((state.typeForms.ai_h3s || {}).duration) || 15) : 15;
-        const r = await callApi('canvas_batch_publish', shots, engine, resolution || '', '9:16', account, duration);
+        const r = await callApi('canvas_batch_publish', shots, engine, resolution || '', ratio || '9:16', account, duration);
         toast(r.msg || (r.ok ? '已逐镜入队' : '发布失败'), r.ok ? 'success' : 'error');
         if (r.ok) {
           goPage('home');
-          // 2026-12-22(第十一批): 跨页接力 —— 告诉客户片子去哪了(队列在跑, 出片自动下载到本机)
           setHandoff('dsd', dsdKindCn(), n + ' 镜已入队, 队列串行生成',
                      '出片会自动下载到本机; 进度看首页「排队 / 生成中」', '打开下载目录', function () { revealDownloads(); });
-          // 发布成功同样清空输入, 下次进入是干净的向导
-          dsdResetFields();
         }
-      } finally { d.applyBusy = false; }
+      } finally { state.dsd.applyBusy = false; }
     }
-    function dsdReset() {
+    function dsdResetFields() {
       const d = state.dsd;
       d.step = 1; d.images = []; d.points = ''; d.hint = ''; d.shots = [];
-      d.industry = ''; d.mode = ''; d.direction = ''; d.title = ''; d.varyCount = 0;
+      d.industry = ''; d.mode = ''; d.direction = ''; d.persona = '';
+      d.scriptText = ''; d.title = '';
       d.shopName = ''; d.shopAddr = ''; d.shopLink = ''; d.priceAnchor = '';
-      d._prefsLoaded = false;                 // 2026-12-22: 重来后允许重新回填记忆参数
-      toast('已重新开始', 'info');
+      d.items = []; d.batchId = 0; d.histOpen = 0;
+      d._prefsLoaded = false;
     }
+    // ── 生成历史(本次会话, 可按 kind 筛) ──
+    async function dsdHistLoad() {
+      const d = state.dsd;
+      const r = await callApi('dsd_history_list', d.histKind || '');
+      if (!r.ok) { toast(r.msg || '读历史失败', 'error'); return; }
+      const items = (r.data && r.data.items) || [];
+      d.hist = items.map(x => ({
+        id: Number(x.id || 0), kind: x.kind || 'dsd', title: x.title || '',
+        points: x.points || '', shots: x.shots || [], image: x.image || '',
+        params: x.params || {}, in_session: !!x.in_session,
+        created_at: Number(x.created_at || 0),
+      }));
+    }
+    async function dsdHistSetKind(k) {
+      const d = state.dsd;
+      d.histKind = (d.histKind === k) ? '' : k;
+      await dsdHistLoad();
+    }
+    function dsdHistOpen(h) {
+      const d = state.dsd;
+      d.histOpen = (Number(d.histOpen) === Number(h.id)) ? 0 : Number(h.id);
+      if (d.histOpen) d.step = 3;
+    }
+    async function dsdHistDelete(h) {
+      const d = state.dsd;
+      const r = await callApi('dsd_history_delete', h.id);
+      if (!r.ok) { toast(r.msg || '删不掉这条历史', 'error'); return; }
+      if (Number(d.histOpen) === Number(h.id)) d.histOpen = 0;
+      await dsdHistLoad();
+      toast('已删除这条历史', 'success');
+    }
+    async function dsdHistRetry(h) {
+      const d = state.dsd;
+      const p = Object.assign({}, h.params || {});
+      p.kind = h.kind || d.kind;
+      let remote = '';
+      if (h.image) {
+        const up = await callApi('dsd_upload_image', h.image);
+        if (!up.ok) {
+          return toast('原图已经不在本机了(上传失败: ' + (up.msg || '未知原因') + ') —— 请重新上传素材再跑', 'warn');
+        }
+        remote = (up.data && up.data.url) || '';
+      }
+      const items = [{ image: h.image || '', remote: remote, label: h.title || ('历史 ' + h.id) }];
+      const r = await callApi('dsd_batch_enqueue', p.kind, items, p);
+      if (!r.ok) { toast(r.msg || '重试准备失败', 'error'); return; }
+      d.batchId = ((r.data && r.data.batch && r.data.batch.id) || 0);
+      d.items = ((r.data && r.data.jobs) || []).map(j => dsdItemFromJob(j, p));
+      d.cancelFlag = false;
+      d.step = 2;
+      await dsdBatchLoop();
+    }
+    function dsdHistTime(ts) {
+      if (!ts) return '';
+      try { return new Date(Number(ts) * 1000).toLocaleString('zh-CN'); }
+      catch (e) { return ''; }
+    }
+    // 进「带货/探店短剧」页时套用记忆参数(首次进入也要跑, 不只在切业务时)
+    watch(() => state.page, (p) => {
+      if (p === 'dsd' || p === 'tds') dsdEnter(p);
+    });
     // tOverride: 「一键重试」按**记录的类型**提交(不一定等于当前所在页) —— 其余走当前页。
     // ⚠️ 模板里 @click="addTypeTask" 会把 MouseEvent 传进来 → 只认字符串, 别被事件对象顶掉。
     async function addTypeTask(tOverride) {
@@ -15993,6 +16919,9 @@ const app = createApp({
       } else if (ev.event === 'nv_event') {
         // 短剧/漫剧(2026-11-19): 小说编排事件 → 详情原位刷新 + 全局轻提醒
         mnOnEvent(ev.payload);
+      } else if (ev.event === 'md_event') {
+        // 漫剧工作台(2026-12-24): 四步流水线编排事件 → 原位热更 + 终态提醒
+        mdOnEvent(ev.payload);
       } else if (ev.event === 'merge_event') {
         // 拼接进度推送(2026-11-14): bridge 本地 ffmpeg 线程推精简作业视图
         const j = ev.payload || {};
@@ -16023,7 +16952,31 @@ const app = createApp({
         else if (j.status === 'failed') toast('批量复刻失败「' + nm + '」: ' + (j.error || '全部条目处理失败'), 'error');
         else if (j.status === 'canceled') toast('批量复刻已终止「' + nm + '」: 成功 ' + j.ok + ' 条', 'info');
         else if (j.status === 'interrupted') toast('批量作业「' + nm + '」因客户端退出而中断', 'warn');
+      } else if (ev.event === 'rkx_job_event') {
+        // 后台复刻任务推送(2026-12-25 · P50): 原位热更 + 终态提醒
+        const j = ev.payload || {};
+        if (!j.id) return;
+        const rk = state.rkx;
+        const idx = rk.jobs.findIndex(x => x.id === j.id);
+        if (idx >= 0) rk.jobs.splice(idx, 1, j); else rk.jobs.unshift(j);
+        const nm = j.name || ('#' + j.id);
+        if (j.status === 'succeeded') {
+          toast('复刻任务「' + nm + '」已完成 · 已存入「复刻记录」', 'success');
+          rk.histPage = 1;
+          rkxHistory();
+          rk.jobId = 0;
+        } else if (j.status === 'failed') {
+          toast('复刻任务「' + nm + '」失败: ' + (j.error || '未知原因'), 'error');
+          rk.jobId = 0;
+        } else if (j.status === 'canceled') {
+          toast('复刻任务「' + nm + '」已取消', 'info');
+          rk.jobId = 0;
+        }
+      } else if (ev.event === 'vrev_event') {
+        // 视频反推剧本进度推送(2026-12-25 第五十批): 桥层后台线程推阶段/进度/结果
+        vrevOnEvent(ev.payload || {});
       } else if (ev.event === 'svparse_download_event') {
+
         // 短视频解析下载推送(2026-11-18): bridge 后台线程逐条推进度, 原位热更 + 收尾提醒
         svpOnDownloadEvent(ev.payload || {});
       } else if (ev.event === 'tool_event') {
@@ -16500,7 +17453,396 @@ const app = createApp({
       bvSavePresets();
       toast('模板已删除', 'success');
     }
+    // ── 小说内容下载(2026-12-25 第五十二批) ──
+    //   参照软件「AIGC工作台」1:1 复刻: 搜索 → 选书 → 列章节 → 下载全书(合并成 1 个 txt)
+    //   → 按章拆分成每章一个文件。★ 纯本机下载, 不耗算力, 不产生任何计费项。
+    const NV_STATUS_CN = { preparing: '准备中', downloading: '下载中', done: '已完成',
+                           error: '失败', cancelled: '已取消' };
+    const NV_STATUS_CLS = { preparing: 'warn', downloading: 'run', done: 'ok',
+                            error: 'bad', cancelled: '' };
+    function nvStatusCn(st) { return NV_STATUS_CN[st] || st || ''; }
+    function nvStatusCls(st) { return NV_STATUS_CLS[st] || ''; }
+    function nvActive(t) { return t && (t.status === 'preparing' || t.status === 'downloading'); }
+    let _nvTimer = null;
+    function nvTick() {
+      const ts = state.nv.tasks || [];
+      for (let i = 0; i < ts.length; i++) { if (nvActive(ts[i])) { nvTasks(); return; } }
+    }
+    async function nvEnter() {
+      if (!_nvTimer) { _nvTimer = setInterval(nvTick, 1500); }
+      await nvTasks();
+      if (!state.nv.sources.length) {
+        const r = await callApi('novel_list_sources');
+        if (r && r.ok) {
+          const list = (r.data && r.data.sources) || [];
+          state.nv.sources = list;
+          state.nv.on = list.map(s => s.key);
+        }
+      }
+    }
+    async function nvTasks() {
+      const r = await callApi('novel_tasks');
+      if (r && r.ok) state.nv.tasks = (r.data && r.data.tasks) || [];
+      return state.nv.tasks;
+    }
+    function nvToggleSource(key) {
+      const i = state.nv.on.indexOf(key);
+      if (i >= 0) state.nv.on.splice(i, 1); else state.nv.on.push(key);
+    }
+    async function nvSearch() {
+      const kw = String(state.nv.kw || '').trim();
+      if (!kw) { toast('先填书名或作者', 'warn'); return; }
+      state.nv.searching = true;
+      state.nv.err = '';
+      state.nv.msg = '';
+      try {
+        const r = await callApi('novel_search', kw, 1, state.nv.on.join(','));
+        if (r && r.ok) {
+          state.nv.results = (r.data && r.data.items) || [];
+          state.nv.sel = [];
+          state.nv.msg = state.nv.results.length
+            ? ('搜到 ' + state.nv.results.length + ' 条')
+            : '没搜到, 换个关键词或换个书源';
+        } else {
+          state.nv.err = (r && r.msg) || '搜索失败';
+        }
+      } finally { state.nv.searching = false; }
+    }
+    function nvToggleResult(i) {
+      const s = state.nv.sel;
+      const p = s.indexOf(i);
+      if (p >= 0) s.splice(p, 1); else s.push(i);
+    }
+    function nvToggleAllResults() {
+      const n = state.nv.results.length;
+      state.nv.sel = (state.nv.sel.length === n && n) ? [] : state.nv.results.map((_, i) => i);
+    }
+    async function nvPickBook(i) {
+      const b = state.nv.results[i];
+      if (!b) return;
+      state.nv.cur = b;
+      state.nv.chapters = [];
+      state.nv.chSel = [];
+      state.nv.preview = null;
+      await nvLoadChapters();
+    }
+    async function nvLoadChapters() {
+      const b = state.nv.cur;
+      if (!b) return;
+      state.nv.chLoading = true;
+      state.nv.err = '';
+      try {
+        const r = await callApi('novel_list_chapters', b.source, b.book_id, b.url || '');
+        if (r && r.ok) {
+          state.nv.chapters = (r.data && r.data.chapters) || [];
+        } else {
+          state.nv.err = (r && r.msg) || '取章节失败';
+        }
+      } finally { state.nv.chLoading = false; }
+    }
+    function nvToggleChapter(i) {
+      const s = state.nv.chSel;
+      const p = s.indexOf(i);
+      if (p >= 0) s.splice(p, 1); else s.push(i);
+    }
+    async function nvPreviewChapter(i) {
+      const c = state.nv.chapters[i];
+      if (!c) return;
+      state.nv.previewLoading = true;
+      try {
+        const r = await callApi('novel_read_chapter', state.nv.cur.source, c);
+        if (r && r.ok) {
+          state.nv.preview = { title: c.title, text: (r.data && r.data.text) || '' };
+        } else {
+          state.nv.err = (r && r.msg) || '读章失败';
+        }
+      } finally { state.nv.previewLoading = false; }
+    }
+    async function nvStartDownload(list) {
+      const b = state.nv.cur;
+      if (!b) { toast('先选一本书', 'warn'); return; }
+      const chs = Array.isArray(list) && list.length ? list : state.nv.chapters;
+      if (!chs.length) { toast('没有可下载的章节', 'warn'); return; }
+      const r = await callApi('novel_download', b.source, {
+        book_id: b.book_id, title: b.title, author: b.author,
+        url: b.url, source_name: b.source_name }, chs);
+      if (r && r.ok) {
+        state.nv.msg = '下载任务已发起, 进度见下方「下载任务」';
+        await nvTasks();
+      } else {
+        state.nv.err = (r && r.msg) || '发起下载失败';
+      }
+    }
+    function nvDownloadBook() { nvStartDownload(null); }
+    function nvDownloadSelectedChapters() {
+      const idx = state.nv.chSel;
+      if (!idx.length) { toast('先勾选章节', 'warn'); return; }
+      const list = idx.map(i => state.nv.chapters[i]).filter(Boolean);
+      nvStartDownload(list);
+    }
+    async function nvDownloadSelected() {
+      const idx = state.nv.sel;
+      if (!idx.length) { toast('先勾选要下载的书', 'warn'); return; }
+      const b = state.nv.results[idx[0]];
+      if (!b) return;
+      state.nv.cur = b;
+      await nvStartDownload(null);
+    }
+    async function nvCancelTask(id) {
+      const r = await callApi('novel_cancel', id);
+      if (r && r.ok) { await nvTasks(); } else { toast((r && r.msg) || '取消失败', 'warn'); }
+    }
+    async function nvRemoveTask(id) {
+      const r = await callApi('novel_task_remove', id);
+      if (r && r.ok) { await nvTasks(); } else { toast((r && r.msg) || '删除失败', 'warn'); }
+    }
+    async function nvClearDone() {
+      const r = await callApi('novel_tasks_clear_done');
+      if (r && r.ok) { await nvTasks(); } else { toast((r && r.msg) || '清空失败', 'warn'); }
+    }
+    async function nvRevealTask(t) {
+      if (!t || !t.file) return;
+      const r = await callApi('novel_reveal_file', t.file);
+      if (r && !r.ok) toast((r && r.msg) || '打不开这个位置', 'warn');
+    }
+    async function nvRetryFailed(t) {
+      const r = await callApi('novel_task_patch', t.id, 'retry_failed');
+      if (r && r.ok) { state.nv.msg = r.msg || '开始补章重试'; await nvTasks(); }
+      else { toast((r && r.msg) || '补章重试失败', 'warn'); }
+    }
+    function nvPickSplitTask(t) {
+      state.nv.splitTask = t;
+      state.nv.splitPreview = null;
+      state.nv.splitStart = '';
+      state.nv.splitEnd = '';
+    }
+    async function nvSplitPreview() {
+      const t = state.nv.splitTask;
+      if (!t || !t.file) { toast('先选一个已下载的 txt', 'warn'); return; }
+      const r = await callApi('novel_split_preview', t.file);
+      if (r && r.ok) {
+        state.nv.splitPreview = (r.data && r.data.chapters) || [];
+        state.nv.msg = '这份 txt 共 ' + state.nv.splitPreview.length + ' 章';
+      } else {
+        state.nv.err = (r && r.msg) || '读不了这个 txt';
+      }
+    }
+    async function nvSplit() {
+      const t = state.nv.splitTask;
+      if (!t || !t.file) { toast('先选一个已下载的 txt', 'warn'); return; }
+      const r = await callApi('novel_split', t.file,
+        Number(state.nv.splitStart) || 0, Number(state.nv.splitEnd) || 0, t.title || '');
+      if (r && r.ok) { state.nv.msg = '拆分任务已发起'; await nvTasks(); }
+      else { state.nv.err = (r && r.msg) || '发起拆分失败'; }
+    }
+    // ── 视频反推剧本(2026-12-25, 第五十批) ─────────────────────────────
+    // 参照软件 AIGC 工作台同款: 本地视频 → 压缩上传 → 多模态模型反推剧本。
+    // 阶段: preparing → probing → compressing → uploading → model → done
+    // 限制: 视频 ≤ 50MB, 只支持 mp4/mov/avi/mkv/webm(校验在桥层做)
+    const VREV_STAGE_CN = {
+      preparing: '准备中', probing: '识别视频', compressing: '压缩视频',
+      uploading: '上传视频', model: 'AI 反推剧本', done: '反推完成',
+      failed: '反推失败', canceled: '已取消',
+    };
+    function vrevStageText() {
+      return VREV_STAGE_CN[state.vrev.stage] || '处理中';
+    }
+    // 算力角标: 价没到位时 powerFee 只写「扣算力」, 不写具体金额(项目硬规矩)
+    function vrevFee() {
+      return powerFee('ai_vrev', 1, '');
+    }
+    const vrevModelOptions = computed(() => {
+      const c = state.vrev.cfg || {};
+      const list = c.models || [];
+      return list.map(m => ({ value: m, label: m }));
+    });
+    function vrevFmtSize(bytes) {
+      const n = Number(bytes || 0);
+      if (!n) return '大小未知';
+      return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+    }
+    function vrevFmtDur(sec) {
+      return Math.max(0, Math.round(Number(sec || 0))) + ' 秒';
+    }
+    async function vrevEnter() {
+      const v = state.vrev;
+      if (!v.inited) {
+        v.inited = true;
+        try {
+          const r = await callApi('vrev_config');
+          if (r.ok) {
+            v.cfg = r.data || {};
+            if (!v.model && v.cfg.default_model) v.model = v.cfg.default_model;
+            if (!v.model && v.cfg.models && v.cfg.models.length) v.model = v.cfg.models[0];
+          }
+        } catch (e) { /* 桥没就绪: 页面照常显示 */ }
+        loadPowerSummary();
+      }
+      vrevHistory();
+    }
+    async function vrevPickVideo() {
+      const v = state.vrev;
+      if (v.running) return toast('正在反推中, 先取消再选视频', 'warn');
+      const r = await callApi('vrev_pick_video');
+      if (!r.ok) return toast(r.msg || '选择视频失败', 'error');
+      const it = (r.data && r.data.item) || null;
+      if (!it) return;
+      const p = await callApi('vrev_probe', it.path);
+      if (!p.ok) return toast(p.msg || '视频识别失败', 'error');
+      const d = p.data || {};
+      v.file = {
+        path: it.path, name: it.name, size: it.size,
+        duration: d.duration || 0, width: d.width || 0, height: d.height || 0,
+      };
+      v.result = '';
+      v.editId = 0;
+      v.err = '';
+      toast('已选择「' + it.name + '」', 'success');
+    }
+    async function vrevRun() {
+      const v = state.vrev;
+      if (v.running) return toast('已有任务在跑', 'warn');
+      if (!v.file || !v.file.path) return toast('请先选择视频', 'warn');
+      const r = await callApi('vrev_run', v.file.path, v.model || '');
+      if (!r.ok) return toast(r.msg || '发起失败', 'error');
+      v.running = true;
+      v.stage = 'preparing';
+      v.pct = 0;
+      v.msg = '正在准备…';
+      v.err = '';
+      v.result = '';
+      v.editId = 0;
+    }
+    async function vrevCancel() {
+      const r = await callApi('vrev_cancel');
+      if (!r.ok) return toast(r.msg || '取消失败', 'error');
+      state.vrev.running = false;
+      toast('已取消', 'info');
+    }
+    async function vrevStatus() {
+      // 兜底轮询: 事件推送丢了也能把进度补回来(页面不在前台时事件可能丢)
+      const r = await callApi('vrev_status');
+      if (r.ok && r.data) vrevOnEvent(r.data);
+    }
+    function vrevOnEvent(p) {
+      const v = state.vrev;
+      if (!p) return;
+      if (p.stage) v.stage = p.stage;
+      if (typeof p.pct === 'number') v.pct = p.pct;
+      if (p.msg) v.msg = p.msg;
+      const st = p.status || '';
+      if (st === 'done') {
+        v.running = false;
+        v.stage = 'done';
+        v.pct = 100;
+        v.result = p.text || '';
+        v.resultId = p.id || 0;
+        toast('视频反推剧本完成', 'success');
+        vrevHistory();
+      } else if (st === 'failed') {
+        v.running = false;
+        v.stage = 'failed';
+        v.err = p.msg || '反推失败';
+        toast(v.err, 'error');
+      } else if (st === 'canceled') {
+        v.running = false;
+        v.stage = 'canceled';
+        toast('已取消', 'info');
+      }
+    }
+    async function vrevHistory() {
+      const v = state.vrev;
+      v.histLoading = true;
+      try {
+        const r = await callApi('vrev_history');
+        v.hist = (r.ok && r.data && r.data.items) || [];
+      } catch (e) {
+        v.hist = [];
+      }
+      v.histLoading = false;
+    }
+    function vrevHistOpen(rec) {
+      const v = state.vrev;
+      v.result = rec.text || '';
+      v.resultId = rec.id || 0;
+      v.editId = rec.id || 0;
+      v.file = {
+        path: rec.file_path || rec.filePath || '',
+        name: rec.file_name || rec.fileName || '',
+        size: 0, duration: 0, width: 0, height: 0,
+      };
+      toast('已载入「' + (v.file.name || '记录') + '」, 可直接改后保存', 'info');
+    }
+    async function vrevHistSave() {
+      const v = state.vrev;
+      if (!v.editId) return toast('没有正在编辑的记录', 'warn');
+      const r = await callApi('vrev_history_update', v.editId, v.result || '');
+      if (!r.ok) return toast(r.msg || '保存失败', 'error');
+      toast('已保存修改', 'success');
+      v.editId = 0;
+      vrevHistory();
+    }
+    function vrevHistCancelEdit() {
+      state.vrev.editId = 0;
+      state.vrev.result = '';
+    }
+    async function vrevHistDel(rec) {
+      const yes = await askConfirm({
+        title: '删除反推记录',
+        message: '确定删除「' + (rec.file_name || rec.fileName || '这条记录') + '」?',
+        okText: '删除', danger: true,
+      });
+      if (!yes) return;
+      const r = await callApi('vrev_history_remove', rec.id);
+      if (!r.ok) return toast(r.msg || '删除失败', 'error');
+      if (state.vrev.editId === rec.id) {
+        state.vrev.editId = 0;
+        state.vrev.result = '';
+      }
+      vrevHistory();
+    }
+    async function vrevHistClear() {
+      const yes = await askConfirm({
+        title: '清空反推记录',
+        message: '将清空全部反推记录(不可恢复), 继续?',
+        okText: '清空', danger: true,
+      });
+      if (!yes) return;
+      const r = await callApi('vrev_history_clear');
+      if (!r.ok) return toast(r.msg || '清空失败', 'error');
+      state.vrev.hist = [];
+      toast('已清空', 'success');
+    }
+    async function vrevSaveScript() {
+      const v = state.vrev;
+      if (!v.result) return toast('没有可保存的剧本', 'warn');
+      const r = await callApi('vrev_save_script', v.result, (v.file && v.file.name) || '');
+      if (!r.ok) return toast(r.msg || '保存失败', 'error');
+      toast('已保存到工作台: ' + ((r.data && r.data.path) || ''), 'success');
+    }
+    async function vrevCopy() {
+      const v = state.vrev;
+      if (!v.result) return toast('没有可复制的剧本', 'warn');
+      (await copyText(v.result))
+        ? toast('剧本已复制', 'success')
+        : toast('复制失败, 请手动选中复制', 'warn');
+    }
+    function vrevAgain() {
+      const v = state.vrev;
+      v.result = '';
+      v.editId = 0;
+      if (!v.file || !v.file.path) return toast('请先选择视频', 'warn');
+      vrevRun();
+    }
+
     return { ...toRefs(state), memberActive, memberLockOn, memberPerm, dlEta, greeting, freeFeatures, accountOptions, imageRatioOptions, videoRatioOptions, aiRatioOptions,
+             // 2026-12-25(第五十二批): 小说内容下载 —— 模板用到的必须在 setup() return 里暴露,
+             //   否则模板渲染报错白屏(前端老坑: 2026-12-13 / 12-17 / 12-21 各踩过一次)
+             nvEnter, nvTasks, nvStatusCn, nvStatusCls, nvActive, nvToggleSource, nvSearch,
+             nvToggleResult, nvToggleAllResults, nvPickBook, nvLoadChapters, nvToggleChapter,
+             nvPreviewChapter, nvDownloadBook, nvDownloadSelected, nvDownloadSelectedChapters,
+             nvCancelTask, nvRemoveTask, nvClearDone, nvRevealTask, nvRetryFailed,
+             nvPickSplitTask, nvSplit, nvSplitPreview,
              xcdhPresetOptions, loadXcdhPresets, loadXcdhSub, xcdhSubOpen, xcdhSubBuy, navLabel, navVisible,
              navBadge, loadNavBadges,
              // 2026-12-23(第三十七批): navGroupClick 以前没挂到 setup 返回值 ——
@@ -16629,6 +17971,11 @@ const app = createApp({
              ljDurOpts, ljIs, ljDur, ljUnit, LJ_ENG,
              rkxLoading, rkxStageText, rkxFramePct, rkxElapsedText, rkxHistRows, rkxHistPages,
              rkxEnter, rkxHistory, rkxPickVideo, rkxClearSession,
+             rkxRunBackground, rkxJobList, rkxJobTimerOn, rkxJobTick,
+             rkxJobEngines, rkxJobType, rkxJobStatus, rkxJobElapsed,
+             rkxJobBack, rkxJobCancel, rkxJobDelete, rkxJobRetry, rkxJobUse,
+             rkxUseAutoSubmit, rkxJobCurrent, rkxJobStageText, rkxJobStageMsg,
+             rkxJobProgress, rkxJobElapsedText, rkxJobActive, rkxJobRunningCount,
              rkxFrameStatus, rkxFrameTs, rkxUseOpen, rkxUseGo,
              rkxRecThumb, rkxHistOpen, rkxHistDel, rkxAbandonIfNeeded, rkxToSb,
              // ── 批量复刻(2026-11-16, 2026-11-19 多平台化) ──
@@ -16637,6 +17984,12 @@ const app = createApp({
              rkxTokenAdd, rkxTokenRemove, rkxTokenPaste,
              rkxBatchCancel, rkxBatchDelete, rkxBatchToggle,
              rkxBatchSec, rkxBatchStatus, rkxBatchItChip, rkxBatchRunningItem,
+             // ── 视频反推剧本(2026-12-25, 第五十批) ──
+             vrevEnter, vrevPickVideo, vrevRun, vrevCancel, vrevStatus,
+             vrevOnEvent, vrevStageText, vrevFee, vrevModelOptions,
+             vrevFmtSize, vrevFmtDur,
+             vrevHistory, vrevHistOpen, vrevHistSave, vrevHistCancelEdit,
+             vrevHistDel, vrevHistClear, vrevSaveScript, vrevCopy, vrevAgain,
              // ── 短视频解析(2026-11-18) ──
              svpPlat, svpParse, svpToggleSel, svpToggleAll, svpClear, svpOnPaste,
              svpDownload, svpCancelDownload, svpOpenFolder,
@@ -16780,7 +18133,27 @@ const app = createApp({
              dsdOneShot,
              dsdTotalSeconds, dsdApplySb, dsdPublish, dsdReset,
              dsdBusy, dsdVoStat, dsdCopyVo, dsdExportCsv, dsdRefText, dsdValidateShots, dsdResetFields,
-             cvHasChars, cvDurOf, cvTotal, cvMaxImgs };
+             // 2026-12-25(第五十三批): 第二代新增(队列 / 历史 / 导出 / 步骤条)
+             dsdStepList, dsdStepDone, dsdRatios: DSD2_RATIOS,
+             dsdBatchStart, dsdBatchLoop, dsdBatchCancel, dsdBatchRetry, dsdBatchClear,
+             dsdRefreshQueue,
+             dsdDoneCount, dsdFailedCount, dsdQueuePct, dsdStatusCn, dsdItemById,
+             dsdExportTxt, dsdHistLoad, dsdHistSetKind, dsdHistOpen, dsdHistDelete, dsdHistRetry,
+             dsdHistTime, dsdValidatePlan, dsdParamsHint, dsdParamsDirection, dsdPlanParams,             cvHasChars, cvDurOf, cvTotal, cvMaxImgs,
+             // ── 漫剧工作台(2026-12-24, 四步流水线) ──
+             mdStyles, mdStyleName, mdAstCn, mdBatchCn, mdShotCn, mdMergeCn,
+             mdRunning, mdRunText, mdEngOpts, mdEngCur, mdEngNote,
+             mdEnter, mdOverview, mdOpen, mdBack, mdDetail, mdDetailSoon,
+             mdCreateOpen, mdCreateMode, mdPickScriptFile, mdCreate,
+             mdKindCn, mdCreateTitle, mdLibSync,
+             mdProjectSave, mdProjectDel, mdStopAll,
+             mdAssets, mdAstImgStat, mdAnyRun,
+             mdAssetsStart, mdAssetsStop, mdAssetsImgStart, mdAssetsImgStop,
+             mdAssetPick, mdAssetNeedToggle,
+             mdBatches, mdShots, mdSbStart, mdSbStop, mdSbReset,
+             mdPrecheck, mdVideoStart, mdVideoStop, mdShotRetry, mdShotReveal,
+             mdMergeHistory, mdDoneShots, mdMergeStart, mdMergeReveal, mdFmtDur,
+             mdTick, mdOnEvent };
   },
 });
 

@@ -54,7 +54,7 @@ DL_TIMEOUT_S = 300
 # 参考素材大小上限(与服务端 h3_ref_upload 同口径, 这里只初筛):
 # 图 10MB(历史口径) / 视频 30MB(经 base64 走 JSON, PHP 128M 内存的折算上限) / 音频 15MB(上游官方)
 REF_MAX_BYTES = 10 * 1024 * 1024
-VIDEO_MAX_BYTES = 30 * 1024 * 1024
+VIDEO_MAX_BYTES = 25 * 1024 * 1024   # 与服务端 h3_ref_upload 的上游上限(25MB)对齐, 客户端不再放行 30MB
 AUDIO_MAX_BYTES = 15 * 1024 * 1024
 # 全能参考入口数量上限(上游官方: 图 ≤9 我们收到 8, 视频 ≤3 段, 音频 ≤3 段, 混合 ≤12 文件)
 MAX_REF_VIDEOS = 3

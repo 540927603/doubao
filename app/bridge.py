@@ -15,11 +15,13 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 from . import account_health, chain, local_jobs, logcenter, paths, quality, queue_manager, script_orch, video_merge, win_notify
+from . import vrev as vrev_mod
 from . import asset_library, douyin_parse, manga_presets, novel_orch
 from . import batch_video
 from . import drama_engine
 from . import jianying_draft as jianying_draft_mod
 from . import remake_batch as remake_batch_mod
+from . import remake_jobs as remake_jobs_mod  # P50-RKJOB
 from . import storyboard_store as storyboard_store_mod
 from . import sb_orch as sb_orch_mod
 from . import sb_series_orch as sb_series_orch_mod
@@ -27,6 +29,8 @@ from . import sb_series_export as sb_series_export_mod
 from . import sv_parse as sv_parse_mod
 from . import svparse_store as svparse_store_mod
 from . import md_orch
+from . import dsd_batch as dsd_batch_mod
+from . import novel_dl as novel_dl_mod
 from .api_client import ApiClient, ApiError, KickedError
 from .auth_service import AuthService
 from .engine import captcha as captcha_mod
@@ -152,10 +156,14 @@ NAV_LABEL_DEFAULTS = {
     'sb': '③ 单集工作台',
     'sb_series': '① 一部剧总控台',
     'manga': '② 写小说/剧本', 'manga_lib': '④ 角色场景道具',
-    # 2026-12-24(第四十六批): 漫剧工作台提为侧栏菜单项(原 manga 页内子页签) ——
+    # 2026-12-25(第五十批): 漫剧工作台从「短剧/漫剧制作」完全拆出, 提为独立顶级菜单 ——
     #   白名单漏键 = 代理后台改这个名字会被 _sanitize_nav_labels 丢掉 → "改了名 exe 没生效"
-    'md': '⑤ 漫剧工作台',
-    'dsd': '带货短剧', 'tds': '探店短剧', 'vtpl': '视频模板',
+    #   名字 8 字(≤ _sanitize_nav_labels 的 10 字上限, 不会被静默截断)
+    'workbench': '短剧/漫剧工作台',
+    'dsd': '带货短剧', 'tds': '探店短剧', 'vtpl': '视频模板', 'vrev': '视频反推剧本',
+
+    # 2026-12-25(第五十二批): 小说内容下载(独立顶级菜单, 不跟 manga 页混)
+    'novel_dl': '小说内容下载',
     'ai_image': 'AI绘图', 'ai_dh': 'AI数字人', 'ai_music': 'AI音乐',
     'ai_h3': 'Minimax-H3视频', 'ai_h3s': '云端Seedance 2.0 fast',
     'ai_h3s25': '云端Seedance 2.5',
@@ -234,12 +242,15 @@ NAV_SIDEBAR_KEYS = frozenset({
     'grp_rb', 'rb_cn', 'rb_video', 'rb_image',
     'rb_intl', 'rb_intl_video', 'rb_intl_image',
     'grp_dsd', 'dsd', 'tds',
+    # 2026-12-25(第五十二批): 小说内容下载(顶级菜单项, 代理后台可隐藏)
+    'novel_dl',
     'grp_create', 'chat', 'copywriter', 'novel', 'legal', 'image', 'video', 'bv',
     'grp_drama', 'canvas', 'sb', 'sb_series',
-    # 2026-12-24(第四十六批): 漫剧工作台侧栏项(与服务端 navSidebarKeys 一一对应)
-    'md',
+    # 2026-12-25(第五十批): 短剧/漫剧工作台独立顶级菜单(与服务端 navSidebarKeys 一一对应)
+    'workbench',
     'grp_tools', 'merge', 'drama', 'subtitle', 'slice', 'tools',
-    'grp_asset', 'remake', 'svparse', 'vtpl',
+    'grp_asset', 'remake', 'svparse', 'vtpl', 'vrev',
+
     'grp_ai', 'ai_image', 'ai_music', 'ai_h3', 'ai_h3s', 'ai_h3s25', 'ai_h3s26',
     'ai_happywan', 'ai_pixverse',
 })
@@ -598,6 +609,8 @@ class Bridge:
         # AttributeError ——「新建作品没反应」的运行时根因, 此处补挂。
         self._sb = storyboard_store_mod.StoryboardStore(
             paths.db_file(), log_fn=engine_logger('sb'))
+        # 2026-12-25(第五十三批): 带货/探店短剧 第二代 —— 本地批量队列 + 生成历史
+        self._dsd_batch = dsd_batch_mod.DsdBatch(paths.db_file(), log_fn=engine_logger('dsd'))
         # 一键成片编排器(2026-11-24): AI分镜→资产生图→逐镜串行→导出剪映→本地拼接
         self._sb_orch = sb_orch_mod.StoryboardOrch(
             self._sb, self, log_fn=engine_logger('sborch'), push_fn=self._push)
@@ -651,6 +664,28 @@ class Bridge:
                 'cfg': lambda: self._api.remake_config(),
                 'hist_load': self._rkx_load_history,
                 'hist_save': self._rkx_save_history,
+            })
+        # ── 后台复刻任务队列(2026-12-25 · P50 第五十批) ──
+        # 单条/批量复刻都转入后台任务: 前台不再被全屏遮罩卡住, 复刻页下方常驻
+        # 「正在运行中的任务」列表; 进度经 rkx_job_event 实时推送 + 兜底轮询。
+        # 终态一律回写 remake/finish → 服务端不再留一堆 analyzed 中间态。
+        self._rkxj = remake_jobs_mod.RemakeJobs(
+            os.path.join(paths.data_dir('remake_jobs'), 'jobs.db'),
+            log_fn=engine_logger('rkxjob'), push_fn=self._push,
+            cores={
+                'upload': self._rkx_upload_core,
+                'analyze': self._rkx_job_analyze_core,
+                'frames_local': self._rkx_frame_local_core,
+                'frame_save': lambda b64, ts: self._api.remake_frame_save(
+                    b64, float(ts or 0)),
+                'frame_extract': lambda vf, ts: self._api.remake_frame_extract(
+                    str(vf or ''), float(ts or 0)),
+                'redraw': self._rkx_job_redraw_core,
+                'finish': lambda token, ok, err='': self._api.remake_finish(
+                    str(token or ''), bool(ok), str(err or '')[:300]),
+                'cfg': lambda: self._api.remake_config(),
+                'history': lambda p=1, s=50: self._api.remake_history(
+                    int(p or 1), int(s or 50)),
             })
         collector.set_log(engine_logger('collector'))
         runner_mod.set_log(engine_logger('runner'))
@@ -2845,7 +2880,7 @@ class Bridge:
         return self._call(run)
 
     # ── 参考图选择(2026-10-31 问题3, test10 #doubao-video 同款) ──
-    REF_IMAGE_EXTS = ('.png', '.jpg', '.jpeg', '.webp', '.bmp')
+    REF_IMAGE_EXTS = ('.png', '.jpg', '.jpeg', '.webp')   # 服务端 h3_ref_upload 只认 PNG/JPG/WEBP 魔数, 放 .bmp 会在上传时被拒
     REF_IMAGE_MAX_MB = 10
 
     def pick_ref_images(self, multiple: bool = True) -> dict:
@@ -2859,7 +2894,7 @@ class Bridge:
             import webview
             if self._window is None:
                 return {'ok': False, 'msg': '窗口未就绪, 请稍后再试'}
-            types = ('图片文件 (*.png;*.jpg;*.jpeg;*.webp;*.bmp)', '所有文件 (*.*)')
+            types = ('图片文件 (*.png;*.jpg;*.jpeg;*.webp)', '所有文件 (*.*)')
             try:
                 res = self._window.create_file_dialog(
                     webview.OPEN_DIALOG, allow_multiple=bool(multiple), file_types=types)
@@ -2885,6 +2920,208 @@ class Bridge:
             if not items:
                 return {'ok': True, 'msg': '未选择图片', 'data': {'items': []}}
             return {'ok': True, 'data': {'items': items}}
+        return self._call(run)
+
+    # ── 小说内容下载(2026-12-25 第五十二批) ──
+    #   参照软件「AIGC工作台」的「小说内容下载」1:1 复刻:
+    #   搜索(书名/作者) → 详情页 → 章节列表 → 读单章正文 → 合并整本 txt → 按章拆分成每章一个文件。
+    #   ★ 纯本机下载: 不经服务器、不耗算力、不产生任何计费项(UI 上也不挂算力角标)。
+    #   落盘口径复用客户端现有的「下载目录」: <下载目录>/小说/<书名>.txt
+    def novel_list_sources(self) -> dict:
+        """列出可用书源(七猫专用模式 + 通用站), 供前端多选并行搜索。"""
+        def run():
+            return {'ok': True, 'msg': '', 'data': {'sources': novel_dl_mod.list_sources()}}
+        return self._call(run)
+
+    def novel_search(self, keyword: str = '', page: int = 1, sources: str = '') -> dict:
+        """按书名/作者搜索。sources=逗号分隔的书源 key, 空=全部(并行搜)。"""
+        def run():
+            kw = str(keyword or '').strip()
+            if not kw:
+                return {'ok': False, 'msg': '请输入书名或作者'}
+            keys = [k.strip() for k in str(sources or '').split(',') if k.strip()]
+            if not keys:
+                keys = novel_dl_mod.list_source_keys()
+            try:
+                pg = max(1, int(page or 1))
+            except (TypeError, ValueError):
+                pg = 1
+            errs = []
+
+            def on_err(key, msg):
+                errs.append('%s: %s' % (key, str(msg)[:120]))
+
+            try:
+                items = novel_dl_mod.search_sources(keys, kw, pg, on_err)
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': '搜索失败: %s' % str(e)[:160]}
+            return {'ok': True, 'msg': '搜到 %d 条' % len(items),
+                    'data': {'items': items, 'errors': errs, 'sources': keys}}
+        return self._call(run)
+
+    def novel_qimao_detail(self, book_id: str = '') -> dict:
+        """七猫专用模式的书籍详情(走 api-bc 网关, 失败自动兜底详情页)。"""
+        def run():
+            bid = str(book_id or '').strip()
+            if not bid:
+                return {'ok': False, 'msg': '缺少书籍 ID'}
+            try:
+                d = novel_dl_mod.get_source('qimao').detail(bid)
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': str(e)[:200]}
+            return {'ok': True, 'msg': '', 'data': {'detail': d}}
+        return self._call(run)
+
+    def novel_list_chapters(self, source: str = '', book_id: str = '', url: str = '') -> dict:
+        """列章节(详情 + 章节目录一次拿全, 供预览/下载用)。"""
+        def run():
+            try:
+                src = novel_dl_mod.get_source(source)
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': str(e)[:200]}
+            try:
+                detail = src.detail(book_id or url)
+                chs = src.chapters(detail)
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': str(e)[:200]}
+            return {'ok': True, 'msg': '共 %d 章' % len(chs),
+                    'data': {'chapters': chs, 'detail': detail}}
+        return self._call(run)
+
+    def novel_read_chapter(self, source: str = '', chapter: dict = None) -> dict:
+        """读单章正文(预览用)。"""
+        def run():
+            try:
+                src = novel_dl_mod.get_source(source)
+                text = src.chapter_text(chapter if isinstance(chapter, dict) else {})
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': str(e)[:200]}
+            return {'ok': True, 'msg': '', 'data': {'text': text}}
+        return self._call(run)
+
+    def novel_download(self, source: str = '', book: dict = None, chapters: list = None) -> dict:
+        """发起下载任务(整本或选中章节)。后台线程跑, 立刻返回 task id。"""
+        def run():
+            b = book if isinstance(book, dict) else {}
+            try:
+                task = novel_dl_mod.get_tasks().start_download(
+                    str(source or ''), b, chapters if isinstance(chapters, list) else None)
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': str(e)[:200]}
+            return {'ok': True, 'msg': '下载任务已开始', 'data': {'task': task}}
+        return self._call(run)
+
+    def novel_progress(self, task_id: int = 0) -> dict:
+        """下载任务进度。"""
+        def run():
+            try:
+                t = novel_dl_mod.get_tasks().progress(int(task_id or 0))
+            except (TypeError, ValueError):
+                return {'ok': False, 'msg': '参数错误'}
+            if not t:
+                return {'ok': False, 'msg': '任务不存在'}
+            return {'ok': True, 'msg': '', 'data': {'task': t}}
+        return self._call(run)
+
+    def novel_cancel(self, task_id: int = 0) -> dict:
+        """取消下载任务。"""
+        def run():
+            try:
+                return novel_dl_mod.get_tasks().cancel(int(task_id or 0))
+            except (TypeError, ValueError):
+                return {'ok': False, 'msg': '参数错误'}
+        return self._call(run)
+
+    def novel_split(self, path: str = '', start: int = 0, end: int = 0, title: str = '') -> dict:
+        """按章拆分: 把整本 txt 拆成每章一个文件(可指定起止章)。"""
+        def run():
+            try:
+                task = novel_dl_mod.get_tasks().start_split(
+                    str(path or ''), start, end, title)
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': str(e)[:200]}
+            return {'ok': True, 'msg': '拆分任务已开始', 'data': {'task': task}}
+        return self._call(run)
+
+    def novel_split_preview(self, path: str = '') -> dict:
+        """拆分预览: 只读文件报章节清单, 不落盘。"""
+        def run():
+            try:
+                return novel_dl_mod.get_tasks().split_preview(str(path or ''))
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': str(e)[:200]}
+        return self._call(run)
+
+    def novel_split_progress(self, task_id: int = 0) -> dict:
+        """拆分任务进度。"""
+        def run():
+            try:
+                t = novel_dl_mod.get_tasks().progress(int(task_id or 0))
+            except (TypeError, ValueError):
+                return {'ok': False, 'msg': '参数错误'}
+            if not t:
+                return {'ok': False, 'msg': '任务不存在'}
+            return {'ok': True, 'msg': '', 'data': {'task': t}}
+        return self._call(run)
+
+    def novel_split_cancel(self, task_id: int = 0) -> dict:
+        """取消拆分任务。"""
+        def run():
+            try:
+                return novel_dl_mod.get_tasks().cancel(int(task_id or 0))
+            except (TypeError, ValueError):
+                return {'ok': False, 'msg': '参数错误'}
+        return self._call(run)
+
+    def novel_tasks(self) -> dict:
+        """全部下载/拆分任务(新→旧)。"""
+        def run():
+            return {'ok': True, 'msg': '',
+                    'data': {'tasks': novel_dl_mod.get_tasks().list_tasks()}}
+        return self._call(run)
+
+    def novel_task_patch(self, task_id: int = 0, action: str = '') -> dict:
+        """任务打补丁: 目前只支持 retry_failed(把失败的章节单独重试)。"""
+        def run():
+            act = str(action or '').strip()
+            if act != 'retry_failed':
+                return {'ok': False, 'msg': '不支持的操作: %s' % act}
+            try:
+                return novel_dl_mod.get_tasks().retry_failed(int(task_id or 0))
+            except (TypeError, ValueError):
+                return {'ok': False, 'msg': '参数错误'}
+        return self._call(run)
+
+    def novel_task_remove(self, task_id: int = 0) -> dict:
+        """删除任务(正在跑的会先取消)。"""
+        def run():
+            try:
+                return novel_dl_mod.get_tasks().remove(int(task_id or 0))
+            except (TypeError, ValueError):
+                return {'ok': False, 'msg': '参数错误'}
+        return self._call(run)
+
+    def novel_tasks_clear_done(self) -> dict:
+        """一键清空已完成任务。"""
+        def run():
+            return novel_dl_mod.get_tasks().clear_done()
+        return self._call(run)
+
+    def novel_reveal_file(self, path: str = '') -> dict:
+        """在文件管理器里定位文件(Windows 选中文件, 其它平台回路径)。"""
+        def run():
+            target = str(path or '').strip()
+            if not target:
+                return {'ok': False, 'msg': '没有文件路径'}
+            if not os.path.exists(target):
+                return {'ok': False, 'msg': '路径不存在: %s' % target}
+            if os.name == 'nt':
+                if os.path.isdir(target):
+                    os.startfile(target)  # noqa: S606
+                else:
+                    subprocess.Popen(  # noqa: S606 explorer 选中文件
+                        ['explorer', '/select,', os.path.normpath(target)])
+            return {'ok': True, 'msg': '', 'data': {'path': target}}
         return self._call(run)
 
     def check_local_files(self, paths) -> dict:
@@ -2986,12 +3223,12 @@ class Bridge:
         return self._call(run)
 
     # ── Minimax-H3 参考视频/音频选择(2026-11-25): 全能参考生视频(上游 ≤3 段视频/≤3 段音频) ──
-    # 大小口径与 ai_h3 引擎/服务端 h3_ref_upload 对齐: 视频 ≤30MB(经 base64 走 JSON,
+    # 大小口径与 ai_h3 引擎/服务端 h3_ref_upload 对齐: 视频 ≤25MB(经 base64 走 JSON,
     # PHP memory_limit=128M 折算上限), 音频 ≤15MB(上游官方上限)。
     H3_MEDIA_SPEC = {
         'video': {'label': '参考视频',
                   'types': ('视频文件 (*.mp4;*.webm;*.mov)', '所有文件 (*.*)'),
-                  'exts': ('.mp4', '.webm', '.mov'), 'max_mb': 30},
+                  'exts': ('.mp4', '.webm', '.mov'), 'max_mb': 25},   # 上游实测上限 25MB, 与服务端 h3_ref_upload 对齐
         'audio': {'label': '参考音频',
                   'types': ('音频文件 (*.mp3;*.wav)', '所有文件 (*.*)'),
                   'exts': ('.mp3', '.wav'), 'max_mb': 15},
@@ -4033,12 +4270,20 @@ class Bridge:
             return {'ok': True, 'data': self._rkx_upload_core(p)}
         return self._call(run)
 
-    def _rkx_analyze_core(self, video_file: str, duration: float) -> dict:
+    def _rkx_analyze_core(self, video_file: str, duration: float,
+                         timeout: int = 0) -> dict:  # P50-RKJOB
         """拆解内核(单条/批量共用): Qwen 拆解+选帧(按次计费在服务端, 失败自动退款)。
         长请求(实测 10-60s), 返回 {token,shots,timestamps,prompt_ai,aspect,charged}。"""
         t0 = time.time()
         bridge_log('复刻拆解开始 video=%s duration=%s' % (video_file, duration))
-        data = self._api.remake_analyze(str(video_file or ''), float(duration or 0))
+        if timeout:  # P50-RKJOB: 后台任务用长超时(前台 330s < 服务端扣费时长)
+            data = self._api.request(
+                'remake/analyze',
+                {'video_file': str(video_file or ''),
+                 'duration': float(duration or 0), 'model': ''},
+                timeout=int(timeout))
+        else:
+            data = self._api.remake_analyze(str(video_file or ''), float(duration or 0))
         bridge_log('复刻拆解完成 %.1fs token=%s 镜头=%s 帧点=%s 扣费=%s'
                    % (time.time() - t0, data.get('token'), data.get('shots'),
                       data.get('timestamps'), data.get('charged')))
@@ -4082,13 +4327,20 @@ class Bridge:
             return {'ok': True, 'data': data}
         return self._call(run)
 
-    def _rkx_redraw_core(self, token: str, fr: list, name: str = '') -> dict:
+    def _rkx_redraw_core(self, token: str, fr: list, name: str = '',
+                         timeout: int = 0) -> dict:  # P50-RKJOB
         """重绘内核(单条/批量共用): image-01 逐张 AI 重绘(长请求 20-90s) +
         产物自动下载落本机 + 写入本地历史(数据/图片都在用户电脑, 可随时复用)。
         fr: [{ts,url}] 已过滤含 url 的帧; 服务端返回 {prompt,images[],varied,failed,dropped,shots}。"""
         t0 = time.time()
         bridge_log('复刻重绘开始 token=%s 帧=%d张' % (token, len(fr)))
-        data = self._api.remake_redraw(str(token or ''), fr)
+        if timeout:  # P50-RKJOB: 后台任务用长超时(前台 180s < 服务端出图时长)
+            data = self._api.request(
+                'remake/redraw',
+                {'token': str(token or ''), 'frames': fr},
+                timeout=int(timeout))
+        else:
+            data = self._api.remake_redraw(str(token or ''), fr)
         # ── 产物落本机: images/<id>/redraw_N.<ext>, 失败仅记录不阻断 ──
         rec_id = 'rkx_%d_%s' % (int(time.time()), token[:6])
         img_dir = os.path.join(self._rkx_dir(), 'images', rec_id)
@@ -4338,6 +4590,170 @@ class Bridge:
         return self._call(run)
 
     # ═══════════════════════════════════════════════════════════════
+    # 视频反推剧本(2026-12-25, 第五十批): 内核在 app/vrev.py, 这里只做薄封装
+    # 阶段 preparing → probing → compressing → uploading → 模型调用 → 完成
+    # 限制: 视频 ≤ 50MB, 只支持 mp4/mov/avi/mkv/webm
+    # 进度走 vrev_event 推送(页面内联显示, 不锁客户端); 失败自动退款在服务端
+    # ═══════════════════════════════════════════════════════════════
+
+    def _vrev_eng(self):
+        """引擎单例(绑定 api / 事件推送 / 日志)。"""
+        eng = getattr(self, '_vrev_engine', None)
+        if eng is None:
+            eng = vrev_mod.VrevEngine(api=self._api, push=self._push, log=bridge_log)
+            self._vrev_engine = eng
+        return eng
+
+    def vrev_config(self) -> dict:
+        """页面初始化: {price,max_mb,max_bytes,models,default_model,fps,source,block_field}。"""
+        def run():
+            if not self._auth.is_logged_in:
+                return {'ok': False, 'msg': '请先登录'}
+            try:
+                return {'ok': True, 'data': self._vrev_eng().config()}
+            except ApiError as e:
+                return {'ok': False, 'msg': str(e)}
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': '读取配置失败: %s' % e}
+        return self._call(run)
+
+    def vrev_pick_video(self) -> dict:
+        """系统文件选择器选视频(单选) → {item:{path,name,size}}。"""
+        def run():
+            import webview
+            if self._window is None:
+                return {'ok': False, 'msg': '窗口未就绪, 请稍后再试'}
+            types = ('视频文件 (*.mp4;*.mov;*.avi;*.mkv;*.webm)', '所有文件 (*.*)')
+            try:
+                res = self._window.create_file_dialog(
+                    webview.OPEN_DIALOG, allow_multiple=False, file_types=types)
+            except Exception as e:  # noqa: BLE001 取消/异常按空选处理
+                bridge_log('视频反推选视频对话框异常(按取消处理): %s' % e)
+                res = None
+            paths_ = res if isinstance(res, (list, tuple)) else ([res] if res else [])
+            for p in (paths_ or []):
+                p = str(p)
+                if not p or not os.path.isfile(p):
+                    continue
+                try:
+                    item = self._vrev_eng().check_file(p)
+                except Exception as e:  # noqa: BLE001
+                    return {'ok': False, 'msg': str(e)}
+                return {'ok': True, 'data': {'item': item}}
+            return {'ok': True, 'msg': '未选择视频', 'data': {'item': None}}
+        return self._call(run)
+
+    def vrev_probe(self, path: str) -> dict:
+        """ffprobe 探测 → {duration,width,height,sizeBytes,hasAudio}。"""
+        def run():
+            if not self._auth.is_logged_in:
+                return {'ok': False, 'msg': '请先登录'}
+            try:
+                return {'ok': True, 'data': self._vrev_eng().probe(str(path or ''))}
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': str(e)}
+        return self._call(run)
+
+    def vrev_run(self, path: str, model: str = '') -> dict:
+        """起后台线程跑完整条链路(压缩 → 上传 → 模型反推), 进度经 vrev_event 推 UI。"""
+        def run():
+            if not self._auth.is_logged_in:
+                return {'ok': False, 'msg': '请先登录'}
+            deny = self._membership_ok()
+            if deny:
+                return {'ok': False, 'msg': deny}
+            try:
+                return {'ok': True, 'data': self._vrev_eng().start(str(path or ''),
+                                                                  str(model or ''))}
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': str(e)}
+        return self._call(run)
+
+    def vrev_cancel(self) -> dict:
+        """取消当前反推(置取消标记 + 杀 ffmpeg 进程树)。"""
+        def run():
+            try:
+                return {'ok': True, 'data': self._vrev_eng().cancel()}
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': str(e)}
+        return self._call(run)
+
+    def vrev_status(self) -> dict:
+        """当前作业状态(事件推送丢失时的兜底轮询)。"""
+        def run():
+            try:
+                return {'ok': True, 'data': self._vrev_eng().status()}
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': str(e)}
+        return self._call(run)
+
+    def vrev_history(self) -> dict:
+        """反推记录(服务端存, 可改/可删/可清空) → {items:[...]}。"""
+        def run():
+            if not self._auth.is_logged_in:
+                return {'ok': False, 'msg': '请先登录'}
+            try:
+                items = self._vrev_eng().history()
+            except ApiError as e:
+                return {'ok': False, 'msg': str(e)}
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': '读取记录失败: %s' % e}
+            return {'ok': True, 'data': {'items': items}}
+        return self._call(run)
+
+    def vrev_history_update(self, rec_id, text: str = '') -> dict:
+        """改一条记录的剧本正文。"""
+        def run():
+            if not self._auth.is_logged_in:
+                return {'ok': False, 'msg': '请先登录'}
+            try:
+                self._vrev_eng().history_update(int(rec_id or 0), str(text or ''))
+            except ApiError as e:
+                return {'ok': False, 'msg': str(e)}
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': '保存失败: %s' % e}
+            return {'ok': True, 'msg': '已保存修改', 'data': {'id': int(rec_id or 0)}}
+        return self._call(run)
+
+    def vrev_history_remove(self, rec_id) -> dict:
+        """删一条记录。"""
+        def run():
+            if not self._auth.is_logged_in:
+                return {'ok': False, 'msg': '请先登录'}
+            try:
+                self._vrev_eng().history_remove(int(rec_id or 0))
+            except ApiError as e:
+                return {'ok': False, 'msg': str(e)}
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': '删除失败: %s' % e}
+            return {'ok': True, 'msg': '已删除', 'data': {'id': int(rec_id or 0)}}
+        return self._call(run)
+
+    def vrev_history_clear(self) -> dict:
+        """清空全部记录。"""
+        def run():
+            if not self._auth.is_logged_in:
+                return {'ok': False, 'msg': '请先登录'}
+            try:
+                self._vrev_eng().history_clear()
+            except ApiError as e:
+                return {'ok': False, 'msg': str(e)}
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': '清空失败: %s' % e}
+            return {'ok': True, 'msg': '已清空', 'data': {}}
+        return self._call(run)
+
+    def vrev_save_script(self, text: str, name: str = '') -> dict:
+        """保存到剧本/工作台(本机工作台目录落 .md) → {path}。"""
+        def run():
+            try:
+                data = self._vrev_eng().save_script(str(text or ''), str(name or ''))
+            except Exception as e:  # noqa: BLE001
+                return {'ok': False, 'msg': str(e)}
+            return {'ok': True, 'msg': '已保存', 'data': data}
+        return self._call(run)
+
+    # ═══════════════════════════════════════════════════════════════
     # 批量复刻(2026-11-16, 2026-11-19 多平台化): 抖音/快手/小红书分享口令粘贴 →
     # 本机 Chromium 批量解析去重(与「短视频解析」菜单同一套 sv_parse 聚合层,
     # Cookie 按需拉取/平台请求头下载全复用) → 后台线程逐条跑
@@ -4455,6 +4871,130 @@ class Bridge:
         return self._call(run)
 
     # ═══════════════════════════════════════════════════════════════
+    # ── 后台复刻任务专用 core(2026-12-25 · P50 第五十批) ──
+    # 前台超时(拆解 330s / 重绘 180s)比服务端实际扣费时长短, 客户端先超时
+    # 会被误判成失败; 后台线程不赶时间, 这里给足等待窗口, 终态以服务端为准。
+    def _rkx_job_analyze_core(self, video_file: str, duration: float) -> dict:
+        """后台任务拆解(默认 900s, 覆盖服务端 Qwen 300s + ffmpeg 场景检测)。"""
+        return self._rkx_analyze_core(video_file, duration,
+                                      timeout=remake_jobs_mod.ANALYZE_TIMEOUT)
+
+    def _rkx_job_redraw_core(self, token: str, fr: list, name: str = '') -> dict:
+        """后台任务重绘(默认 600s); 产物落本机 + 写本地历史(同单条流程口径)。"""
+        return self._rkx_redraw_core(token, fr, name,
+                                     timeout=remake_jobs_mod.REDRAW_TIMEOUT)
+
+    def _rkx_frame_local_core(self, video: str, ts: float, out_path: str) -> str:
+        """本机 ffmpeg 抽帧(与批量复刻同口径): 抽不出返回 '', 由服务端兜底。"""
+        import subprocess
+
+        from . import video_merge
+        tools = video_merge.tools_ok()
+        if not (tools.get('ffmpeg') and video and os.path.isfile(video)):
+            return ''
+        try:
+            os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        except OSError:
+            pass
+        cmd = [tools['ffmpeg'], '-y', '-hide_banner', '-loglevel', 'error', '-nostdin',
+               '-ss', ('%.3f' % max(0.0, float(ts or 0))), '-i', video,
+               '-frames:v', '1', '-q:v', '2', out_path]
+        try:
+            p = video_merge._popens(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            _, err = p.communicate(timeout=30)
+            if (p.returncode == 0 and os.path.isfile(out_path)
+                    and os.path.getsize(out_path) > 1024):
+                return out_path
+            bridge_log('复刻任务本机截帧失败 ts=%s: %s'
+                       % (ts, (err or b'').decode('utf-8', 'ignore')[:120].strip()))
+        except Exception as e:  # noqa: BLE001 超时/杀软拦截等
+            bridge_log('复刻任务本机截帧异常 ts=%s: %s' % (ts, e))
+        try:
+            if os.path.isfile(out_path):
+                os.remove(out_path)
+        except OSError:
+            pass
+        return ''
+    # ═══════════════════════════════════════════════════════════════
+    # 后台复刻任务队列(2026-12-25 · P50 第五十批): 单条/批量复刻都转入
+    # 后台任务(remake_jobs.py)—— 前台不再被全屏遮罩卡住, 复刻页下方常驻
+    # 「正在运行中的任务」列表; 进度经 rkx_job_event 实时推送 + 兜底轮询。
+    # 终态一律回写 remake/finish(服务端不再留 analyzed 中间态)。
+    # ═══════════════════════════════════════════════════════════════
+
+    def remake_job_start(self, video_path: str, video_name: str = '',
+                         name: str = '') -> dict:
+        """发起一条后台复刻任务(入队即返回, 全链在客户端后台线程跑)。"""
+        def run():
+            if not self._auth.is_logged_in:
+                return {'ok': False, 'msg': '请先登录'}
+            deny = self._membership_ok()
+            if deny:
+                return {'ok': False, 'msg': deny}
+            try:
+                job = self._rkxj.start(str(video_path or ''),
+                                       str(video_name or '').strip(),
+                                       str(name or '').strip())
+            except remake_jobs_mod.JobError as e:
+                return {'ok': False, 'msg': str(e)}
+            except Exception as e:  # noqa: BLE001
+                bridge_log('复刻任务发起异常: %s' % e)
+                return {'ok': False, 'msg': '发起失败: %s' % str(e)[:120]}
+            return {'ok': True, 'msg': '已转入后台队列', 'data': {'job': job}}
+        return self._call(run)
+
+    def remake_job_list(self) -> dict:
+        """后台复刻任务列表(新→旧; 含进行中)。进复刻页拉一次 + 事件热更。"""
+        def run():
+            try:
+                # 顺手把服务端卡在 analyzed 中间态的过期会话关掉(客户端漏回写的兜底)
+                self._rkxj.reconcile_stale()
+            except Exception as e:  # noqa: BLE001
+                bridge_log('复刻任务残留会话清理失败: %s' % e)
+            return {'ok': True, 'data': {'jobs': self._rkxj.list_jobs()}}
+        return self._call(run)
+
+    def remake_job_cancel(self, job_id: int) -> dict:
+        """取消后台复刻任务(排队中直接取消; 执行中当前步骤后停止)。"""
+        def run():
+            try:
+                return self._rkxj.cancel(int(job_id or 0))
+            except (TypeError, ValueError):
+                return {'ok': False, 'msg': '参数错误'}
+        return self._call(run)
+
+    def remake_job_delete(self, job_id: int) -> dict:
+        """删除后台复刻任务记录(进行中不可删)。"""
+        def run():
+            try:
+                return self._rkxj.delete(int(job_id or 0))
+            except (TypeError, ValueError):
+                return {'ok': False, 'msg': '参数错误'}
+        return self._call(run)
+
+    def remake_job_retry(self, job_id: int) -> dict:
+        """重试后台复刻任务(同一视频重新入队一条新作业)。"""
+        def run():
+            try:
+                return self._rkxj.retry(int(job_id or 0))
+            except (TypeError, ValueError):
+                return {'ok': False, 'msg': '参数错误'}
+        return self._call(run)
+
+    def remake_job_engines(self) -> dict:
+        """引擎 → 任务类型(单一来源: 模块级 LJ_ENGINE_TYPE)。
+
+        前端「用这条任务去生成视频」要按引擎找到对应任务类型页; 历史上 h3s
+        引擎因漏分支被静默降级成豆包 video(占豆包账号额度而不是按次计费),
+        所以这里直接下发 LJ_ENGINE_TYPE, 前端不许自己另造映射表。
+        豆包视频链路是前台已有分支(视频页), 这里只补一个展示用条目。"""
+        def run():
+            engines = {}
+            for eng, ttype in LJ_ENGINE_TYPE.items():
+                engines[eng] = {'type': ttype, 'label': LJ_ENGINE_NAME.get(eng, eng)}
+            engines['doubao'] = {'type': 'video', 'label': '豆包视频'}
+            return {'ok': True, 'data': {'engines': engines}}
+        return self._call(run)
     # 短视频解析(2026-11-18): 独立菜单 · 抖音/快手/小红书 口令一站式解析下载。
     # 解析/下载全在用户本机 Chromium/直链进行, 不占服务器 CPU 不经服务器转发;
     # 唯一服务端交互 = 抖音候选存在时按需拉取总后台配置的登录 Cookie
@@ -7117,7 +7657,14 @@ class Bridge:
             arr = [u for u in arr if u.lower().startswith('http')][:Bridge.DSD_MAX_IMAGES]
             if not arr:
                 return {'ok': False, 'msg': '请先上传商品图/店铺图(最多 5 张)'}
-            hint_s = str(hint or '')[:200]
+            # 2026-12-25(第五十三批): hint 原来直接 [:200] 静默截断 →
+            #   用户写的商品/线索后半段无声消失。现在超限**明确报错**。
+            hint_s = str(hint or '').strip()
+            if len(hint_s) > Bridge.DSD_MAX_HINT:
+                return {'ok': False,
+                        'msg': '商品/店铺信息 + 补充线索 + 口播人设 合计最多 '
+                               + str(Bridge.DSD_MAX_HINT) + ' 字, 当前 ' + str(len(hint_s))
+                               + ' 字 —— 请精简后再提交(不会自动截断)'}
             data = self._api.dsd_points(k, arr, hint_s)
             ctx = self._dsd_ctx()
             ctx['hint'][k] = hint_s        # 第2步要用(P0-2)
@@ -7161,10 +7708,23 @@ class Bridge:
             # 第1步的提示词(hint): 界面没显式传就用会话态里记住的(P0-2)
             hint_s = (str(hint or '').strip()
                       or str(ctx['hint'].get(k) or '').strip())[:200]
+            # 2026-12-25(第五十三批): direction / industry 原来也是 [:N] 静默截断
+            #   → 改成明确报错(第四十八批 P0-3 同一口径: 超限就报错, 不静默丢字)。
+            ind_s = str(industry or '').strip()
+            if len(ind_s) > Bridge.DSD_MAX_INDUSTRY:
+                return {'ok': False,
+                        'msg': '行业/品类最多 ' + str(Bridge.DSD_MAX_INDUSTRY)
+                               + ' 字, 当前 ' + str(len(ind_s)) + ' 字 —— 请精简(不会自动截断)'}
+            dir_s = str(direction or '').strip()
+            if len(dir_s) > Bridge.DSD_MAX_DIRECTION:
+                return {'ok': False,
+                        'msg': '卖点方向 + 口播稿 合计最多 '
+                               + str(Bridge.DSD_MAX_DIRECTION) + ' 字, 当前 '
+                               + str(len(dir_s)) + ' 字 —— 请精简(不会自动截断)'}
             data = self._api.dsd_script({
                 'kind': k, 'points': pts,
-                'industry': str(industry or '')[:30], 'mode': str(mode or '')[:20],
-                'duration': dur, 'direction': str(direction or '')[:200],
+                'industry': ind_s, 'mode': str(mode or '')[:20],
+                'duration': dur, 'direction': dir_s,
                 'image_count': self._dsd_image_count(k, image_count),
                 'hint': hint_s})
             bridge_log('短剧向导分镜[%s/%s]: %d 镜, 扣 %s'
@@ -7172,7 +7732,8 @@ class Bridge:
             return {'ok': True, 'data': data}
         return self._call(run)
 
-    def dsd_to_sb(self, kind: str, title: str, shots: list, script_text: str = '') -> dict:
+    def dsd_to_sb(self, kind: str, title: str, shots: list, script_text: str = '',
+                   ratio: str = '9:16') -> dict:
         """第3步A: AI 分镜一键落进分镜工作台(建作品+逐镜入库) → {id}。
         落库后即拥有逐镜生成视频/一键成片/剪映导出的完整能力。
 
@@ -7187,10 +7748,16 @@ class Bridge:
             k = str(kind or 'dsd').strip().lower()
             if k not in ('dsd', 'tds'):
                 k = 'dsd'
+            # 2026-12-25(第五十三批): 画幅白名单 —— 非法值明确报错, 不静默回退
+            ratio_s = str(ratio or '').strip()
+            if ratio_s not in ('9:16', '16:9', '1:1'):
+                return {'ok': False,
+                        'msg': '画幅只能是 9:16 / 16:9 / 1:1, 当前是 '
+                               + (ratio_s or '(空)') + ' —— 请重新选一个'}
             pid = self._sb.create_project(str(title or ('带货短剧' if k == 'dsd'
                                                         else '探店短剧')),
                                           str(script_text or ''), '',
-                                          '9:16', False, 0, k)
+                                          ratio_s, False, 0, k)
             rows = shots if isinstance(shots, list) else []
             n = 0
             refs = []
@@ -7297,6 +7864,159 @@ class Bridge:
         return names[:10]
 
     # ═══════════════════════════════════════════════════════════════
+
+    # ═══════════════════════════════════════════════════════════════
+    # 带货/探店短剧 第二代(2026-12-25): 批量队列 / 生成历史 / txt 导出
+    #   队列: 一次多张素材 → 每张素材一项; 前端串行跑(AI 两步), 桥端留底
+    #         (可取消 / 可单条重试 / 进度可查)
+    #   历史: 生成过的「卖点 + 分镜」存档, 可按 kind 筛, 可打开 / 重试 / 删除
+    #   导出: 卖点 + 分镜 + 口播稿 → txt, 落本机下载目录(downloads/dsd/)
+    # ⚠ 本段**不调任何云端接口, 不扣算力** —— AI 两步(识别卖点 / 生成分镜)
+    #   仍由前端走既有的 dsd_points / dsd_script, 口径与第四十八批完全一致。
+    # ⚠ 不碰第四十八批的 4 个 P0: 落库仍走 _sb_auto_assets_local(不扣算力);
+    #   hint 第 9 参仍透传; 卖点 800 字上限仍明确报错; source 仍按 kind 写。
+    # ═══════════════════════════════════════════════════════════════
+
+    #: 第 9 参 hint 的字数上限(商品名/价格/地址/链接/线索/口播人设 合计)
+    DSD_MAX_HINT = 200
+    #: 第 6 参 direction 的字数上限(卖点方向 + 口播稿 + 画幅提示 合计)
+    DSD_MAX_DIRECTION = 200
+    #: 行业/品类 字数上限(与服务端 DsdAi::script 的 mb_substr 一致)
+    DSD_MAX_INDUSTRY = 30
+
+    def dsd_batch_enqueue(self, kind: str, items: list, params: dict = None) -> dict:
+        """建一个批量队列(只排队, 不跑 AI —— 排队本身不扣算力)。
+
+        items 每项 = 一个素材单元: {image(本机路径), remote(ai_ref 直链), label}。
+        返回 {batch: {...}, jobs: [...]}。
+        """
+        def run():
+            k = 'tds' if str(kind or '').strip().lower() == 'tds' else 'dsd'
+            p = params if isinstance(params, dict) else {}
+            arr = [x for x in (items if isinstance(items, list) else [])
+                   if isinstance(x, dict)]
+            # 一批最多 DSD_MAX_IMAGES 个素材(与服务端 DsdAi::cleanUrls 同口径)
+            arr = arr[:Bridge.DSD_MAX_IMAGES]
+            if not arr and not str(p.get('points') or '').strip():
+                return {'ok': False, 'msg': '没有可排队的素材 —— 先上传图片, 或手填卖点'}
+            st = self._dsd_batch.create_batch(k, arr, p)
+            return {'ok': True, 'data': st}
+        return self._call(run)
+
+    def dsd_batch_item_done(self, batch_id: int, job_id: int, points: str = '',
+                            shots: list = None, charged=0, title: str = '') -> dict:
+        """一项跑完(成功): 落队列终态 + 记一条历史。"""
+        def run():
+            bid = int(batch_id or 0)
+            jid = int(job_id or 0)
+            st = self._dsd_batch.get_batch(bid)
+            if not st.get('batch'):
+                return {'ok': False, 'msg': '队列不存在'}
+            job = next((x for x in st['jobs'] if int(x.get('id') or 0) == jid), None)
+            if not job:
+                return {'ok': False, 'msg': '队列里没有这一项'}
+            rows = [x for x in (shots if isinstance(shots, list) else [])
+                    if isinstance(x, dict)]
+            p = st['batch'].get('params') or {}
+            hid = self._dsd_batch.add_history(
+                st['batch'].get('kind') or 'dsd', points, rows, p,
+                title or str(p.get('title') or ''), str(job.get('image') or ''))
+            self._dsd_batch.set_job_history(jid, int(hid.get('id') or 0))
+            job2 = self._dsd_batch.finish_job(jid, 'done', points=points,
+                                              shots=rows, charged=charged)
+            return {'ok': True, 'data': {'job': job2, 'history_id': int(hid.get('id') or 0)}}
+        return self._call(run)
+
+    def dsd_batch_item_failed(self, batch_id: int, job_id: int, error: str = '') -> dict:
+        """一项失败: 落队列终态(可单条重试)。"""
+        def run():
+            jid = int(job_id or 0)
+            job = self._dsd_batch.finish_job(jid, 'failed', error=str(error or '失败'))
+            if not job:
+                return {'ok': False, 'msg': '队列里没有这一项'}
+            return {'ok': True, 'data': {'job': job}}
+        return self._call(run)
+
+    def dsd_batch_cancel(self, batch_id: int) -> dict:
+        """取消队列: 待跑项直接作废, 已经在跑的那条跑完就停。"""
+        def run():
+            r = self._dsd_batch.cancel_batch(int(batch_id or 0))
+            if not r.get('ok'):
+                return {'ok': False, 'msg': r.get('msg') or '队列不存在'}
+            return {'ok': True, 'data': r}
+        return self._call(run)
+
+    def dsd_batch_retry(self, batch_id: int, job_id: int) -> dict:
+        """单条重试: 把一项重置成待跑(失败的 / 已取消的都能重来)。"""
+        def run():
+            r = self._dsd_batch.retry_job(int(batch_id or 0), int(job_id or 0))
+            if not r.get('ok'):
+                return {'ok': False, 'msg': r.get('msg') or '重置失败'}
+            return {'ok': True, 'data': r}
+        return self._call(run)
+
+    def dsd_batch_status(self, batch_id: int) -> dict:
+        """查队列状态(进度可见)。"""
+        def run():
+            st = self._dsd_batch.get_batch(int(batch_id or 0))
+            if not st.get('batch'):
+                return {'ok': False, 'msg': '队列不存在'}
+            return {'ok': True, 'data': st}
+        return self._call(run)
+
+    def dsd_batch_clear(self, batch_id: int) -> dict:
+        """删掉一个队列(连同它的项)。"""
+        def run():
+            return {'ok': True, 'data': self._dsd_batch.delete_batch(int(batch_id or 0))}
+        return self._call(run)
+
+    def dsd_history_list(self, kind: str = '') -> dict:
+        """生成历史(kind 传 dsd / tds / '' = 全部), 可按 kind 筛。"""
+        def run():
+            k = str(kind or '').strip().lower()
+            rows = self._dsd_batch.list_history(k if k in ('dsd', 'tds') else '')
+            return {'ok': True, 'data': {'items': rows,
+                                        'session_id': self._dsd_batch.session_id}}
+        return self._call(run)
+
+    def dsd_history_delete(self, history_id: int) -> dict:
+        """删一条历史。"""
+        def run():
+            r = self._dsd_batch.delete_history(int(history_id or 0))
+            return {'ok': bool(r.get('ok')), 'msg': '' if r.get('ok') else '历史不存在',
+                    'data': r}
+        return self._call(run)
+
+    def dsd_export_txt(self, kind: str, title: str, points: str, shots: list,
+                       params: dict = None) -> dict:
+        """导出「卖点 + 分镜 + 口播稿」成 txt, 落本机下载目录(不扣算力)。"""
+        def run():
+            k = 'tds' if str(kind or '').strip().lower() == 'tds' else 'dsd'
+            rows = [x for x in (shots if isinstance(shots, list) else [])
+                    if isinstance(x, dict)]
+            if not rows:
+                return {'ok': False, 'msg': '没有分镜可以导出'}
+            txt = dsd_batch_mod.export_text(k, title, points, rows, params)
+            out_dir = os.path.join(paths.downloads_dir(), 'dsd')
+            try:
+                os.makedirs(out_dir, exist_ok=True)
+            except Exception as e:      # noqa: BLE001 建不了目录就报错, 不静默
+                return {'ok': False, 'msg': '建导出目录失败: %s' % e}
+            fname = '%s_%s.txt' % (dsd_batch_mod.safe_filename(title or '短剧分镜'),
+                                   time.strftime('%Y%m%d_%H%M%S'))
+            dst = os.path.join(out_dir, fname)
+            try:
+                with open(dst, 'w', encoding='utf-8') as fh:
+                    fh.write(txt)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+            except Exception as e:      # noqa: BLE001
+                return {'ok': False, 'msg': '写文件失败: %s' % e}
+            bridge_log('短剧向导已导出 txt: %s' % dst)
+            return {'ok': True, 'msg': '已导出到本机下载目录',
+                    'data': {'path': dst, 'dir': out_dir, 'bytes': len(txt)}}
+        return self._call(run)
+
     # 短剧/漫剧制作(2026-11-19, JingpinAI 3.3.0 同源移植): js_api 接口面
     # 小说创作(nv_*) + 漫剧风格预设(manga_*) + 全局素材库(al_*)。
     # 编排推进在 NovelOrch(队列终态经 _on_task_finish 按 novel_role 路由);
@@ -7960,6 +8680,16 @@ class Bridge:
     def md_assets_stop(self, pid) -> dict:
         def run():
             return self._script_exec(lambda: self._md.md_assets_stop(int(pid or 0)))
+        return self._call(run)
+
+    def md_assets_lib_sync(self, pid) -> dict:
+        """工作台资产 → 全局素材库(md_assets → lib_assets, work_kind='manga')。
+
+        2026-12-25(第五十批): 「按剧本整理所有资产图」要成为一步, 就得让工作台资产
+        能沉淀进全局素材库(work_kind='manga' 那一档原来没有任何写入方)。
+        """
+        def run():
+            return self._script_exec(lambda: self._md.md_assets_lib_sync(int(pid or 0)))
         return self._call(run)
 
     def md_assets_img_start(self, pid, engine: str = 'cloud', opts=None) -> dict:

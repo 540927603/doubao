@@ -976,7 +976,7 @@ class QueueManager:
                 if _sweep_tick >= 10:
                     _sweep_tick = 0
                     try:
-                        self.sweep_stale(pending_too=False)
+                        self.sweep_stale(pending_too=True)
                     except Exception as e:  # noqa: BLE001 巡检异常不影响调度
                         self._log('僵死巡检异常(忽略): %s' % e)
                 # 一拍内把并发槽占满(突发入队不用等 1s/个)

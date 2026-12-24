@@ -665,6 +665,16 @@ class ApiClient:
         → {shots:[{seconds,size,scene,voiceover,emotion}], charged, power_after}"""
         return self.request('dsd/script', payload, timeout=180)
 
+    def md_assets(self, payload: dict):
+        """漫剧工作台·云端AI资产归纳(按段扣 price_sb, 失败服务端自动退款)
+        payload: {text, known_json} → {roles, scenes, props, charged, power_after}"""
+        return self.request('md/assets', payload or {}, timeout=260)
+
+    def md_storyboard(self, payload: dict):
+        """漫剧工作台·云端AI拆15s分镜(按批扣 price_sb, 失败服务端自动退款)
+        → {shots, summary_update, new_assets, charged, power_after}"""
+        return self.request('md/storyboard', payload or {}, timeout=260)
+
     # ── 视频模板库(2026-11-12): 短视频带货剧情模板, 选模板→换商品名→填豆包视频页 ──
     def vtpl_list(self):
         """全量启用模板(列表带全文, 一次拉完本地缓存)
