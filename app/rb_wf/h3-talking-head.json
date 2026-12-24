@@ -7171,20 +7171,40 @@
         "key": "topic",
         "label": "口播主题",
         "ph": "一句话说清这条视频讲什么(例: 家用保温杯)",
-        "required": true
+        "required": true,
+        "templates": [
+          "家用保温杯怎么选不踩坑",
+          "新手买扫地机器人避坑指南",
+          "三分钟讲明白社保怎么交",
+          "为什么你的手机电池越来越不耐用"
+        ],
+        "tpl_ph": "选个模板填进去(可再改)"
       },
       {
         "key": "audience",
         "label": "目标受众",
         "ph": "给谁看(可留空, 留空用「大家好」开场)",
-        "required": false
+        "required": false,
+        "templates": [
+          "刚毕业的新朋友",
+          "租房党",
+          "宝妈们",
+          "预算有限的学生党"
+        ],
+        "tpl_ph": "选个模板填进去(可再改)"
       },
       {
         "key": "points",
         "label": "核心观点",
         "ph": "一条一行, 最多 3 条; 每条会被排成一句台词",
         "required": true,
-        "multiline": true
+        "multiline": true,
+        "templates": [
+          "我自己天天在用, 确实省心",
+          "上手就能用, 不折腾",
+          "价格实在, 性价比高"
+        ],
+        "tpl_ph": "选个模板填进去(可再改)"
       },
       {
         "key": "tone",
@@ -7202,7 +7222,14 @@
         "key": "closing",
         "label": "收尾语",
         "ph": "例: 觉得有用就点个关注(可留空)",
-        "required": false
+        "required": false,
+        "templates": [
+          "觉得有用就点个关注",
+          "有问题欢迎评论区见",
+          "关注我, 下期讲更细的",
+          "记得收藏, 别到时候找不到"
+        ],
+        "tpl_ph": "选个模板填进去(可再改)"
       }
     ],
     "script_rules": {
@@ -7268,7 +7295,7 @@
         "line": "line3"
       }
     ],
-    "prompt_template": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 数字人口播短视频: <Subject 1> 正对镜头开口讲解, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 柔和正面光, 背景干净。{voice}. She says <d>[Chinese] {line1}</d>\n[Shot 2] At 00:{t1}, 同一机位同一构图, <Subject 1> 继续讲解, 轻微头部与手势变化, 嘴型与说话节奏对齐。She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, 同一机位同一构图, <Subject 1> 收尾看向镜头, 表情自然收住, 画面平稳停住。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\nN/A",
+    "prompt_template": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 数字人口播短视频: <Subject 1> 正对镜头开口讲解, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 柔和正面光, 背景干净。{voice}. She says <d>[Chinese] {line1}</d>\n[Shot 2] At 00:{t1}, 同一机位同一构图, <Subject 1> 继续讲解, 轻微头部与手势变化, 嘴型与说话节奏对齐。She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, 同一机位同一构图, <Subject 1> 收尾看向镜头, 表情自然收住, 画面平稳停住。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\nN/A\n\nsubtitle_requirements:\n{subtitle}",
     "subject_lines": [
       "<Subject {n}> 是 <Picture {n}> 里的出镜主播(脸部、发型、服装、体型、配色都按这张图来, 不要重新设计)。"
     ],
@@ -7291,12 +7318,37 @@
       "font_size": 56,
       "position": "bottom",
       "margin_ratio": 0.12,
-      "note": "字幕文本与时间都取自台词本身(确定性生成); whisper 只用于客户改稿后的兜底重排与验收比对"
+      "note": "字幕文本与时间都取自台词本身(确定性生成); whisper 只用于客户改稿后的兜底重排与验收比对",
+      "toggle": true,
+      "prompt_on": "开启硬字幕(直接烧录在画面上): 字体 微软雅黑, 字号 56, 白色不透明, 水平居中, 贴在画面底部, 距底边约为画面高度的 12%; 每行最多 14 个字, 最多 2 行; 字幕内容与画面里说的话逐字一致, 与说话节奏对齐, 说话停顿时字幕同步停; 画面除字幕外保持干净整洁。",
+      "off_behavior": "omit"
     },
     "goods_rule": "",
     "price_badge": false,
     "cta_tail": {
       "seconds": 0
-    }
+    },
+    "prompt_templates": [
+      {
+        "id": "know",
+        "label": "知识科普",
+        "tpl": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 知识科普短视频: <Subject 1> 正对镜头把一个知识点讲清楚, 语气耐心、有条理, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 表情专注, 柔和正面光, 背景干净。{voice}. She says <d>[Chinese] {line1}</d>\n[Shot 2] At 00:{t1}, 同一机位同一构图, <Subject 1> 继续讲, 用轻微手势强调重点, 嘴型与说话节奏对齐。She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, 同一机位同一构图, <Subject 1> 收尾看向镜头, 表情自然收住, 画面平稳停住。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\nN/A\n\nsubtitle_requirements:\n{subtitle}"
+      },
+      {
+        "id": "solve",
+        "label": "问题解决",
+        "tpl": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 问题解决短视频: 先说清观众遇到的具体麻烦, 再给出简单可行的解法, <Subject 1> 正对镜头讲, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 眉头微皱像在替观众着急, 柔和正面光, 背景干净。{voice}. She says <d>[Chinese] {line1}</d>\n[Shot 2] At 00:{t1}, 同一机位同一构图, <Subject 1> 语气转亮, 边说边用手指点出关键, 嘴型与说话节奏对齐。She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, 同一机位同一构图, <Subject 1> 收尾看向镜头, 表情松开, 画面平稳停住。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\nN/A\n\nsubtitle_requirements:\n{subtitle}"
+      },
+      {
+        "id": "seed",
+        "label": "软种草",
+        "tpl": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 软种草短视频: 像朋友分享好物一样自然推荐, 不夸张不喊口号, <Subject 1> 正对镜头讲, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 表情轻松带一点笑意, 柔和正面光, 背景干净。{voice}. She says <d>[Chinese] {line1}</d>\n[Shot 2] At 00:{t1}, 同一机位同一构图, <Subject 1> 继续讲, 语气随意自然, 嘴型与说话节奏对齐。She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, 同一机位同一构图, <Subject 1> 收尾看向镜头, 表情自然收住, 画面平稳停住。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\nN/A\n\nsubtitle_requirements:\n{subtitle}"
+      },
+      {
+        "id": "opinion",
+        "label": "观点输出",
+        "tpl": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 观点输出短视频: <Subject 1> 正对镜头讲一个有立场、有依据的看法, 语气笃定不浮夸, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 眼神坚定, 柔和正面光, 背景干净。{voice}. She says <d>[Chinese] {line1}</d>\n[Shot 2] At 00:{t1}, 同一机位同一构图, <Subject 1> 继续讲, 语气加重一档, 嘴型与说话节奏对齐。She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, 同一机位同一构图, <Subject 1> 收尾看向镜头, 表情收住, 画面平稳停住。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\nN/A\n\nsubtitle_requirements:\n{subtitle}"
+      }
+    ]
   }
 }

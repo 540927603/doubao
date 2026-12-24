@@ -408,6 +408,8 @@ const app = createApp({
                     //   script = 客户填的结构化字段; lines = 本地规则拼出来的三句台词
                     //   scriptDirty = 客户改过脚本, 提示词里的台词已经过期
                     script: {}, lines: [], scriptDirty: false,
+                    // 2026-12-24(第四十八批): 字幕开关 + 选中的提示词模板
+                    subtitle: true, promptTpl: '',
                     // 2026-12-18: RB 账号选择('' = 自动挑健康空闲号)
                     account: '',
                     busy: false, smarting: false, smartTask: 0,
@@ -3548,6 +3550,86 @@ const app = createApp({
       f.script[key] = val;
       f.scriptDirty = true;
     }
+
+    // ── 第四十八批(2026-12-24): 字段模板 + 字幕开关 + 提示词模板库 ──
+    // 客户不会写 → 给模板; 模板填进去还能接着改(输入框一直在下面)。
+    function rbScriptTplOptions(fd) {
+      const list = [{ value: '', label: fd.tpl_ph || '选个模板填进去(可再改)' }];
+      (fd.templates || []).forEach(t => list.push({ value: String(t), label: String(t) }));
+      list.push({ value: '__custom__', label: '自己填写(清空这一项)' });
+      return list;
+    }
+    // 下拉当前选中项: 只有值正好是某个模板时才选中它(客户改过 → 显示空, 让他重选)
+    function rbScriptTplCurrent(fd) {
+      const v = String((state.rb.form.script || {})[fd.key] || '');
+      if ((fd.templates || []).indexOf(v) >= 0) return v;
+      return '';
+    }
+    function rbScriptTplPick(fd, val) {
+      const f = state.rb.form;
+      f.script = f.script || {};
+      const v = String(val || '');
+      if (v === '__custom__') f.script[fd.key] = '';
+      else if (v) f.script[fd.key] = v;
+      f.scriptDirty = true;
+    }
+    // 换档位时: 只留新档位也有的字段, 缺的用档位自己的默认值
+    function rbScriptSyncFields() {
+      const f = state.rb.form;
+      const keep = {};
+      rbFormScriptFields().forEach(fd => {
+        const v = String((f.script || {})[fd.key] || '');
+        if (v) keep[fd.key] = v;
+      });
+      rbFormScriptFields().forEach(fd => {
+        if (!keep[fd.key] && fd.default) keep[fd.key] = String(fd.default);
+      });
+      f.script = keep;
+    }
+    // ── 提示词模板库(整段模板, 客户挑一套) ──
+    function rbFormPromptTpls() {
+      const p = rbPreset() || {};
+      return p.prompt_templates || [];
+    }
+    function rbFormPromptTplOptions() {
+      const list = [{ value: '', label: '默认模板' }];
+      rbFormPromptTpls().forEach(t => {
+        list.push({ value: String(t.id || t.label || ''), label: String(t.label || t.id || '') });
+      });
+      return list;
+    }
+    // 当前选中的那套提示词模板(没选 → null, 用档位自带那套)
+    function rbFormPromptTpl() {
+      const id = String(state.rb.form.promptTpl || '');
+      if (!id) return null;
+      return rbFormPromptTpls().find(t => String(t.id || t.label || '') === id) || null;
+    }
+    function rbPromptTplPick(v) {
+      const f = state.rb.form;
+      f.promptTpl = String(v || '');
+      f.scriptDirty = true;      // 换了模板 → 提示词里的内容过期, 要重新生成
+    }
+    // ── 字幕开关(默认开; 字幕要求写进提示词) ──
+    function rbFormSubtitleDefault() {
+      const st = (rbPreset() || {}).subtitle_style || {};
+      return st.enabled === false ? false : true;
+    }
+    function rbFormSubtitleOn() {
+      const f = state.rb.form;
+      if (f.subtitle === undefined || f.subtitle === null) return rbFormSubtitleDefault();
+      return !!f.subtitle;
+    }
+    function rbFormSubtitleToggle() {
+      const f = state.rb.form;
+      f.subtitle = !rbFormSubtitleOn();
+      f.scriptDirty = true;      // 字幕变了 → 提示词里的字幕要求过期
+    }
+    function rbFormSubtitleText() {
+      const st = (rbPreset() || {}).subtitle_style || {};
+      if (!st.prompt_on) return '';
+      // 字幕关掉 → 这段整个不写进提示词(提示词里提「字幕」两个字, 反而容易出字幕)
+      return rbFormSubtitleOn() ? String(st.prompt_on || '') : '';
+    }
     // 台词有没有超预算
     function rbScriptOver() {
       return (state.rb.form.lines || []).some(l => l.over);
@@ -3607,7 +3689,9 @@ const app = createApp({
       const ratioTxt = (f.ratio || '').indexOf('9:16') === 0 ? '竖屏' : '横屏';
       // 档位自带模板 → 按模板拼(占位符 {subjects} {retention} {dur} {ratio} {c1} {c2})
       // 档位自带模板 → 按模板拼(占位符统一走一张表替换)
-      if (p.prompt_template) {
+      // 第四十八批: 客户可以在提示词模板库里挑一套(没挑就用档位默认那套)
+      const tplSrc = (rbFormPromptTpl() || {}).tpl || p.prompt_template;
+      if (tplSrc) {
         const map = {};
         map.subjects = subjects.join('\n');
         map.retention = retention.join('\n');
@@ -3622,10 +3706,28 @@ const app = createApp({
           map.voice = rbScriptVoice();
           lines.forEach(l => { map[l.key] = l.text; });
           rbScriptCuts().forEach((ms, i) => { map['t' + (i + 1)] = rbScriptTimeStr(ms); });
+          // 第四十八批: 脚本字段的值也能当占位符用(带货的 {goods_hand} 等)
+          const svals = rbScriptVals();
+          rbFormScriptFields().forEach(fd => {
+            const v = String(svals[fd.key] || '').trim();
+            if (!v) return;
+            if (fd.value_map && fd.value_map[v] !== undefined) map[fd.key] = String(fd.value_map[v]);
+            else map[fd.key] = v;
+            if (fd.phrase_map && fd.phrase_map[v]) {
+              const ph = fd.phrase_map[v] || {};
+              Object.keys(ph).forEach(k => { map[k] = String(ph[k]); });
+            }
+          });
+          // 字幕: 开 → 把字幕要求写进提示词; 关 → 明确不要字幕
+          map.subtitle = rbFormSubtitleText();
         }
-        f.prompt = String(p.prompt_template).replace(
+        f.prompt = String(tplSrc).replace(
           /\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g,
           (m, k) => (map[k] === undefined ? '' : String(map[k])));
+        // 字幕关掉 → 把「字幕要求」那一段整个去掉
+        if (!rbFormSubtitleOn()) {
+          f.prompt = f.prompt.replace(/[ \t]*subtitle_requirements:[ \t]*\n?/gi, '').trim();
+        }
         state.rb.form.scriptDirty = false;
         return;
       }
@@ -3871,6 +3973,8 @@ const app = createApp({
       const p = rbPreset();
       if (!p) return;
       const f = state.rb.form;
+      // 第四十八批: 记一下换没换档位(换了才重置字幕开关/提示词模板/字段)
+      const switched = state.rb.canvas.preset !== p.key;
       // 素材按当前档位的槽位上限截断(图像编辑 6 张 / 图片超清 1 张 / 视频档 9 张)
       const capI = Number(p.max_images || 0);
       const capV = Number(p.max_videos || 0);
@@ -3904,6 +4008,13 @@ const app = createApp({
           if (!String(f.script.tone || '')) f.script.tone = tkeys[0];
         }
       }
+      // 第四十八批: 换档位 → 字段对齐(只留新档位也有的字段, 缺的用档位默认值) +
+      //   字幕开关 / 提示词模板回到新档位的默认
+      if (switched) {
+        rbScriptSyncFields();
+        f.promptTpl = '';
+        f.subtitle = rbFormSubtitleDefault();
+      }
       // 画质固定: 生成分辨率统一 1.0 MP(2026-12-19 用户定的口径), 页面不给客户选
       f.quality = p.default_quality || '1.0 MP';
       const ds = rbFormDurations();
@@ -3926,7 +4037,16 @@ const app = createApp({
       f.refAudios = [];
       // 第四十七批: 台词也算「这次的内容」—— 清掉, 下次提交必须重新生成台词
       f.lines = [];
+      // 第四十八批: 结构化字段(主题/受众/钩子/卖点…)也算「这次的内容」——
+      //   不清的话第二条视频还带着上一条的主题与卖点, 客户得手动一个个删。
+      f.script = {};
+      const tmap = rbFormScriptRules().tone_map || {};
+      const tkeys = Object.keys(tmap);
+      if (tkeys.length) f.script.tone = tkeys[0];
       f.scriptDirty = true;
+      // 提示词模板选择与字幕开关回到档位默认
+      f.promptTpl = '';
+      f.subtitle = rbFormSubtitleDefault();
     }
     // RB 任务「编辑重试」(2026-12-19): 把这条任务的提示词 + 参考素材回填到表单,
     // 客户改完再点「发起生成」发一条新的(原任务保留)
@@ -4011,6 +4131,12 @@ const app = createApp({
       const curPreset = rbPreset() || {};
       if (curPreset.need_image !== false && !f.refImages.length) {
         return toast('「' + (curPreset.name || '这个档位') + '」要用参考图: 至少加 1 张', 'warn');
+      }
+      // 首尾帧这类档位要**两张**(第 1 张首帧 / 第 2 张尾帧) → 少一张就别提交
+      const minI = Number(curPreset.min_images || 0);
+      if (minI > 1 && f.refImages.length < minI) {
+        return toast('「' + (curPreset.name || '这个档位') + '」要 ' + minI
+          + ' 张图: 第 1 张首帧、第 2 张尾帧', 'warn');
       }
       // 2026-12-18: 指定了账号就先校验(健康 / 没封号 / 今日没超次数 / 没在跑)
       if (f.account) {
@@ -15782,6 +15908,10 @@ const app = createApp({
              rbFormScriptFields, rbFormHasScript, rbFormScriptRules, rbScriptSet, rbScriptBuild,
              rbScriptTrim, rbScriptVoice, rbScriptBudget, rbScriptCuts, rbScriptTimeStr,
              rbScriptCutsText, rbScriptMissing, rbScriptOver, rbScriptPromptHasLines, rbFormTemplateBtnText,
+             // 2026-12-24(第四十八批): 字段模板 / 提示词模板库 / 字幕开关
+             rbScriptTplOptions, rbScriptTplCurrent, rbScriptTplPick, rbScriptSyncFields,
+             rbFormPromptTpls, rbFormPromptTplOptions, rbFormPromptTpl, rbPromptTplPick,
+             rbFormSubtitleOn, rbFormSubtitleToggle, rbFormSubtitleText, rbFormSubtitleDefault,
              assetCtxRb, rbFormRemoveAsset,
              rbPageKind, isRbFormPage, isRbVideoPage, rbFormPresets, rbFormPresetSync, rbFormTasks,
              rbFormPlatform, rbFormFree, rbTaskPlatform,

@@ -7983,7 +7983,7 @@
           <div class="panel panel-pad mb12">
             <div class="panel-hd">
               <span class="t">{{ pageNames[page] || 'RB无限量专区' }}</span>
-              <span class="sub">RB 工作流专区 v{{ rb.cfg.version || '—' }} · 客户自带账号(本机登录, 凭据回传服务器)</span>
+              <span class="sub">客户自带账号(本机登录, 凭据回传服务器)</span>
               <span class="right">
                 <button class="btn sm" @click="loadRbAccounts(); loadRbConfig()"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
               </span>
@@ -8145,16 +8145,31 @@
                 <div style="margin-top:10px">
                   <div v-for="fd in rbFormScriptFields()" :key="fd.key" style="margin-bottom:10px">
                     <div class="lb hud">{{ fd.label }}<span v-if="fd.required" style="color:#f66"> *</span></div>
-                    <x-select v-if="fd.options" :model-value="(rb.form.script || {})[fd.key] || ''"
+                    <!-- 第四十八批: 不会写就给模板; 模板填进去还能接着改(输入框一直在下面) -->
+                    <x-select v-if="fd.options && !(fd.templates || []).length" :model-value="(rb.form.script || {})[fd.key] || ''"
                               :options="fd.options.map(o => ({value: o, label: o}))"
                               @update:model-value="rbScriptSet(fd.key, $event)"></x-select>
-                    <textarea v-else-if="fd.multiline" class="inp" style="width:100%;min-height:66px"
+                    <x-select v-else-if="(fd.templates || []).length" :model-value="rbScriptTplCurrent(fd)"
+                              :options="rbScriptTplOptions(fd)"
+                              @update:model-value="rbScriptTplPick(fd, $event)"></x-select>
+                    <textarea v-if="fd.multiline" class="inp" style="width:100%;min-height:66px;margin-top:6px"
                               :placeholder="fd.ph || ''" :value="(rb.form.script || {})[fd.key] || ''"
                               @input="rbScriptSet(fd.key, $event.target.value)"></textarea>
-                    <input v-else type="text" class="inp" style="width:100%"
+                    <input v-else-if="!fd.options || (fd.templates || []).length" type="text" class="inp" style="width:100%;margin-top:6px"
                            :placeholder="fd.ph || ''" :value="(rb.form.script || {})[fd.key] || ''"
                            @input="rbScriptSet(fd.key, $event.target.value)">
                   </div>
+                </div>
+                <!-- 第四十八批: 字幕开关(默认开) + 提示词模板库(客户挑一套) -->
+                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:2px">
+                  <label class="lb hud" style="display:flex;align-items:center;gap:6px;margin:0">
+                    <input type="checkbox" :checked="rbFormSubtitleOn()" @change="rbFormSubtitleToggle">
+                    开启字幕(烧录在画面里, 要求写进提示词)
+                  </label>
+                  <x-select v-if="rbFormPromptTpls().length" :model-value="rb.form.promptTpl || ''"
+                            style="width:230px" placeholder="提示词模板"
+                            :options="rbFormPromptTplOptions()"
+                            @update:model-value="rbPromptTplPick($event)"></x-select>
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                   <button class="btn sm" @click="rbFormTemplate">

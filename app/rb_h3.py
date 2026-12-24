@@ -225,6 +225,31 @@ PRESETS = {
         'qualities': _fixed_quality(),
         'fixed_mp': FIXED_MP,
         'seed_kind': 'h3_bf16',
+    },
+    # ── 第四十八批(2026-12-24): h3 首尾帧长视频(FL2VA) ──
+    #   底图 = 厂商默认图 default_workflow.json(整套图里**只有它**的 H3 条件节点
+    #   带 first_frame / last_frame 两个 IMAGE 插口), 把两个条件节点的 task_type
+    #   改成 FL2VA, 再接两个 LoadImage 当首帧 / 尾帧。
+    #   客户给两张图: 第 1 张 = 首帧(第一画面), 第 2 张 = 尾帧(最后一画面)。
+    #   单条上限 15 秒(厂商 policy official_2_to_15s); 更长要靠多段续接。
+    'h3_fl2v': {
+        'name': 'minimax h3 首尾帧长视频',
+        'label': 'minimax-h3 首尾帧长视频',
+        'short': '首尾帧',
+        'scene': '首尾帧长视频: 给一张首帧图 + 一张尾帧图, 模型从首帧连续演到尾帧, 一条片子讲完一个变化(转身 / 推门 / 换装 / 时间流逝)。',
+        'tech': '267 节点 · H3 FL2VA(首帧 + 尾帧 → 音画同步视频) · 2 张图(第 1 张首帧 / 第 2 张尾帧) · 5~15 秒 · 画幅 16:9 · 画面从首帧连续落到尾帧',
+        'file': 'h3-fl2v.json',
+        'default_ratio': '16:9 (Widescreen)',
+        'desc': 'H3 首尾帧长视频(首帧 → 尾帧) · 5~15 秒',
+        'min_duration': 5,
+        'max_duration': 15,
+        'default_duration': 15,
+        'default_quality': FIXED_QUALITY,
+        # 厂商默认图自带的潜空间超分要关掉(scale 1.0), 和另外几档统一 1.0 MP 输出
+        'qualities': _fixed_quality(1.0),
+        'fixed_mp': FIXED_MP,
+        # 这张图的种子节点在 11(厂商默认图同款, 不是满血图的 129)
+        'seed_kind': 'default',
     },    # ── 图片档(厂商原图, 画布上的「H3 文生图 / H3 图像编辑 / 图片超清」三类节点) ──
     'h3_t2i': {
         'name': 'minimax h3 文生图',
@@ -357,6 +382,8 @@ def presets():
             'need_image': bool(slots.get('images')),
             # 各档位的素材槽位数(前端按这个限制, 不再写死 9/3)
             'max_images': _limit(meta, 'limit_images', len(slots.get('images') or {})),
+            # 有些档位要**几张图起步**(首尾帧要 2 张: 首帧 + 尾帧)
+            'min_images': int(meta.get('min_images') or 0),
             'max_videos': _limit(meta, 'limit_videos', len(slots.get('videos') or {})),
             'max_audios': _limit(meta, 'limit_audios', len(slots.get('audios') or {})),
             # 有没有提示词槽: 图片超清(SeedVR2)没有 → 不该逼用户写
@@ -379,6 +406,8 @@ def presets():
             'voice': meta.get('voice') or '',
             'shot_plan': list(meta.get('shot_plan') or []),
             'subtitle_style': dict(meta.get('subtitle_style') or {}),
+            # 第四十八批: 整段提示词模板库(客户挑一套) + 字段级模板(挂在 script_fields 里)
+            'prompt_templates': list(meta.get('prompt_templates') or []),
             'price_badge': bool(meta.get('price_badge')),
             'cta_tail': dict(meta.get('cta_tail') or {}),
             'goods_rule': meta.get('goods_rule') or '',
@@ -627,6 +656,21 @@ def find_slots(graph):
                 continue
             index = int(name.rsplit('_', 1)[-1] or 0)
             slots[kind].setdefault(index, loader)
+    # 首尾帧槽位(FL2VA 档): first_frame / last_frame → 素材加载节点
+    for h3_id in slots['h3']:
+        node = nodes.get(h3_id) or {}
+        for item in (node.get('inputs') or []):
+            name = str(item.get('name') or '')
+            if name not in ('first_frame', 'last_frame'):
+                continue
+            if slots.get(name):
+                continue
+            link = _link_by_id(links, item.get('link'))
+            if link is None:
+                continue
+            loader = _resolve_source(nodes, links, link[1])
+            if loader:
+                slots[name] = loader
     # 提示词: H3 节点的 prompt 输入 → 源头(CR Prompt Text / PrimitiveStringMultiline)
     #   连线来的 → 顺着链找源头节点; 没有连线的(图片档)→ 提示词就在条件节点自己的
     #   prompt 控件上, 条件节点本身就是源头。
@@ -1132,6 +1176,17 @@ def _apply_media(graph, slots, media):
     # 参考视频的原声链(视频 → 参考视频音频)默认不使用, 与厂商画布一致
     for index in sorted(slots.get('video_audios') or {}):
         _prune_loader(graph, slots['video_audios'][index])
+    # 首尾帧档位(FL2VA): 第 1 张图 = 首帧, 第 2 张 = 尾帧
+    frames = [str(f or '') for f in (media.get('images') or []) if str(f or '').strip()]
+    for key, idx in (('first_frame', 0), ('last_frame', 1)):
+        loader_id = slots.get(key)
+        if not loader_id:
+            continue
+        node = _nodes(graph).get(str(loader_id))
+        if node is None:
+            continue
+        if idx < len(frames):
+            _set_widget(node, 'image', frames[idx])
 
 
 # 厂商退积分链的模板节点(取自厂商默认工作流里的 296/297/298/305/304 四个节点)
@@ -1591,6 +1646,21 @@ def _apply_media_mode_fix(graph, slots, media):
             if node is None:
                 continue
             node['mode'] = 0 if index < len(files) else 4
+    # 首尾帧档位(FL2VA): 参考图槽整条旁路(这一档只吃首帧/尾帧),
+    #   首帧/尾帧自己按「这次有没有传」决定跑不跑
+    if slots.get('first_frame') or slots.get('last_frame'):
+        files = [str(f or '') for f in (media.get('images') or []) if str(f or '').strip()]
+        for index in sorted(slots.get('images') or {}):
+            node = _nodes(graph).get(str(slots['images'][index]))
+            if node is not None:
+                node['mode'] = 4
+        for key, idx in (('first_frame', 0), ('last_frame', 1)):
+            loader_id = slots.get(key)
+            if not loader_id:
+                continue
+            node = _nodes(graph).get(str(loader_id))
+            if node is not None:
+                node['mode'] = 0 if idx < len(files) else 4
 
 def build(key, prompt='', duration=None, ratio='', quality='', media=None,
           with_sentinel=True):

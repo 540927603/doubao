@@ -7177,14 +7177,27 @@
         "key": "hook",
         "label": "开场钩子",
         "ph": "一句话钩住人(可留空)",
-        "required": false
+        "required": false,
+        "templates": [
+          "用了三个月, 真香",
+          "别再买错了, 看这一条",
+          "这个价格能买到这种做工?",
+          "买之前先看完这一条"
+        ],
+        "tpl_ph": "选个模板填进去(可再改)"
       },
       {
         "key": "points",
         "label": "卖点",
         "ph": "一条一行, 最多 3 条; 每条会被排成一句台词",
         "required": true,
-        "multiline": true
+        "multiline": true,
+        "templates": [
+          "材质和做工都很扎实",
+          "日常用起来很省心",
+          "包装简单, 送礼也体面"
+        ],
+        "tpl_ph": "选个模板填进去(可再改)"
       },
       {
         "key": "price",
@@ -7202,7 +7215,14 @@
         "key": "cta",
         "label": "行动号召",
         "ph": "例: 想要的点下面链接",
-        "required": false
+        "required": false,
+        "templates": [
+          "想要的点下面链接",
+          "库存不多, 手慢无",
+          "戳下方小黄车",
+          "评论区扣 1, 我发链接"
+        ],
+        "tpl_ph": "选个模板填进去(可再改)"
       },
       {
         "key": "tone",
@@ -7215,6 +7235,29 @@
           "活泼亲切",
           "稳重专业"
         ]
+      },
+      {
+        "key": "goods_in_hand",
+        "label": "商品是否拿在手上做介绍",
+        "ph": "选一个: 手持讲解 / 商品单独展示",
+        "required": false,
+        "options": [
+          "拿在手上做介绍",
+          "商品单独展示(不出现手)"
+        ],
+        "default": "拿在手上做介绍",
+        "phrase_map": {
+          "拿在手上做介绍": {
+            "goods_hand": "the presenter holds the product up with both hands at chest height, the product stays fully in frame, the real material and workmanship stay visible while she talks",
+            "goods_voice": "she keeps speaking on camera, her lips fully synced to the audio",
+            "goods_tail": "the product is still in her hands, she turns her body slightly so the product stays in the center of frame"
+          },
+          "商品单独展示(不出现手)": {
+            "goods_hand": "the product sits alone in the center of frame, no hands in shot, macro close-up on the material and workmanship",
+            "goods_voice": "she switches to an off-screen voiceover, her lips remain completely closed",
+            "goods_tail": "the product returns to the center of frame, she turns aside and gives it the stage"
+          }
+        }
       }
     ],
     "script_rules": {
@@ -7281,7 +7324,7 @@
         "line": "line3"
       }
     ],
-    "prompt_template": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 带货短视频: <Subject 2> 在画面里清晰可见, <Subject 1> 正对镜头讲卖点, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 柔和正面光。{voice}. She says <d>[Chinese] {line1}</d> 她的声音跨镜继续, 不中断 <scenetrans>\n[Shot 2] At 00:{t1}, 切到 <Subject 2> 的特写, 微距小景深, 干净光线突出材质与做工, 镜头缓慢推进; 主播不在画面里。She says in an off-screen voiceover, her lips remain completely closed. <scenetrans> 同一个人接着讲, 声音连续 She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, <Subject 2> 回到画面中心, <Subject 1> 侧身让位给商品, 收尾促单。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\n轻快的背景节奏, 音量低于人声。",
+    "prompt_template": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 带货短视频: <Subject 2> 在画面里清晰可见, <Subject 1> 正对镜头讲卖点, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 柔和正面光。{voice}. She says <d>[Chinese] {line1}</d> 她的声音跨镜继续, 不中断 <scenetrans>\n[Shot 2] At 00:{t1}, {goods_hand}; 干净光线突出材质与做工, 镜头缓慢推进。{goods_voice} <scenetrans> 同一个人接着讲, 声音连续 She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, {goods_tail}, 收尾促单。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\n轻快的背景节奏, 音量低于人声。\n\nsubtitle_requirements:\n{subtitle}",
     "subject_lines": [
       "<Subject {n}> 是 <Picture {n}> 里的出镜主播(脸部、发型、服装、体型、配色都按这张图来, 不要重新设计)。",
       "<Subject {n}> 是 <Picture {n}> 里的商品(只按这一张主图的外观、材质、颜色、细节来, 不要重新设计; 画面里出现的商品必须与它同一件, 不换款不改色)。"
@@ -7306,12 +7349,37 @@
       "font_size": 56,
       "position": "bottom",
       "margin_ratio": 0.12,
-      "note": "字幕文本与时间都取自台词本身(确定性生成); whisper 只用于客户改稿后的兜底重排与验收比对"
+      "note": "字幕文本与时间都取自台词本身(确定性生成); whisper 只用于客户改稿后的兜底重排与验收比对",
+      "toggle": true,
+      "prompt_on": "开启硬字幕(直接烧录在画面上): 字体 微软雅黑, 字号 56, 白色不透明, 水平居中, 贴在画面底部, 距底边约为画面高度的 12%; 每行最多 14 个字, 最多 2 行; 字幕内容与画面里说的话逐字一致, 与说话节奏对齐, 说话停顿时字幕同步停; 画面除字幕外保持干净整洁。",
+      "off_behavior": "omit"
     },
     "goods_rule": "商品图必须是单张主图; 画面里的商品与这张图同一件",
     "price_badge": true,
     "cta_tail": {
       "seconds": 1.2
-    }
+    },
+    "prompt_templates": [
+      {
+        "id": "pain",
+        "label": "痛点开场",
+        "tpl": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 带货短视频(痛点开场): 先戳中观众生活里的具体麻烦, 再自然带出 <Subject 2>, <Subject 1> 正对镜头讲, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 表情带一点「你懂的」共鸣, 柔和正面光。{voice}. She says <d>[Chinese] {line1}</d> 她的声音跨镜继续, 不中断 <scenetrans>\n[Shot 2] At 00:{t1}, {goods_hand}; 干净光线突出材质与做工, 镜头缓慢推进。{goods_voice} <scenetrans> 同一个人接着讲, 声音连续 She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, {goods_tail}, 收尾促单。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\n轻快的背景节奏, 音量低于人声。\n\nsubtitle_requirements:\n{subtitle}"
+      },
+      {
+        "id": "compare",
+        "label": "对比测评",
+        "tpl": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 带货短视频(对比测评): 用「同类都不如它」的对比方式讲卖点, <Subject 1> 正对镜头讲, <Subject 2> 在画面里清晰可见, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 语气干脆带一点比较的意味, 柔和正面光。{voice}. She says <d>[Chinese] {line1}</d> 她的声音跨镜继续, 不中断 <scenetrans>\n[Shot 2] At 00:{t1}, {goods_hand}; 干净光线突出材质与做工, 镜头缓慢推进, 画面只突出一件商品。{goods_voice} <scenetrans> 同一个人接着讲, 声音连续 She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, {goods_tail}, 收尾促单。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\n轻快的背景节奏, 音量低于人声。\n\nsubtitle_requirements:\n{subtitle}"
+      },
+      {
+        "id": "unbox",
+        "label": "开箱上手",
+        "tpl": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 带货短视频(开箱上手): 边拆边讲怎么用, <Subject 1> 正对镜头讲, <Subject 2> 在画面里清晰可见, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 语气轻快带一点期待感, 柔和正面光。{voice}. She says <d>[Chinese] {line1}</d> 她的声音跨镜继续, 不中断 <scenetrans>\n[Shot 2] At 00:{t1}, {goods_hand}; 干净光线突出材质与做工, 镜头缓慢推进。{goods_voice} <scenetrans> 同一个人接着讲, 声音连续 She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, {goods_tail}, 收尾促单。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\n轻快的背景节奏, 音量低于人声。\n\nsubtitle_requirements:\n{subtitle}"
+      },
+      {
+        "id": "promo",
+        "label": "限时促销",
+        "tpl": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 带货短视频(限时促销): 用价格锚点制造紧迫感, 但话术不浮夸不吓人, <Subject 1> 正对镜头讲, <Subject 2> 在画面里清晰可见, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 语气利落带一点紧迫感, 柔和正面光。{voice}. She says <d>[Chinese] {line1}</d> 她的声音跨镜继续, 不中断 <scenetrans>\n[Shot 2] At 00:{t1}, {goods_hand}; 干净光线突出材质与做工, 镜头缓慢推进。{goods_voice} <scenetrans> 同一个人接着讲, 声音连续 She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, {goods_tail}, 收尾促单。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\n轻快的背景节奏, 音量低于人声。\n\nsubtitle_requirements:\n{subtitle}"
+      }
+    ]
   }
 }
