@@ -615,6 +615,99 @@
   .ts-speed-quick .btn { padding: 4px 10px; font-size: 11.5px; }
   .ts-gif-clip { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
   .ts-gif-clip .field { margin: 0; }
+  /* ── 第四十八批(2026-12-24): 视频工具箱重写 —— 状态条/多文件清单/参数区/预设/失败详情 ── */
+  .ts-statusbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+                  margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+                  border: 1px solid var(--line); background: var(--panel-in); }
+  .ts-statusbar .sb-dir { flex: 1; min-width: 160px; font-size: 11.5px; color: var(--muted2);
+                          font-family: var(--mono); white-space: nowrap; overflow: hidden;
+                          text-overflow: ellipsis; }
+  .ts-statusbar .sb-label { font-size: 11px; color: var(--muted); font-weight: 700; letter-spacing: .06em; }
+  .ts-multi { margin-top: 12px; border-radius: 12px; border: 1px solid var(--line);
+              background: var(--panel-in); overflow: hidden; }
+  .ts-multi-hd { display: flex; align-items: center; gap: 10px; padding: 9px 13px;
+                 border-bottom: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); }
+  .ts-multi-hd .n { color: var(--text2); font-weight: 700; }
+  .ts-multi-row { display: flex; align-items: center; gap: 10px; padding: 8px 13px;
+                  border-bottom: 1px solid var(--line-soft); }
+  .ts-multi-row:last-child { border-bottom: none; }
+  .ts-multi-row .no { width: 26px; height: 26px; border-radius: 7px; flex: 0 0 auto;
+                      display: flex; align-items: center; justify-content: center;
+                      font-size: 11px; font-weight: 700; color: var(--a1);
+                      background: rgba(0, 229, 192, .10); }
+  .ts-multi-row .pth { font-size: 10.5px; color: var(--muted2); font-family: var(--mono);
+                       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+                       max-width: 42%; }
+  .ts-multi-row .nm { flex: 1; min-width: 0; font-size: 12.5px; color: var(--text);
+                      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ts-multi-row .sz { font-size: 11px; color: var(--muted2); flex: 0 0 auto; }
+  .ts-paramzone { min-height: 104px; }
+  .ts-preset { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px;
+               padding-top: 12px; border-top: 1px dashed var(--line-soft); }
+  .ts-preset .inp { max-width: 190px; }
+  .ts-err-row .e { font-size: 11.5px; color: var(--bad-t); line-height: 1.6; white-space: pre-wrap;
+                   word-break: break-word; }
+  .ts-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-right: 10px; }
+  .ts-filter .btn { padding: 4px 10px; font-size: 11.5px; }
+  .ts-donetip { margin-top: 10px; font-size: 12px; color: #7df0c8; }
+  /* ── 第四十八批(2026-12-24): 豆包批量视频页重写 —— 状态条/统计格/清单表格/进度清单 ── */
+  .bv-stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .bv-stat { flex: 1 1 96px; min-width: 96px; padding: 8px 10px; border-radius: 10px;
+             border: 1px solid var(--line, rgba(120,140,180,.18)); background: var(--panel-in, rgba(255,255,255,.02)); }
+  .bv-stat .k { display: block; font-size: 10.5px; letter-spacing: .06em; color: var(--muted2); }
+  .bv-stat .v { display: block; font-size: 14px; font-weight: 700; color: var(--text); margin-top: 3px;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bv-stat .v.ok { color: #7df0c8; }
+  .bv-stat .v.bad { color: #ff9db2; }
+  .bv-bar { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .bv-bar .pbar { flex: 1; }
+  .bv-bar .txt { font-size: 11.5px; color: var(--muted2); white-space: nowrap; }
+  .bv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+  .bv-cell { padding: 8px 10px; border-radius: 10px; min-width: 0;
+             border: 1px solid var(--line, rgba(120,140,180,.18)); background: var(--panel-in, rgba(255,255,255,.02)); }
+  .bv-cell .k { display: block; font-size: 10.5px; letter-spacing: .06em; color: var(--muted2); }
+  .bv-cell .v { display: block; font-size: 12px; color: var(--text); margin-top: 3px;
+                font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bv-cell .v.bad { color: #ff9db2; }
+  .bv-filter { display: flex; gap: 6px; flex-wrap: wrap; }
+  .bv-filter .btn { padding: 4px 10px; font-size: 11.5px; }
+  .bv-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .bv-list-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px;
+                 border-radius: 10px; border: 1px solid var(--line, rgba(120,140,180,.18)); }
+  .bv-list-row .k { flex: 0 0 160px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  .bv-list-row .v { flex: 1; min-width: 0; font-size: 12px; color: var(--text);
+                     font-family: var(--mono); white-space: pre-wrap; word-break: break-all; }
+  .bv-err-row .err-t { font-size: 11.5px; color: #ff9db2; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+  .bv-preview { max-height: 40px; overflow: hidden; }
+  /* ── 第四十八批(2026-12-24): 带货/探店向导重写 —— 业务切换/商品卡/分镜卡片流 ── */
+  .dsd-kindseg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px;
+                  border: 1px solid var(--line); background: var(--panel-in); }
+  .dsd-kindseg button { padding: 5px 14px; border-radius: 8px; font-size: 12px; color: var(--muted);
+                        border: none; background: transparent; cursor: pointer; }
+  .dsd-kindseg button.on { background: rgba(0, 229, 192, .14); color: #7df0c8; font-weight: 700; }
+  .dsd-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+  .dsd-fields .vf { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .dsd-fields .lb { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted); }
+  .dsd-shotgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 12px; margin-top: 12px; }
+  .dsd-shotcard { border: 1px solid var(--line, rgba(120,140,180,.18)); border-radius: 12px;
+                   padding: 12px 14px; background: var(--panel-in, rgba(255,255,255,.02)); }
+  .dsd-shotcard .sc-hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .dsd-shotcard .sc-no { font-size: 13px; font-weight: 700; color: var(--text); min-width: 56px; }
+  .dsd-shotcard .sc-sec { width: 74px; }
+  .dsd-shotcard .sc-size { width: 92px; }
+  .dsd-shotcard .sc-emo { width: 92px; }
+  .dsd-shotcard .sc-row { margin-top: 8px; }
+  .dsd-shotcard .sc-row .lb { font-size: 10.5px; letter-spacing: .06em; color: var(--muted2); display: block; margin-bottom: 4px; }
+  .dsd-shotcard .sc-pv { margin-top: 8px; font-size: 11px; color: var(--muted2); font-family: var(--mono);
+                          line-height: 1.6; white-space: pre-wrap; word-break: break-word;
+                          border-left: 2px solid var(--line); padding-left: 8px; }
+  .dsd-vostat { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px;
+                font-size: 12px; color: var(--muted); }
+  .dsd-vostat b { color: var(--text); }
+  .dsd-warn { margin-top: 10px; padding: 10px 13px; border-radius: 10px; font-size: 12px; line-height: 1.7;
+              border: 1px solid rgba(255, 200, 87, .4); background: rgba(255, 200, 87, .07); color: #ffdc94; }
+  .ts-links { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .ts-links .lnk { font-size: 11.5px; }
   /* ── 任务失败详情弹窗(2026-11-12): 一句话总结/豆包回复/错误全文/链路时间线 ── */
   .fd-view-lnk { font-size: 11px; padding: 0 2px; line-height: 1.4; color: var(--bad-t); }
   .fd-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
@@ -2973,127 +3066,184 @@
              「使用」弹窗看提示词+成功重绘图, 点发起视频才带数据去豆包视频页; 计费按次在服务端 -->
         <!-- 页: 豆包批量视频(2026-12-15) -->
         <div v-else-if="page==='bv'" class="page">
-            <!-- 豆包批量视频(2026-12-15): 批量读取项目夹 → 自动识别编号资产 → 分镜清单 → 单条/批量入队现役豆包视频队列 -->
-              <div class="vpanel">
-                <div class="vpanel-t" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-                  <span><x-ico n="film" :s="14"></x-ico> 豆包批量视频 <span class="chip info" style="margin-left:8px">复用豆包视频队列</span></span>
-                  <span class="row" style="gap:8px">
-                    <button class="btn sm" type="button" @click="bv.tutOpen=true"><x-ico n="book" :s="13"></x-ico> 使用教程</button>
-                    <button title="先选项目根目录或提示词目录" class="btn sm" type="button" :disabled="!bv.root && !bv.promptsDir" @click="bvOpenFolder">打开项目目录</button>
+          <!-- 豆包批量视频(2026-12-24 重写): 状态条 → ①选项目 → ②范围参数 → ③分镜清单(表格) → ④进度清单 -->
+          <div class="vpanel bv-statusbar">
+            <div class="vpanel-t" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <span><x-ico n="film" :s="14"></x-ico> 豆包批量视频
+                <span class="chip violet" style="margin-left:8px"><span class="d"></span>复用豆包视频队列</span>
+              </span>
+              <span class="row" style="gap:8px">
+                <button class="btn sm" type="button" @click="bvRefresh()"><x-ico n="refresh" :s="13"></x-ico>重新读取</button>
+                <button title="先选项目根目录或提示词目录" class="btn sm" type="button" :disabled="!bv.root && !bv.promptsDir" @click="bvOpenFolder">打开项目目录</button>
+                <button class="btn sm" type="button" @click="bv.tutOpen=true"><x-ico n="book" :s="13"></x-ico>使用教程</button>
+              </span>
+            </div>
+            <!-- 状态条: 项目/批次/数量一处说清(原来散在四块里, 且显示的是表单值不是批次实际值) -->
+            <div class="bv-stats">
+              <div class="bv-stat"><span class="k">项目</span><span class="v">{{ bv.root ? '已选择' : '未选择' }}</span></div>
+              <div class="bv-stat"><span class="k">批次状态</span><span class="v" :title="bv.batch.stop_reason || ''">{{ bvBatchLabel(bv.batch) }}</span></div>
+              <div class="bv-stat"><span class="k">清单</span><span class="v">{{ bv.counts.total }} 张</span></div>
+              <div class="bv-stat"><span class="k">待跑</span><span class="v">{{ bv.counts.ready }}</span></div>
+              <div class="bv-stat"><span class="k">排队/生成中</span><span class="v">{{ bv.counts.queued + bv.counts.running }}</span></div>
+              <div class="bv-stat"><span class="k">成功</span><span class="v ok">{{ bv.counts.done }}</span></div>
+              <div class="bv-stat"><span class="k">失败</span><span class="v" :class="bv.counts.failed ? 'bad' : ''">{{ bv.counts.failed }}</span></div>
+              <div class="bv-stat"><span class="k">准备失败</span><span class="v" :class="bv.counts.error ? 'bad' : ''">{{ bv.counts.error }}</span></div>
+            </div>
+            <div class="bv-bar" v-if="bv.counts.total">
+              <span class="pbar mg-pbar"><i :style="{width: bvPctDone + '%'}"></i></span>
+              <span class="txt">{{ bv.counts.done }} / {{ bv.counts.total }} 已完成 · {{ bvPctDone }}%</span>
+            </div>
+            <div class="vhint" v-if="bv.notice" style="color:var(--text2);margin-top:8px">{{ bv.notice }}</div>
+            <div class="vhint" v-for="(w,i) in bv.warnings" :key="'bvw'+i" style="color:var(--warn-t)">⚠ {{ w }}</div>
+          </div>
+
+          <!-- ① 选项目 -->
+          <div class="vpanel mt12">
+            <div class="vpanel-t"><x-ico n="folder" :s="14"></x-ico> ① 选择项目</div>
+            <div class="vhint">默认读取项目里的 <b>提示词/</b> 与 <b>资产图/</b> 两个子文件夹，自动按编号匹配参考图；原稿一个字节都不改。</div>
+            <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+              <button title="选最外层的项目文件夹这一层" class="btn primary sm" type="button" :disabled="!!bv.busy" @click="bvPickProject">选择项目文件夹</button>
+              <button class="btn sm" type="button" :disabled="!!bv.busy" @click="bvPickPrompts">只选提示词文件夹</button>
+              <button class="btn sm" type="button" :disabled="!!bv.busy" @click="bvPickAssets">只选资产文件夹</button>
+              <button class="btn sm ghost" type="button" :disabled="!!bv.busy" @click="bvCreateSample">生成示例文件夹</button>
+            </div>
+            <div class="bv-grid mt12" v-if="bv.root || bv.promptsDir">
+              <div class="bv-cell"><span class="k">项目根目录</span><span class="v" :title="bv.root">{{ bv.root || '（未选项目根目录）' }}</span></div>
+              <div class="bv-cell"><span class="k">提示词文件夹</span><span class="v" :title="bv.promptsDir">{{ bv.promptsDir || '未选择' }} · {{ bv.promptCount }} 条</span></div>
+              <div class="bv-cell"><span class="k">资产图文件夹</span><span class="v" :title="bv.assetsDir">{{ bv.assetsDir || '未选择' }} · {{ bv.assetCount }} 个</span></div>
+              <div class="bv-cell"><span class="k">识别集数</span><span class="v">{{ (bv.episodes || []).length }} 集</span></div>
+              <div class="bv-cell" v-if="bv.assetProblems"><span class="k">资产异常</span><span class="v bad">{{ bv.assetProblems }} 处</span></div>
+              <div class="bv-cell" v-if="bv.skippedDirs.length"><span class="k">已跳过目录</span><span class="v" :title="bv.skippedDirs.join('、')">{{ bv.skippedDirs.join('、') }}</span></div>
+            </div>
+          </div>
+
+          <!-- ② 选取范围与参数 -->
+          <div class="vpanel mt12">
+            <div class="vpanel-t" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+              <span><x-ico n="sliders" :s="14"></x-ico> ② 选取范围与参数</span>
+              <span class="row" style="gap:8px;flex-wrap:wrap">
+                <input class="inp" style="max-width:180px" v-model="bv.presetName" placeholder="参数模板名">
+                <button class="btn sm" type="button" @click="bvPresetSave">存为模板</button>
+                <template v-for="p in bv.presets" :key="p.name">
+                  <button class="btn sm" type="button" @click="bvPresetApply(p)">{{ p.name }}</button>
+                  <button class="lnk danger" type="button" @click="bvPresetDel(p)">×</button>
+                </template>
+              </span>
+            </div>
+            <div class="v-attr-row">
+              <div class="vf"><span class="lb hud">集数</span>
+                <x-select v-model="bv.episode" placeholder="全部集数" :options="[{value:'',label:'全部集数'}].concat((bv.episodes||[]).map(ep => ({value:String(ep.ep), label: ep.label + '（' + ep.count + ' 条）'})))"></x-select></div>
+              <div class="vf"><span class="lb hud">选取方式</span>
+                <x-select v-model="bv.mode" placeholder="选取方式" :options="[{value:'range',label:'范围 / 补出编号'},{value:'count',label:'起始编号 + 片段数量'}]"></x-select></div>
+              <div class="vf"><span class="lb hud">视频比例</span>
+                <x-select v-model="bv.ratio" placeholder="视频比例" :options="[{value:'16:9',label:'16:9 横屏'},{value:'9:16',label:'9:16 竖屏'}]"></x-select></div>
+            </div>
+            <template v-if="bv.mode==='range'">
+              <div class="mt12"><span class="lb hud">准备范围（可选，如：01-01 至 01-10，可跨集；留空=当前集数全选）</span>
+                <textarea class="inp" rows="2" v-model="bv.range" placeholder="示例：01-01 至 01-10 或 01-01,01-03"></textarea></div>
+              <div class="mt12"><span class="lb hud">补出编号（可选，逗号或空格分隔，如 02-05,03-01）</span>
+                <textarea class="inp" rows="2" v-model="bv.rework" placeholder="不填则只按范围"></textarea></div>
+            </template>
+            <template v-else>
+              <div class="v-attr-row mt12">
+                <div class="vf"><span class="lb hud">起始编号</span>
+                  <input class="inp" v-model="bv.startNo" placeholder="如 01-01"></div>
+                <div class="vf"><span class="lb hud">片段数量（1–500）</span>
+                  <input class="inp" type="number" min="1" max="500" v-model="bv.count" placeholder="这次要生成多少条"></div>
+              </div>
+            </template>
+            <div class="v-attr-row mt12">
+              <div class="vf"><span class="lb hud">失败自动重试模式</span>
+                <x-select v-model="bv.retryMode" placeholder="重试策略" :options="[{value:'manual',label:'循环重试，手动停止（默认）'},{value:'until_quota',label:'循环重试，额度不足停止'},{value:'until_success',label:'直到首条视频成功'},{value:'limited',label:'限定重试轮数'}]"></x-select>
+                <span class="hint">「循环重试」带退避间隔，不会连续猛烧额度；改文件后重试的失败也会自动跳过。</span></div>
+              <div class="vf" v-if="bv.retryMode==='limited'"><span class="lb hud">最多尝试轮数（含首次）</span>
+                <input class="inp" type="number" min="1" max="100" v-model="bv.maxRounds" placeholder="每条最多改写几轮"></div>
+            </div>
+            <div class="row" style="gap:10px;margin-top:12px;align-items:center;flex-wrap:wrap">
+              <button title="还没有提示词, 先填提示词或选目录" class="btn primary sm" type="button" :disabled="!!bv.busy || !bv.promptCount" @click="bvBuild">{{ bv.busy==='build' ? '生成中…' : '开始准备（生成分镜清单）' }}</button>
+              <span class="vhint" style="margin:0">只读取本机文件并解析，不扣费、不提交生成</span>
+              <span class="vhint" style="margin:0" v-if="bv.counts.ready">本次将提交 {{ bv.counts.ready }} 条视频到豆包队列</span>
+            </div>
+          </div>
+
+          <!-- ③ 分镜清单: 表格化 + 筛选 + 分页 + 勾选(原来 500 张卡片平铺, 没法筛也没法选) -->
+          <div class="vpanel mt12">
+            <div class="vpanel-t" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+              <span><x-ico n="grid" :s="14"></x-ico> ③ 分镜清单
+                <span class="muted" style="font-weight:400;margin-left:6px">共 {{ bv.counts.total }} 张 · 已勾选 {{ bv.selected.length }}</span></span>
+              <span class="row" style="gap:8px;flex-wrap:wrap">
+                <span class="bv-filter">
+                  <button v-for="f in bvFilters" :key="f.value" class="btn" :class="bv.filter===f.value ? 'primary' : ''" type="button" @click="bvFilterPick(f.value)">{{ f.label }}</button>
+                </span>
+                <button class="btn sm" type="button" :disabled="!bv.selected.length" @click="bvMarkSelected">标记勾选为重出</button>
+                <button class="btn sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvExportList">导出清单</button>
+                <button title="现在没有正在跑的批次" class="btn primary sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvStartAll">{{ bv.busy==='all' ? '提交中…' : '批量全部跑' }}</button>
+                <button title="现在没有正在跑的批次" class="btn sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvStop">停止自动重试</button>
+                <button title="现在没有失败的任务可以重试" class="btn sm" type="button" :disabled="!!bv.busy || !bv.counts.error" @click="bvRetryPrepare">重试准备失败卡</button>
+              </span>
+            </div>
+            <div class="vhint">当前批次状态：<b>{{ bvBatchLabel(bv.batch) }}</b><span v-if="bv.batch.stop_reason">（{{ bv.batch.stop_reason }}）</span>
+              · 视频比例 {{ bv.ratio }}
+              · 单条生成点每行右侧「单独跑」；批量生成点右上「批量全部跑」（提交前会再确认一次）</div>
+            <div class="tbl" v-if="bvPageCards.length">
+              <div class="tbl-row tbl-hd" style="grid-template-columns: 34px 84px 96px 58px 56px 1.6fr 132px 130px">
+                <span></span><span>编号</span><span>状态</span><span>时长</span><span>尝试</span><span>提示词摘要</span><span>参考图</span><span class="right-align">操作</span>
+              </div>
+              <template v-for="c in bvPageCards" :key="c.id">
+                <div class="tbl-row" style="grid-template-columns: 34px 84px 96px 58px 56px 1.6fr 132px 130px">
+                  <span class="c"><input type="checkbox" :checked="bv.selected.includes(c.id)" @change="bvToggle(c.id)"></span>
+                  <span class="c strong">{{ c.card_no }}</span>
+                  <span class="c"><span class="chip" :class="bvChip(c)">{{ c.status_text }}</span></span>
+                  <span class="c dim">{{ c.duration }}s</span>
+                  <span class="c dim">{{ c.attempt || 0 }}</span>
+                  <span class="c bv-preview" :title="c.preview">{{ c.preview }}</span>
+                  <span class="c">
+                    <span v-for="r in (c.refs || []).slice(0, 4)" :key="r.index" class="chip sm" :class="r.ok ? 'violet' : 'bad'" :title="r.name || r.asset_id">{{ r.asset_id }}</span>
+                    <span class="muted" style="font-size:11px" v-if="(c.refs || []).length > 4">+{{ c.refs.length - 4 }}</span>
+                  </span>
+                  <span class="c task-actions">
+                    <button v-if="c.status==='done' && c.video_path" class="lnk" @click="revealFile(c.video_path)">打开成片</button>
+                    <button v-if="c.status==='ready' || c.status==='failed'" class="lnk" :disabled="!!bv.busy" @click="bvStart(c.id)">{{ bv.busy===('one-'+c.id) ? '提交中…' : (c.status==='failed' ? '单独重跑' : '单独跑') }}</button>
                   </span>
                 </div>
-                <div class="vhint">1) 选择项目文件夹（默认读取 提示词/ 与 资产图/，自动按编号匹配参考图，原稿不改）→ 2) 点「开始准备」在下方生成分镜清单 → 3) 核对后选择「单独跑」或「批量全部跑」。成片自动保存到 项目/视频/第XX集/XX-XX_V1.mp4。</div>
-                <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
-                  <button class="btn primary sm" type="button" @click="bvPickProject">选择项目文件夹</button>
-                  <button class="btn sm" type="button" @click="bvPickPrompts">选择提示词文件夹</button>
-                  <button class="btn sm" type="button" @click="bvPickAssets">选择资产文件夹</button>
-                  <button class="btn sm" type="button" @click="bvCreateSample">生成示例文件夹</button>
+                <div class="tbl-row bv-err-row" v-if="c.error" style="grid-template-columns: 1fr">
+                  <span class="c err-t">✕ {{ c.error }}</span>
                 </div>
-                <div class="vhint" style="margin-top:8px" v-if="bv.root || bv.promptsDir">
-                  项目目录：<b>{{ bv.root || '（未选择项目根目录）' }}</b><br>
-                  提示词：{{ bv.promptsDir || '未选择' }}（识别 {{ bv.promptCount }} 条）<br>
-                  资产图：{{ bv.assetsDir || '未选择' }}（识别 {{ bv.assetCount }} 个编号资产）
-                  <span v-if="bv.skippedDirs.length">；已跳过目录：{{ bv.skippedDirs.join('、') }}</span>
-                  <span v-if="bv.assetProblems" style="color:var(--bad-t)">；资产异常 {{ bv.assetProblems }} 处</span>
-                </div>
-                <div class="vhint" v-for="(w,i) in bv.warnings" :key="'bvw'+i" style="color:var(--warn-t)">⚠ {{ w }}</div>
-              </div>
+              </template>
+            </div>
+            <div class="tbl-empty" v-else>{{ bv.cards.length ? '本页没有符合条件的卡(换个筛选条件试试)' : '还没有分镜清单：先选择项目文件夹，再点上方「开始准备（生成分镜清单）」。' }}</div>
+            <div class="tbl-foot" v-if="bv.counts.total > bv.pageSize">
+              <button title="已经在第一页了" class="btn sm" :disabled="bv.page <= 1" type="button" @click="bvPageGo(bv.page - 1)">上一页</button>
+              <span class="n">{{ bv.page }} / {{ bvPages }} 页 · 共 {{ bv.counts.total }} 张</span>
+              <button title="已经是最后一页了" class="btn sm" :disabled="bv.page >= bvPages" type="button" @click="bvPageGo(bv.page + 1)">下一页</button>
+              <button class="lnk" type="button" @click="bvToggleAll">全选本页 / 取消</button>
+            </div>
+          </div>
 
-              <div class="vpanel mt12">
-                <div class="vpanel-t"><x-ico n="grid" :s="14"></x-ico> 选取范围与参数</div>
-                <div class="v-attr-row">
-                  <div class="vf"><span class="lb hud">集数</span>
-                    <x-select v-model="bv.episode" placeholder="全部集数" :options="[{value:'',label:'全部集数'}].concat((bv.episodes||[]).map(ep => ({value:String(ep.ep), label: ep.label + '（' + ep.count + ' 条）'})))"></x-select></div>
-                  <div class="vf"><span class="lb hud">选取方式</span>
-                    <x-select v-model="bv.mode" placeholder="选取方式" :options="[{value:'range',label:'范围 / 补出编号'},{value:'count',label:'起始编号 + 片段数量'}]"></x-select></div>
-                  <div class="vf"><span class="lb hud">视频比例</span>
-                    <x-select v-model="bv.ratio" placeholder="视频比例" :options="[{value:'16:9',label:'16:9 横屏'},{value:'9:16',label:'9:16 竖屏'}]"></x-select></div>
-                </div>
-                <template v-if="bv.mode==='range'">
-                  <div class="mt12"><span class="lb hud">准备范围（可选，如：01-01 至 01-10，可跨集；留空=当前集数全选）</span>
-                    <textarea class="inp" rows="2" v-model="bv.range" placeholder="示例：01-01 至 01-10 或 01-01,01-03"></textarea></div>
-                  <div class="mt12"><span class="lb hud">补出编号（可选，逗号或空格分隔，如 02-05,03-01）</span>
-                    <textarea class="inp" rows="2" v-model="bv.rework" placeholder="不填则只按范围"></textarea></div>
-                </template>
-                <template v-else>
-                  <div class="v-attr-row mt12">
-                    <div class="vf"><span class="lb hud">起始编号</span>
-                      <input class="inp" v-model="bv.startNo" placeholder="如 01-01"></div>
-                    <div class="vf"><span class="lb hud">片段数量（1–500）</span>
-                      <input class="inp" type="number" min="1" max="500" v-model="bv.count" placeholder="这次要生成多少条"></div>
-                  </div>
-                </template>
-                <div class="v-attr-row mt12">
-                  <div class="vf"><span class="lb hud">失败自动重试模式</span>
-                    <x-select v-model="bv.retryMode" placeholder="重试策略" :options="[{value:'manual',label:'无限循环，手动停止（默认）'},{value:'until_quota',label:'无限重试，额度不足停止'},{value:'until_success',label:'直到首条视频成功'},{value:'limited',label:'限定重试轮数'}]"></x-select></div>
-                  <div class="vf" v-if="bv.retryMode==='limited'"><span class="lb hud">最多尝试轮数（含首次）</span>
-                    <input class="inp" type="number" min="1" max="100" v-model="bv.maxRounds" placeholder="每条最多改写几轮"></div>
-                </div>
-                <div class="row" style="gap:8px;margin-top:12px;align-items:center">
-                  <button title="还没有提示词, 先填提示词或选目录" class="btn primary sm" type="button" :disabled="!!bv.busy || !bv.promptCount" @click="bvBuild">{{ bv.busy==='build' ? '生成中…' : '开始准备（生成分镜清单）' }}</button>
-                  <span class="vhint" style="margin:0">只读取本机文件并解析，不扣费、不提交生成</span>
-                </div>
-                <div class="vhint" v-if="bv.notice" style="color:var(--text2)">{{ bv.notice }}</div>
-              </div>
-
-              <div class="vpanel mt12">
-                <div class="vpanel-t" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-                  <span><x-ico n="layers" :s="14"></x-ico> 分镜清单
-                    <span class="muted" style="font-weight:400;margin-left:6px">共 {{ bv.counts.total }} 张 · 待提交 {{ bv.counts.ready }} · 失败 {{ bv.counts.failed }} · 排队/生成中 {{ bv.counts.queued + bv.counts.running }} · 成功 {{ bv.counts.done }} · 准备失败 {{ bv.counts.error }}</span></span>
-                  <span class="row" style="gap:8px;flex-wrap:wrap">
-                    <button title="现在没有正在跑的批次" class="btn primary sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvStart()">{{ bv.busy==='all' ? '提交中…' : '批量全部跑' }}</button>
-                    <button title="现在没有正在跑的批次" class="btn sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvStop">停止自动重试</button>
-                    <button title="现在没有失败的任务可以重试" class="btn sm" type="button" :disabled="!!bv.busy || !bv.counts.error" @click="bvRetryPrepare">重试准备失败卡</button>
-                  </span>
-                </div>
-                <div class="vhint">当前批次状态：<b>{{ bvBatchLabel(bv.batch) }}</b><span v-if="bv.batch.stop_reason">（{{ bv.batch.stop_reason }}）</span>
-                  · 视频比例 {{ bv.ratio }}
-                  · 单条生成点每张卡右侧「单独跑」；批量生成点右上「批量全部跑」</div>
-                <div v-if="!bv.cards.length" class="tbl-empty" style="margin-top:8px">还没有分镜清单：先选择项目文件夹，再点上方「开始准备（生成分镜清单）」。</div>
-                <div v-for="c in bv.cards" :key="c.id" style="border:1px solid var(--line, rgba(120,140,180,.18));border-radius:10px;padding:10px 12px;margin-top:8px">
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                    <b style="font-size:13.5px">{{ c.card_no }}</b>
-                    <span class="chip" :class="bvChip(c)">{{ c.status_text }}</span>
-                    <span class="muted" style="font-size:12px">时长 {{ c.duration }}s</span>
-                    <span class="muted" style="font-size:12px" v-if="c.attempt">已尝试 {{ c.attempt }} 次</span>
-                    <span class="muted" style="font-size:12px" v-if="c.task_id">任务 #{{ c.task_id }}</span>
-                    <span class="muted" style="font-size:12px" v-if="c.progress">· {{ c.progress }}</span>
-                    <span style="flex:1"></span>
-                    <button title="上一个操作还在进行中, 等它完成再点" class="btn sm" type="button"
-                            v-if="c.status==='ready' || c.status==='failed'"
-                            :disabled="!!bv.busy" @click="bvStart(c.id)">{{ bv.busy===('one-'+c.id) ? '提交中…' : (c.status==='failed' ? '单独重跑' : '单独跑') }}</button>
-                  </div>
-                  <div class="vhint" style="margin-top:6px;white-space:pre-wrap">{{ c.preview }}</div>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px" v-if="c.refs && c.refs.length">
-                    <span v-for="r in c.refs" :key="r.index" class="chip" :class="r.ok ? 'info' : 'bad'" style="font-size:11.5px" :title="r.name || r.asset_id">图片{{ r.index }}：{{ r.asset_id }}{{ r.desc ? '｜' + r.desc : '' }}{{ r.ok ? '' : '（缺失/异常）' }}</span>
-                  </div>
-                  <div class="vhint" v-if="c.error" style="color:var(--bad-t);margin-top:6px">✕ {{ c.error }}</div>
-                  <div class="vhint" v-if="c.video_path" style="margin-top:6px">成片：<span role="button" style="cursor:pointer;color:#7fdcff;word-break:break-all" @click="revealFile(c.video_path)" :title="'点击在资源管理器中定位: ' + c.video_path">{{ c.video_path }}</span></div>
+          <!-- ④ 项目进度清单(默认折叠: 原来 4 个大文本框并排占满屏, 且复制按钮贴错) -->
+          <div class="vpanel mt12">
+            <div class="vpanel-t" style="display:flex;align-items:center;gap:8px;cursor:pointer" @click="bv.progOpen = !bv.progOpen">
+              <x-ico n="receipt" :s="14"></x-ico> ④ 项目进度清单
+              <span class="muted" style="font-weight:400;margin-left:4px">未成功 / 待重出 / 本轮未成功（写入项目根目录，跨账号继承）</span>
+              <span style="flex:1"></span>
+              <span class="chip sm">{{ bv.progOpen ? '收起' : '展开' }}</span>
+            </div>
+            <template v-if="bv.progOpen">
+              <div class="bv-list">
+                <div class="bv-list-row" v-for="L in bvLists" :key="L.k">
+                  <span class="k">{{ L.t }} <button class="lnk" type="button" @click="bvCopy(L.v)">复制</button></span>
+                  <span class="v">{{ L.v || '（空）' }}</span>
                 </div>
               </div>
-
-              <div class="vpanel mt12">
-                <div class="vpanel-t"><x-ico n="receipt" :s="14"></x-ico> 项目进度清单（写入项目根目录，跨账号继承）</div>
-                <div class="v-attr-row">
-                  <div class="vf wide"><span class="lb hud">未成功编号（项目累计） <button class="lnk" type="button" @click="bvCopy(bv.pendingAll)">复制</button></span>
-                    <textarea class="inp" rows="2" readonly :value="bv.pendingAll" placeholder="（空）"></textarea></div>
-                  <div class="vf wide"><span class="lb hud">待重出合并编号 <button class="lnk" type="button" @click="bvCopy(bv.pendingMerge)">复制</button></span>
-                    <textarea class="inp" rows="2" readonly :value="bv.pendingMerge" placeholder="（空）"></textarea></div>
-                </div>
-                <div class="v-attr-row mt12">
-                  <div class="vf wide"><span class="lb hud">已标记重出编号 <button class="lnk" type="button" @click="bvCopy(bv.reworkList)">复制</button></span>
-                    <textarea class="inp" rows="2" readonly :value="bv.reworkList" placeholder="（空 · 在下面填编号点「标记重出」后出现）"></textarea></div>
-                  <div class="vf wide"><span class="lb hud">本轮未成功编号 <button class="lnk" type="button" @click="bvCopy(bv.pendingRound)">复制</button></span>
-                    <textarea class="inp" rows="2" readonly :value="bv.pendingRound" placeholder="（空）"></textarea></div>
-                </div>
-                <div class="mt12"><span class="lb hud">不合格编号（仅你明确指出的，逗号分隔，如 01-03,02-01）</span>
-                  <textarea class="inp" rows="2" v-model="bv.rejectInput" placeholder="点击标记重出后写入项目根目录 重出视频编号.txt；该编号新成片成功后自动移除"></textarea></div>
-                <div class="row" style="gap:8px;margin-top:8px">
-                  <button class="btn sm" type="button" @click="bvMarkRework">标记重出</button>
-                </div>
-                <div class="vhint" style="margin-top:8px">同时写出：视频生成进度.json、本轮视频进度.json、未成功视频编号.txt、本轮未成功视频编号.txt、重出视频编号.txt、待重出合并编号.txt、.海枫视频进度/</div>
+              <div class="mt12"><span class="lb hud">不合格编号（仅你明确指出的，逗号分隔，如 01-03,02-01）</span>
+                <textarea class="inp" rows="2" v-model="bv.rejectInput" placeholder="点击标记重出后写入项目根目录 重出视频编号.txt；该编号新成片成功后自动移除"></textarea></div>
+              <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+                <button class="btn sm" type="button" @click="bvMarkRework">标记重出</button>
+                <button class="btn sm" type="button" @click="bvCopy(bvAllListsText)">复制全部清单</button>
               </div>
-
+              <div class="vhint" style="margin-top:8px">同时写出：视频生成进度.json、本轮视频进度.json、未成功视频编号.txt、本轮未成功视频编号.txt、重出视频编号.txt、待重出合并编号.txt、.海枫视频进度/</div>
+            </template>
+          </div>
               <x-modal v-model="bv.tutOpen" width="720" top-vh="6">
                 <template #title><span class="grad-text" style="font-size:16px;font-weight:900">豆包批量视频 · 使用教程</span></template>
                                 <div style="max-height:62vh;overflow:auto;font-size:13px;line-height:1.9;color:var(--text2)">
@@ -3163,7 +3313,6 @@
                 <template #footer><button class="btn primary" type="button" @click="bv.tutOpen=false">我知道了</button></template>
               </x-modal>
         </div>
-
         <div v-else-if="page==='remake'" class="page">
           <!-- 隐藏截帧 video: 离屏定位(不能 display:none, 否则部分帧不可绘制), 源=本站直链保证 canvas 不被污染 -->
           <video id="rkxVideo" crossorigin="anonymous" muted preload="auto"
@@ -6004,66 +6153,64 @@
         <!-- ═══ 短剧向导(2026-11-25, 竞品带货/探店短剧 3 步向导同源移植): dsd/tds 共用一套状态 ═══ -->
         <div v-else-if="page==='dsd' || page==='tds'" class="page">
 
-          <!-- 2026-12-22(第十二批): 定位说明 ——
-               这个向导是给"只有商品图/店铺图、还没写剧本"的人用的。
-               已经写好剧本的客户走「剧本分镜」更快更省(免费拆镜), 别被这个 3 步绕一圈。 -->
+          <!-- 2026-12-24(第四十八批): 带货/探店向导页重写 ——
+               原来: 步骤 1 摆 4 个功能重叠的入口, 步骤 3 是 7 列密表格, 业务切换藏在导航里。
+               现在: 页头一键切换带货⇄探店, 三步条可点, 第 1 步按业务切字段, 第 3 步改成分镜卡片流。 -->
           <div class="dsd-where">
             <span class="dw-tag">什么时候用这里</span>
             <span class="dw-txt">只有商品图 / 店铺图, 还没写剧本 —— 这里 3 步直接给你出分镜和成片。</span>
             <span class="dw-sub">已经写好剧本了?</span>
             <button class="lnk" @click="goPage('sb')">直接去「③ 单集工作台」(免费拆镜)</button>
           </div>
-          <!-- 2026-12-22(第十批 短剧向导页重整): 顶部改成「结论条 + 三步条」。
-               原来副标题写 4 段、步骤条写 3 步, 互相矛盾; 第 1 步又摆 4 个功能重叠的入口。
-               现在: 一句话说清现在该做什么 + 这步扣多少, 三步都能点回去, 每步标计费。 -->
+
           <div class="panel panel-pad mb12">
             <div class="panel-hd"><span class="t">{{ dsdKindCn() }}</span>
               <span class="sub">{{ dsd.kind==='tds' ? '拍店铺环境 / 菜品图 → 提炼卖点 → 生成探店分镜 → 成片' : '拍商品图 → 提炼卖点 → 生成带货分镜 → 成片' }}</span>
               <span class="right">
-                <span class="chip"><span class="d"></span>手动走 2 环: 识别卖点免费, 生成分镜扣 1 次算力({{ dsdFee() }})</span>
-                <span class="chip ok"><span class="d"></span>上传 / 手填 / 手编全免费</span>
+                <span class="dsd-kindseg">
+                  <button :class="{on: dsd.kind==='dsd'}" @click="dsdAskSwitch('dsd')">带货短剧</button>
+                  <button :class="{on: dsd.kind==='tds'}" @click="dsdAskSwitch('tds')">探店短剧</button>
+                </span>
               </span>
             </div>
             <div class="dsd-now">
               <div class="dsd-now-hd">
                 <span class="dsd-now-tag">现在该做</span>
-                <span class="dsd-now-no">第 {{ dsdNow().no }} / 3 步</span>
-                <span class="dsd-now-tt">{{ dsdNow().title }}</span>
-                <!-- 2026-12-22(第十三批): 结论条补一个直达按钮 —— 原来只写"现在该做什么",
-                     按钮还得自己往下找, 与另外 4 页的结论条口径不一致。 -->
+                <span class="dsd-now-no">第 {{ dsdNow.no }} / 3 步</span>
+                <span class="dsd-now-tt">{{ dsdNow.title }}</span>
                 <span class="spacer"></span>
-                <button class="btn primary sm" v-if="dsdNow().actText" @click="dsdNow().act()">{{ dsdNow().actText }}</button>
+                <button class="btn primary sm" v-if="dsdNow.actText" :disabled="dsdBusy()" @click="dsdNow.act()">{{ dsdNow.actText }}</button>
               </div>
-              <div class="dsd-now-ds">{{ dsdNow().tip }}</div>
-              <div class="dsd-now-fee">{{ dsdNow().fee }}</div>
+              <div class="dsd-now-ds">{{ dsdNow.tip }}</div>
+              <div class="dsd-now-fee">{{ dsdNow.fee }}</div>
             </div>
             <div class="sb-flow">
               <div class="sb-step" :class="{on: dsd.step===1}" style="cursor:pointer" @click="dsdGoStep(1)">
                 <span class="no">1</span>
-                <div><div class="tt">定内容<span class="fee free">免费</span></div><div class="dd">传商品/店铺图(≤5张) · AI 提炼卖点</div></div>
+                <div><div class="tt">商品 / 店铺信息<span class="fee free">免费</span></div><div class="dd">传图(≤5张) · 填名称价格地址 · 提炼卖点</div></div>
               </div>
               <span class="sb-arrow">→</span>
               <div class="sb-step" :class="{on: dsd.step===2}" style="cursor:pointer" @click="dsdGoStep(2)">
                 <span class="no">2</span>
-                <div><div class="tt">AI 分镜<span class="fee pow">扣算力</span></div><div class="dd">叙事模式 + 成片时长 → 逐镜脚本</div></div>
+                <div><div class="tt">AI 分镜<span class="fee pow">扣算力</span></div><div class="dd">卖点 + 叙事模式 + 成片时长 → 逐镜脚本</div></div>
               </div>
               <span class="sb-arrow">→</span>
               <div class="sb-step" :class="{on: dsd.step===3}" style="cursor:pointer" @click="dsdGoStep(3)">
                 <span class="no">3</span>
-                <div><div class="tt">出片<span class="fee free">手编免费</span></div><div class="dd">落「③ 单集工作台」(免费) 或 逐镜发布(按引擎计费)</div></div>
+                <div><div class="tt">出片<span class="fee free">手编免费</span></div><div class="dd">逐镜卡片编辑 → 落「③ 单集工作台」或逐镜发布</div></div>
               </div>
             </div>
             <div class="vhint" style="margin-top:8px">全站统一主线: <b>定内容 → 拆分镜 → 配素材 → 逐镜出片 → 导出成片</b>。本向导走完前三步, 后两步在「短剧/漫剧制作 → ③ 单集工作台」里接着做。</div>
             <div class="vhint" style="margin-top:6px">
               点任意一步都能回那一步, <b>已经生成的分镜不会丢</b> —— 回第 2 步不用重新生成, 也就不会重复扣算力。<br>
-              <b>全片比例统一 9:16 竖屏</b> —— 每一镜都按这个比例生成, 不会出现一镜竖屏一镜横屏; 落「③ 单集工作台」后也能在作品头看到同一个比例。
+              <b>全片比例统一 9:16 竖屏</b> —— 每一镜都按这个比例生成, 不会出现一镜竖屏一镜横屏。
             </div>
           </div>
 
-          <!-- ═══ 第 1 步: 图片上传 + AI 识别卖点 ═══ -->
+          <!-- ═══ 第 1 步: 商品 / 店铺信息 + 卖点提炼 ═══ -->
           <template v-if="dsd.step===1">
             <div class="vpanel">
-              <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>商品 / 店铺图(1-5 张 · 第一张为主图)</div>
+              <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>① {{ dsd.kind==='tds' ? '店铺 / 菜品图' : '商品图' }}(1-5 张 · 第一张为主图)</div>
               <div class="ref-col">
                 <div class="ref-strip">
                   <div class="ref-item" v-for="(it, i) in dsd.images" :key="it.path">
@@ -6078,16 +6225,34 @@
                 </div>
               </div>
               <div class="vhint">PNG / JPG / WebP · 支持一次多选 · {{ dsd.kind==='tds' ? '探店传店铺环境 / 菜品图' : '带货传商品图' }}。</div>
-              <!-- 2026-12-22(第十批): 补充线索并进上传面板 —— 原来第 1 步摆了 4 个功能重叠的面板
-                   (上传 / 一键直出 / 卖点提炼 / 跳过识别), 客户不知道该走哪条。
-                   现在只留一条主线: 提炼卖点(AI 或 手填, 二选一)。 -->
+
+              <!-- 新增(第四十八批): 商品卡 / 店铺卡 —— 名称、价格、地址会一起交给 AI 写进脚本 -->
+              <div class="dsd-fields">
+                <template v-if="dsd.kind==='tds'">
+                  <div class="vf"><span class="lb">店铺名</span>
+                    <input class="inp" v-model="dsd.shopName" maxlength="40" placeholder="如: 老字号铜锅涮肉"></div>
+                  <div class="vf"><span class="lb">地址 / 商圈</span>
+                    <input class="inp" v-model="dsd.shopAddr" maxlength="60" placeholder="如: 鼓楼东大街 12 号"></div>
+                  <div class="vf"><span class="lb">人均消费</span>
+                    <input class="inp" v-model="dsd.priceAnchor" maxlength="20" placeholder="如: 人均 88 元"></div>
+                </template>
+                <template v-else>
+                  <div class="vf"><span class="lb">商品名</span>
+                    <input class="inp" v-model="dsd.shopName" maxlength="40" placeholder="如: 316 不锈钢保温杯"></div>
+                  <div class="vf"><span class="lb">价格锚点</span>
+                    <input class="inp" v-model="dsd.priceAnchor" maxlength="20" placeholder="如: 到手价 59 元"></div>
+                  <div class="vf"><span class="lb">商品链接 <span class="opt">(选填)</span></span>
+                    <input class="inp" v-model="dsd.shopLink" maxlength="200" placeholder="粘贴链接; 只作参考, 不会自动抓取"></div>
+                </template>
+              </div>
               <div class="vrow" style="margin-top:12px">
                 <div class="vf wide">
-                  <span class="lb">补充线索 <span class="opt">(选填, 商品名/店铺名/类目等, 让卖点更准)</span></span>
+                  <span class="lb">补充线索 <span class="opt">(选填, 让卖点更准)</span></span>
                   <input class="inp" v-model="dsd.hint" maxlength="100"
-                         :placeholder="dsd.kind==='tds' ? '如: 老字号火锅店 / 商圈位置 / 人均消费' : '如: 保温杯 / 户外露营 / 目标人群'">
+                         :placeholder="dsd.kind==='tds' ? '如: 老字号 / 商圈位置 / 本地人常去' : '如: 户外露营 / 目标人群 / 使用场景'">
                 </div>
               </div>
+              <div class="vhint">上面填的名称 / 价格 / 地址会一起交给 AI(第 2 步生成脚本时用上), 也会写进「补充线索」兜底。</div>
             </div>
 
             <!-- 主线: 提炼卖点 -->
@@ -6102,13 +6267,12 @@
                     <span v-if="dsd.pointsBusy" class="spin"></span><x-ico v-else n="zap" :s="15"></x-ico>{{ dsd.pointsBusy ? '识别中…' : 'AI 识别卖点' }}
                     <span v-if="!dsd.pointsBusy" class="btn-fee fee-free lg">免费</span>
                   </button>
-                  <button class="btn" :disabled="dsd.pointsBusy" @click="dsd.step=2" title="自己写卖点, 免费, 直接去第 2 步">手填卖点 →</button>
+                  <button class="btn" :disabled="dsd.pointsBusy" @click="dsdGoStep(2)" title="自己写卖点, 免费, 直接去第 2 步">手填卖点 →</button>
                 </div>
               </div>
-              <div class="fee-hint">「AI 识别卖点」<b>免费</b>(只调云端识别模型, 服务端不扣算力); <b>上传图片与手填卖点也都免费</b>。真正扣算力的是第 2 步的「AI 分镜」({{ dsdFee() }}, 失败自动退)。</div>
+              <div class="fee-hint">「AI 识别卖点」<b>免费</b>; <b>上传图片与手填卖点也都免费</b>。真正扣算力的是第 2 步的「AI 分镜」({{ dsdFee() }}, 失败自动退)。</div>
             </div>
 
-            <!-- 一键直出收进折叠区: 原来顶在最上面还标「推荐」, 其实是最不可控、最贵的一条路 -->
             <details class="dsd-fold">
               <summary class="dsd-fold-hd">
                 <span class="dsd-fold-t">全自动: 一键直出</span>
@@ -6117,32 +6281,24 @@
               </summary>
               <div class="dsd-fold-bd">
                 <div class="vrow">
-                  <div class="vf wide">
-                    <span class="lb">上传图后点这里, 全自动跑完: AI 识别卖点 → 生成分镜 → 弹发布选择。</span>
-                  </div>
+                  <div class="vf wide"><span class="lb">上传图后点这里, 全自动跑完: AI 识别卖点 → 生成分镜 → 弹发布选择。</span></div>
                   <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end">
-                    <button title="上一个操作还在进行中, 等它完成再点" class="btn orch" :disabled="dsd.autoBusy || dsd.pointsBusy || dsd.genBusy || !dsd.images.length"
-                            @click="dsdOneShot">
+                    <button title="上一个操作还在进行中, 等它完成再点" class="btn orch" :disabled="dsd.autoBusy || dsd.pointsBusy || dsd.genBusy || !dsd.images.length" @click="dsdOneShot">
                       <span v-if="dsd.autoBusy" class="spin"></span><x-ico v-else n="sparkles" :s="15"></x-ico>{{ dsd.autoBusy ? '自动生成中…' : '一键直出' }}
                       <span v-if="!dsd.autoBusy" class="btn-fee fee-pow lg">{{ dsdOneShotFee() }}</span>
                     </button>
                   </div>
                 </div>
-                <div class="fee-hint"><b>一键直出 = 识别卖点(免费) + 生成分镜(扣 1 次算力) + 逐镜发布(按所选引擎计费)</b>(发布的确切金额在确认弹窗里会写清)。<br>
-                  全程约 1~2 分钟, 期间请勿重复点击(重复点击会重复扣算力)。</div>
+                <div class="fee-hint"><b>一键直出 = 识别卖点(免费) + 生成分镜(扣 1 次算力) + 逐镜发布(按所选引擎计费)</b>(确切金额在确认弹窗里写清)。<br>全程约 1~2 分钟, 期间请勿重复点击(重复点击会重复扣算力)。</div>
               </div>
             </details>
           </template>
 
-          <!-- ═══ 第 2 步: 卖点 + 叙事模式 + 时长 → AI 分镜 ═══ -->
+          <!-- ═══ 第 2 步: 卖点 + 叙事模式 + 规格 → AI 分镜 ═══ -->
           <template v-else-if="dsd.step===2">
-            <!-- 2026-12-22(第十批): 已经生成过分镜时, 顶部给一条「返回分镜编辑」——
-                 原来回第 2 步后想回第 3 步只能重新生成(再扣 1 次算力, 还会覆盖手编的内容)。 -->
             <div class="vpanel" v-if="dsd.shots.length" style="margin-bottom:14px; border-color:rgba(0,229,192,.45)">
               <div class="vrow">
-                <div class="vf wide">
-                  <span class="lb">已经生成过 {{ dsd.shots.length }} 镜 —— 改完参数可以不重新生成, 直接回分镜编辑。</span>
-                </div>
+                <div class="vf wide"><span class="lb">已经生成过 {{ dsd.shots.length }} 镜 —— 改完参数可以不重新生成, 直接回分镜编辑。</span></div>
                 <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end">
                   <button class="btn" @click="dsdGoStep(3)"><x-ico n="undo" :s="14"></x-ico>返回分镜编辑(不重新生成)</button>
                 </div>
@@ -6156,16 +6312,14 @@
                 <span class="dim" style="font-size:11px; align-self:center">快捷句式:</span>
                 <button class="chip" v-for="t in dsdPointTpls()" :key="t" @click="dsdAddPoint(t)" :title="'追加一行: ' + t">{{ t }}</button>
               </div>
-              <div class="vhint">← <button class="lnk" @click="dsdGoStep(1)">回上一步重新识图</button> · 卖点写得越具体, 分镜越有画面感。</div>
+              <div class="vhint">← <button class="lnk" @click="dsdGoStep(1)">回上一步重新识图</button> · 卖点写得越具体, 分镜越有画面感 · 最多 800 字。</div>
             </div>
             <div class="vpanel" style="margin-top:14px">
               <div class="vpanel-t"><x-ico n="wand" :s="14"></x-ico>叙事模式(必选一种)</div>
               <div class="dsd-modes">
                 <button class="dsd-mode" v-for="m in dsdModeList()" :key="m.value"
                         :class="{on: dsd.mode===m.value}" @click="dsdModePick(m)">
-                  <div class="tt">{{ m.label }}<span class="rec-tag" v-if="m.value===dsdModeRec() && dsd.mode!==m.value"
-                       title="根据卖点关键词智能推荐">推荐</span><span class="mem-tag" v-if="dsd.prefMode===m.value"
-                       title="你上次用的就是这个">上次用的</span></div>
+                  <div class="tt">{{ m.label }}<span class="rec-tag" v-if="m.value===dsdModeRec() && dsd.mode!==m.value" title="根据卖点关键词智能推荐">推荐</span><span class="mem-tag" v-if="dsd.prefMode===m.value" title="你上次用的就是这个">上次用的</span></div>
                   <div class="dd">{{ m.desc }}</div>
                 </button>
               </div>
@@ -6194,8 +6348,7 @@
               <div class="vhint">当前时长 {{ dsdDurCn(dsd.duration) }} → 约生成 {{ dsdDurShots(dsd.duration) }} 镜, 每镜含画面描述 + 口播台词 + 景别/情绪。</div>
               <div class="vrow" style="margin-top:12px">
                 <button class="btn" @click="dsdGoStep(1)"><x-ico n="undo" :s="14"></x-ico>上一步</button>
-                <button class="btn" :disabled="dsd.genBusy || !dsd.points.trim() || !dsd.mode"
-                        @click="dsdGenerate(true)"
+                <button class="btn" :disabled="dsd.genBusy || !dsd.points.trim() || !dsd.mode" @click="dsdGenerate(true)"
                         title="带轮换变化指令重新生成, 避免每次脚本雷同(重新生成会再扣一次算力)">
                   <x-ico n="redo" :s="14"></x-ico>换个创意
                 </button>
@@ -6204,7 +6357,6 @@
                   <span v-if="!dsd.genBusy" class="btn-fee fee-pow lg">{{ dsdFeeBadge() }}</span>
                 </button>
               </div>
-              <!-- 2026-12-22(第十批): 计费说明常驻(原来只在 toast 里闪一下, 客户点之前看不到) -->
               <div class="fee-hint" style="margin-top:8px">
                 <b>「AI 分镜」扣 1 次算力({{ dsdFee() }})</b>, 失败自动退一次;
                 若 AI 这次没写出分镜, 会自动换个创意再试一次, <b>这种情况可能扣 2 次</b>;
@@ -6213,17 +6365,24 @@
             </div>
           </template>
 
-          <!-- ═══ 第 3 步: 分镜手编 + 一键应用 ═══ -->
+          <!-- ═══ 第 3 步: 分镜卡片流 + 应用 ═══ -->
           <template v-else-if="dsd.step===3">
             <div class="panel panel-pad mb12">
               <div class="panel-hd"><span class="t">分镜脚本 · 共 {{ dsd.shots.length }} 镜 / 约 {{ dsdTotalSeconds() }} 秒</span>
                 <span class="sub">所有字段可直接改, 删镜加镜随意, 改完再应用</span>
                 <span class="right">
-                  <button class="btn sm" @click="dsdBalanceSecs" title="按成片目标时长({{ dsdDurCn(dsd.duration) }})把秒数均衡摊到每镜(4~15秒)">均衡秒数</button>
+                  <button class="btn sm" @click="dsdBalanceSecs" title="按成片目标时长({{ dsdDurCn(dsd.duration) }})把秒数均衡摊到每镜">均衡秒数</button>
                   <button class="btn sm" @click="dsdAddShot"><x-ico n="plus" :s="13"></x-ico>加一镜</button>
+                  <button class="btn sm" @click="dsdExportCsv"><x-ico n="download" :s="13"></x-ico>导出分镜表</button>
+                  <button class="btn sm" @click="dsdCopyVo"><x-ico n="copy" :s="13"></x-ico>复制全部台词</button>
                   <button class="btn sm ghost" @click="dsdGoStep(2)" title="回第 2 步改参数 —— 已生成的分镜会留着, 不用重新生成"><x-ico n="undo" :s="13"></x-ico>回分镜设置</button>
                   <button class="btn sm ghost danger" @click="dsdResetAsk">重新开始</button>
                 </span>
+              </div>
+              <div class="dsd-vostat">
+                <span>口播台词 <b>{{ dsdVoStat().chars }}</b> 字 / <b>{{ dsdVoStat().lines }}</b> 句</span>
+                <span>有台词的镜头 <b>{{ dsdVoStat().shots }}</b> / {{ dsd.shots.length }}</span>
+                <label class="lnk" style="cursor:pointer"><input type="checkbox" v-model="dsd.previewOn"> 显示每镜实际提示词</label>
               </div>
             </div>
             <div class="panel panel-pad mb12 dsd-shots">
@@ -6233,21 +6392,28 @@
                   <input class="inp" v-model="dsd.title" maxlength="60" :placeholder="dsdTitlePh()">
                 </div>
               </div>
-              <div class="tbl" style="margin-top:10px">
-                <div class="tbl-row tbl-hd" style="grid-template-columns: 40px 62px 84px 1fr 1fr 78px 44px">
-                  <span>#</span><span>秒数</span><span>景别</span><span>画面描述</span><span>口播台词</span><span>情绪</span><span style="text-align:right">操作</span>
-                </div>
-                <div v-for="(s, i) in dsd.shots" :key="i" class="tbl-row" style="grid-template-columns: 40px 62px 84px 1fr 1fr 78px 44px">
-                  <span class="c dim mono">{{ i + 1 }}</span>
-                  <span class="c"><input class="inp" type="number" min="4" max="15" @change="dsdClampSec(s)" v-model.number="s.seconds" title="豆包 4~15 秒; H3 固定 15 秒忽略此值"></span>
-                  <span class="c"><input class="inp" v-model="s.size" placeholder="中景"></span>
-                  <span class="c"><textarea class="inp" rows="2" v-model="s.scene" placeholder="画面里发生什么"></textarea></span>
-                  <span class="c"><textarea class="inp" rows="2" v-model="s.voiceover" placeholder="口播/台词(可空)"></textarea></span>
-                  <span class="c"><input class="inp" v-model="s.emotion" placeholder="兴奋"></span>
-                  <span class="c acts"><button class="lnk danger" @click="dsdDelShot(i)">删除</button></span>
+              <div class="dsd-shotgrid" v-if="dsd.shots.length">
+                <div class="dsd-shotcard" v-for="(s, i) in dsd.shots" :key="i">
+                  <div class="sc-hd">
+                    <span class="sc-no">第 {{ i + 1 }} 镜</span>
+                    <input class="inp sc-sec" type="number" min="4" max="15" v-model.number="s.seconds" @change="dsdClampSec(s)" title="豆包引擎 4~15 秒; 落库也会钳到这个区间">
+                    <input class="inp sc-size" v-model="s.size" placeholder="景别">
+                    <input class="inp sc-emo" v-model="s.emotion" placeholder="情绪">
+                    <span style="flex:1"></span>
+                    <button class="lnk danger" @click="dsdDelShot(i)">删除</button>
+                  </div>
+                  <div class="sc-row">
+                    <span class="lb">画面描述</span>
+                    <textarea class="inp" rows="3" v-model="s.scene" placeholder="画面里发生什么"></textarea>
+                  </div>
+                  <div class="sc-row">
+                    <span class="lb">口播台词</span>
+                    <textarea class="inp" rows="2" v-model="s.voiceover" placeholder="这一镜说什么(可空)"></textarea>
+                  </div>
+                  <div class="sc-pv" v-if="dsd.previewOn">实际提示词: {{ dsdShotPrompt(s) }}</div>
                 </div>
               </div>
-              <div class="tbl-empty" v-if="!dsd.shots.length">还没有分镜, 回分镜设置重新生成, 或点右上角「加一镜」手动写。</div>
+              <div class="tbl-empty" v-else>还没有分镜, 回分镜设置重新生成, 或点右上角「加一镜」手动写。</div>
             </div>
             <div class="panel panel-pad">
               <div class="panel-hd"><span class="t">应用方式(二选一)</span>
@@ -6262,14 +6428,13 @@
                 </button>
               </div>
               <div class="vhint" style="margin-top:10px">
-                「保存到单集工作台」= 落库到单集工作台, 后续逐镜生成 / 一键成片 / 剪映导出全流程可用(推荐, 这一步不扣算力);
+                「保存到单集工作台」= 落库到单集工作台, 后续逐镜生成 / 一键成片 / 剪映导出全流程可用(推荐, <b>这一步不扣算力</b>);
                 「逐镜发布」= 每镜一条独立视频任务, 选豆包(占账号额度)或 Minimax-H3(按次计费 {{ powerPriceKnown('ai_h3') ? powerPrice('ai_h3') : '见个人中心' }} 算力/镜),
                 云端模型族(Seedance / HappyWan / PixVerse)按秒计费, 出片自动下载到本机 —— <b>实际引擎与金额都在确认弹窗里写清楚</b>。
               </div>
             </div>
           </template>
         </div>
-
         <div v-else-if="page==='vtpl'" class="page">
           <div class="panel panel-pad mb12">
             <div class="panel-hd"><span class="t">视频模板库</span>
@@ -6859,32 +7024,38 @@
               <span class="right"><button class="lnk" @click="tsJobs"><x-ico n="refresh" :s="13"></x-ico>刷新</button></span>
             </div>
             <div class="tbl" v-if="ts.jobs.length">
-              <div class="tbl-row tbl-hd" style="grid-template-columns: 1.5fr 92px 96px 1.6fr 96px 130px 140px">
-                <span>源文件</span><span>类型</span><span>状态</span><span>进度 / 结果</span><span>大小</span><span>时间</span><span class="right-align">操作</span>
+              <div class="tbl-row tbl-hd" style="grid-template-columns: 1.4fr 92px 92px 1.5fr 96px 120px 170px">
+                <span>源文件</span><span>功能</span><span>状态</span><span>进度 / 结果</span><span>大小</span><span>时间</span><span class="right-align">操作</span>
               </div>
-              <div v-for="j in ts.jobs" :key="j.id" class="tbl-row" style="grid-template-columns: 1.5fr 92px 96px 1.6fr 96px 130px 140px">
-                <span class="c strong" :title="j.src_file || j.name">{{ j.name || (tsKindCn(j.kind) + ' #' + j.id) }}</span>
-                <span class="c"><span class="chip sm" :class="j.kind==='model' ? 'gold' : 'violet'"><span class="d"></span>{{ tsKindCn(j.kind) }}</span></span>
-                <span class="c"><span class="chip" :class="tsStatus(j.status).cls"><span class="d"></span>{{ tsStatus(j.status).txt }}</span></span>
-                <span class="c mg-prog">
-                  <template v-if="j.status==='running'">
-                    <span class="st">{{ j.stage || '处理中…' }}</span>
-                    <span class="pbar mg-pbar"><i :style="{width: (j.progress || 0) + '%'}"></i></span>
-                    <span class="pct">{{ Math.round(j.progress || 0) }}%</span>
-                  </template>
-                  <template v-else-if="j.status==='done'"><span class="st ok-t">{{ tsResultText(j) }}</span></template>
-                  <template v-else-if="j.status==='failed'"><span class="st err-t" :title="j.error">{{ j.error || '处理失败' }}</span></template>
-                  <template v-else><span class="st dim">—</span></template>
-                </span>
-                <span class="c mono">{{ tsOutSize(j) || '—' }}</span>
-                <span class="c dim">{{ fmtTime(j.created_at) }}</span>
-                <span class="c task-actions">
-                  <button v-if="j.status==='done' && tsHasOut(j)" class="lnk" @click="tsOpenOut(j)">{{ j.kind==='copy' ? '查看文案' : '打开文件' }}</button>
-                  <button v-if="j.status==='done' && j.kind==='subtitle' && tsCanJy(j)" class="lnk" @click="tsExportJy(j)">导出剪映草稿</button>
-                  <button v-if="j.status==='running'" class="lnk danger" @click="tsCancel(j)">取消</button>
-                  <button v-if="j.status!=='running'" class="lnk danger" @click="tsDelete(j)">删除</button>
-                </span>
-              </div>
+              <template v-for="j in ts.jobs" :key="j.id">
+                <div class="tbl-row" style="grid-template-columns: 1.4fr 92px 92px 1.5fr 96px 120px 170px">
+                  <span class="c strong" :title="j.src_file || j.name">{{ j.name || (tsKindCn(j.kind) + ' #' + j.id) }}</span>
+                  <span class="c"><span class="chip sm" :class="j.kind==='model' ? 'gold' : 'violet'"><span class="d"></span>{{ tsKindCn(j.kind) }}</span></span>
+                  <span class="c"><span class="chip" :class="tsStatus(j.status).cls"><span class="d"></span>{{ tsStatus(j.status).txt }}</span></span>
+                  <span class="c mg-prog">
+                    <template v-if="j.status==='running'">
+                      <span class="st">{{ j.stage || '处理中…' }}</span>
+                      <span class="pbar mg-pbar"><i :style="{width: (j.progress || 0) + '%'}"></i></span>
+                      <span class="pct">{{ Math.round(j.progress || 0) }}%</span>
+                    </template>
+                    <template v-else-if="j.status==='done'"><span class="st ok-t">{{ tsResultText(j) }}</span></template>
+                    <template v-else-if="j.status==='failed'"><span class="st err-t">处理失败</span></template>
+                    <template v-else><span class="st dim">—</span></template>
+                  </span>
+                  <span class="c mono">{{ tsOutSize(j) || '—' }}</span>
+                  <span class="c dim">{{ fmtTime(j.created_at) }}</span>
+                  <span class="c task-actions">
+                    <button v-if="j.status==='done' && tsHasOut(j)" class="lnk" @click="tsOpenOut(j)">{{ j.kind==='copy' ? '查看文案' : '打开文件' }}</button>
+                    <button v-if="j.status==='done' && j.kind==='subtitle' && tsCanJy(j)" class="lnk" @click="tsExportJy(j)">导出剪映草稿</button>
+                    <button v-if="j.status==='failed' || j.status==='canceled'" class="lnk" @click="tsRetry(j)">再跑一次</button>
+                    <button v-if="j.status==='running'" class="lnk danger" @click="tsCancel(j)">取消</button>
+                    <button v-if="j.status!=='running'" class="lnk danger" @click="tsDelete(j)">删除</button>
+                  </span>
+                </div>
+                <div class="tbl-row ts-err-row" v-if="j.status==='failed' && j.error" style="grid-template-columns: 1fr">
+                  <span class="c e">{{ j.error }}</span>
+                </div>
+              </template>
             </div>
             <div class="tbl-empty" v-else>{{ ts.loading ? '加载中…' : '暂无任务, 从上方「选择文件」开始' }}</div>
             <div class="tbl-foot" v-if="ts.total > 0">
@@ -6991,30 +7162,37 @@
               <span class="right"><button class="lnk" @click="tsJobs"><x-ico n="refresh" :s="13"></x-ico>刷新</button></span>
             </div>
             <div class="tbl" v-if="ts.jobs.length">
-              <div class="tbl-row tbl-hd" style="grid-template-columns: 1.5fr 96px 1.6fr 96px 130px 140px">
-                <span>源视频</span><span>状态</span><span>进度 / 结果</span><span>大小</span><span>时间</span><span class="right-align">操作</span>
+              <div class="tbl-row tbl-hd" style="grid-template-columns: 1.4fr 92px 92px 1.5fr 96px 120px 170px">
+                <span>源视频</span><span>功能</span><span>状态</span><span>进度 / 结果</span><span>大小</span><span>时间</span><span class="right-align">操作</span>
               </div>
-              <div v-for="j in ts.jobs" :key="j.id" class="tbl-row" style="grid-template-columns: 1.5fr 96px 1.6fr 96px 130px 140px">
-                <span class="c strong" :title="j.src_file || j.name">{{ j.name || ('切片 #' + j.id) }}</span>
-                <span class="c"><span class="chip" :class="tsStatus(j.status).cls"><span class="d"></span>{{ tsStatus(j.status).txt }}</span></span>
-                <span class="c mg-prog">
-                  <template v-if="j.status==='running'">
-                    <span class="st">{{ j.stage || '处理中…' }}</span>
-                    <span class="pbar mg-pbar"><i :style="{width: (j.progress || 0) + '%'}"></i></span>
-                    <span class="pct">{{ Math.round(j.progress || 0) }}%</span>
-                  </template>
-                  <template v-else-if="j.status==='done'"><span class="st ok-t">{{ tsResultText(j) }}</span></template>
-                  <template v-else-if="j.status==='failed'"><span class="st err-t" :title="j.error">{{ j.error || '切片失败' }}</span></template>
-                  <template v-else><span class="st dim">—</span></template>
-                </span>
-                <span class="c mono">{{ tsOutSize(j) || '—' }}</span>
-                <span class="c dim">{{ fmtTime(j.created_at) }}</span>
-                <span class="c task-actions">
-                  <button v-if="j.status==='done' && tsHasOut(j)" class="lnk" @click="tsOpenOut(j)">打开目录</button>
-                  <button v-if="j.status==='running'" class="lnk danger" @click="tsCancel(j)">取消</button>
-                  <button v-if="j.status!=='running'" class="lnk danger" @click="tsDelete(j)">删除</button>
-                </span>
-              </div>
+              <template v-for="j in ts.jobs" :key="j.id">
+                <div class="tbl-row" style="grid-template-columns: 1.4fr 92px 92px 1.5fr 96px 120px 170px">
+                  <span class="c strong" :title="j.src_file || j.name">{{ j.name || (tsKindCn(j.kind) + ' #' + j.id) }}</span>
+                  <span class="c"><span class="chip sm violet"><span class="d"></span>{{ tsKindCn(j.kind) }}</span></span>
+                  <span class="c"><span class="chip" :class="tsStatus(j.status).cls"><span class="d"></span>{{ tsStatus(j.status).txt }}</span></span>
+                  <span class="c mg-prog">
+                    <template v-if="j.status==='running'">
+                      <span class="st">{{ j.stage || '处理中…' }}</span>
+                      <span class="pbar mg-pbar"><i :style="{width: (j.progress || 0) + '%'}"></i></span>
+                      <span class="pct">{{ Math.round(j.progress || 0) }}%</span>
+                    </template>
+                    <template v-else-if="j.status==='done'"><span class="st ok-t">{{ tsResultText(j) }}</span></template>
+                    <template v-else-if="j.status==='failed'"><span class="st err-t">处理失败</span></template>
+                    <template v-else><span class="st dim">—</span></template>
+                  </span>
+                  <span class="c mono">{{ tsOutSize(j) || '—' }}</span>
+                  <span class="c dim">{{ fmtTime(j.created_at) }}</span>
+                  <span class="c task-actions">
+                    <button v-if="j.status==='done' && tsHasOut(j)" class="lnk" @click="tsOpenOut(j)">打开目录</button>
+                    <button v-if="j.status==='failed' || j.status==='canceled'" class="lnk" @click="tsRetry(j)">再跑一次</button>
+                    <button v-if="j.status==='running'" class="lnk danger" @click="tsCancel(j)">取消</button>
+                    <button v-if="j.status!=='running'" class="lnk danger" @click="tsDelete(j)">删除</button>
+                  </span>
+                </div>
+                <div class="tbl-row ts-err-row" v-if="j.status==='failed' && j.error" style="grid-template-columns: 1fr">
+                  <span class="c e">{{ j.error }}</span>
+                </div>
+              </template>
             </div>
             <div class="tbl-empty" v-else>{{ ts.loading ? '加载中…' : '暂无切片任务, 从上方「选择视频」开始' }}</div>
             <div class="tbl-foot" v-if="ts.total > 0">
@@ -7216,184 +7394,237 @@
 
         <div v-else-if="page==='tools'" class="page">
           <div class="panel panel-pad mb12">
-            <div class="panel-hd"><span class="t">功能处理</span>
-              <span class="sub">音频提取 · 视频消音 · 压缩转格式 · 倍速 · 转GIF · 产物存下载目录</span>
+            <div class="panel-hd"><span class="t">视频工具箱</span>
+              <span class="sub">音频提取 · 视频消音 · 压缩转格式 · 倍速 · 转GIF · 全程本机 ffmpeg, 文件不上传</span>
               <span class="right">
                 <span class="chip" :class="ts.status ? (ts.status.ok ? 'ok' : 'bad') : ''"><span class="d"></span>{{ ts.status ? (ts.status.ok ? '本地引擎就绪' : '组件缺失') : '检测中…' }}</span>
               </span>
+            </div>
+
+            <!-- 状态条: 引擎 / 输出目录 / 重新检测 (原来这三件事散在页头、横幅、按钮三处, 各说各的) -->
+            <div class="ts-statusbar">
+              <span class="chip" :class="ts.status ? (ts.status.ok ? 'ok' : 'bad') : ''"><span class="d"></span>{{ ts.status ? (ts.status.ok ? '引擎就绪' : '组件缺失') : '检测中' }}</span>
+              <span class="sb-label">输出目录</span>
+              <span class="sb-dir" :title="tsOutDir()">{{ tsOutDir() || '处理完成后显示(默认在下载目录)' }}</span>
+              <button class="btn sm" @click="tsOpenOutDir"><x-ico n="folder" :s="13"></x-ico>打开目录</button>
+              <button class="btn sm" @click="tsRefreshStatus"><x-ico n="refresh" :s="13"></x-ico>重新检测</button>
             </div>
 
             <div class="banner" v-if="ts.status && !ts.status.ok" style="margin-top:12px; margin-bottom:0">
               <span class="bmsg"><x-ico n="alert" :s="14"></x-ico>{{ ts.status.ffmpeg_msg || '本地组件未就绪, 请更新客户端后重试' }}</span>
             </div>
 
+            <!-- ① 选文件: 可连续添加多个, 同一组参数批量处理 -->
             <div class="ts-top">
               <button title="转码引擎没就绪, 先检查引擎" class="btn primary" @click="tsPick" :disabled="ts.busy || (ts.status && !ts.status.ok)">
-                <x-ico n="plus" :s="15"></x-ico>选择文件
+                <x-ico n="plus" :s="15"></x-ico>添加文件
               </button>
-              <span class="hint">音频提取支持音频文件; 其余功能需选视频文件</span>
+              <span class="hint">可连续添加多个文件 · 音频提取支持音频文件, 其余功能需选视频文件</span>
             </div>
 
-            <div class="ts-src" v-if="ts.file">
-              <div class="ts-src-thumb">
-                <img v-if="ts.thumb" :src="ts.thumb" alt="">
-                <div v-else class="mg-thumb-ph"><x-ico :n="tsIsAudio() ? 'music' : 'film'" :s="20"></x-ico></div>
+            <div class="ts-multi" v-if="(ts.multi || []).length">
+              <div class="ts-multi-hd">
+                <span>待处理文件</span><span class="n">{{ ts.multi.length }} 个</span>
+                <span class="hint" style="flex:1">按下面的功能与参数逐个处理, 本机同一时刻只跑一个</span>
+                <button class="lnk danger" @click="tsMultiClear" :disabled="ts.busy || ts.queueRunning">清空</button>
               </div>
-              <div class="ts-src-info">
-                <div class="nm" :title="ts.file.name">{{ ts.file.name }}</div>
-                <div class="sz">{{ tsFmtSize(ts.file.size) }}<template v-if="tsIsAudio()"> · 音频文件</template></div>
-                <div class="path" :title="ts.file.path">{{ ts.file.path }}</div>
+              <div class="ts-multi-row" v-for="(f, i) in ts.multi" :key="f.path">
+                <span class="no">{{ i + 1 }}</span>
+                <span class="pth" :title="f.path">{{ f.path }}</span>
+                <span class="nm">{{ f.name }}</span>
+                <span class="sz">{{ tsFmtSize(f.size) }}</span>
+                <button class="lnk danger" @click="tsMultiRemove(f.path)" :disabled="ts.busy || ts.queueRunning">移除</button>
               </div>
-              <button title="上一个操作还在进行中, 等它完成再点" class="lnk danger" @click="tsClearFile" :disabled="ts.busy">移除</button>
             </div>
             <div class="mg-empty" v-else style="margin-top:14px">
               <div class="ic"><x-ico n="wrench" :s="26"></x-ico></div>
-              <div class="t">还没有选择文件</div>
-              <div class="s">点击上方「选择文件」, 再选一个下方功能页签, 处理完自动存到下载目录</div>
+              <div class="t">还没有添加文件</div>
+              <div class="s">点上面「添加文件」选一个(或多个)视频, 再选下面的功能, 处理完自动存到下载目录</div>
             </div>
 
-            <template v-if="ts.file">
-              <!-- 功能页签 + 当前功能说明 -->
-              <div class="mt12"><span class="lb hud">选择功能</span>
-                <x-seg v-model="ts.tbTab" :options="toolKinds.map(k => ({ value: k.value, label: k.label }))"></x-seg>
+            <template v-if="(ts.multi || []).length">
+              <!-- ② 选功能 + 参数 (参数区固定高度, 切页签页面不跳) -->
+              <div class="mt12 ts-tabbar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <span class="lb hud">选择功能</span>
+                <x-seg :model-value="ts.tbTab" @update:model-value="tsTabPick" :options="toolKinds.map(k => ({ value: k.value, label: k.label }))"></x-seg>
               </div>
               <div class="ts-tab-desc">
                 <x-ico :n="(toolKinds.find(k => k.value===ts.tbTab) || {}).ico || 'wrench'" :s="13"></x-ico>
                 {{ (toolKinds.find(k => k.value===ts.tbTab) || {}).desc || '' }}
               </div>
 
-              <!-- 音频提取: 格式 + 码率 -->
-              <div class="ts-form" v-if="ts.tbTab==='audio'">
-                <div class="ts-form-item">
-                  <label>输出格式</label>
-                  <x-select v-model="ts.tbFmt" :options="[{value:'mp3',label:'MP3(通用)'},{value:'m4a',label:'M4A(体积小)'},{value:'wav',label:'WAV(无损)'}]"></x-select>
-                </div>
-                <div class="ts-form-item" v-if="ts.tbFmt==='mp3'">
-                  <label>音质</label>
-                  <x-seg v-model="ts.tbBr" :options="[{value:128,label:'128k 标准'},{value:192,label:'192k 高品质'},{value:320,label:'320k 极致'}]"></x-seg>
-                  <span class="hint">发短视频配乐选 192k 即可</span>
-                </div>
-              </div>
-
-              <!-- 消音: 无参数 -->
-              <div class="ts-tab-desc" v-if="ts.tbTab==='mute'" style="border-style:solid">
-                <x-ico n="volume" :s="13"></x-ico>去掉视频里的全部声音, 画面保持不动 —— 适合自己重新配音 / 后期换 BGM
-              </div>
-
-              <!-- 压缩转格式: 档位 + 容器 + 分辨率 -->
-              <div class="ts-form" v-if="ts.tbTab==='compress'">
-                <div class="ts-form-item">
-                  <label>压缩档位</label>
-                  <x-seg v-model="ts.cmLevel" :options="[{value:'light',label:'轻度'},{value:'mid',label:'均衡(推荐)'},{value:'deep',label:'极限' }]"></x-seg>
-                  <span class="hint">{{ ts.cmLevel==='light' ? '画质几乎无损, 体积略降' : ts.cmLevel==='mid' ? '画质与体积平衡, 肉眼难辨差异' : '体积最小化, 高速画面会有轻微涂抹感' }}</span>
-                </div>
-                <div class="ts-form-item">
-                  <label>输出格式</label>
-                  <x-select v-model="ts.cmFmt" :options="[{value:'mp4',label:'MP4(通用)'},{value:'mkv',label:'MKV'},{value:'mov',label:'MOV'},{value:'webm',label:'WEBM(更小)'}]"></x-select>
-                </div>
-                <div class="ts-form-item">
-                  <label>输出分辨率</label>
-                  <x-select v-model="ts.cmScale" :options="[{value:'',label:'保持原始'},{value:'1080p',label:'压到 1080P'},{value:'720p',label:'压到 720P'}]"></x-select>
-                  <span class="hint">发抖音选 1080P 即可, 体积更小</span>
-                </div>
-              </div>
-
-              <!-- 倍速: 数值 + 快捷档 -->
-              <div class="ts-form" v-if="ts.tbTab==='speed'">
-                <div class="ts-form-item">
-                  <label>倍速(0.5 ~ 4)</label>
-                  <input class="inp" type="number" min="0.5" max="4" step="0.1" v-model.number="ts.spRate" placeholder="如: 2">
-                  <div class="ts-speed-quick">
-                    <span class="hint" style="margin-right:2px">快捷:</span>
-                    <button v-for="q in [0.5, 1.5, 2, 3]" :key="q" class="btn" :class="Number(ts.spRate)===q ? 'primary' : ''"
-                            @click="ts.spRate = q">{{ q }}x</button>
+              <div class="ts-paramzone">
+                <!-- 音频提取: 格式 + 码率 -->
+                <div class="ts-form" v-if="ts.tbTab==='audio'">
+                  <div class="ts-form-item">
+                    <label>输出格式</label>
+                    <x-select v-model="ts.tbFmt" :options="[{value:'mp3',label:'MP3(通用)'},{value:'m4a',label:'M4A(体积小)'},{value:'wav',label:'WAV(无损)'}]"></x-select>
                   </div>
-                  <span class="hint">声音同步变速不变调; 加速发视频可 1.5x ~ 2x, 完整率更高</span>
+                  <div class="ts-form-item" v-if="ts.tbFmt==='mp3'">
+                    <label>音质</label>
+                    <x-seg v-model="ts.tbBr" :options="[{value:128,label:'128k 标准'},{value:192,label:'192k 高品质'},{value:320,label:'320k 极致'}]"></x-seg>
+                    <span class="hint">发短视频配乐选 192k 即可</span>
+                  </div>
+                  <div class="ts-form-item">
+                    <label>说明</label>
+                    <span class="hint">直接取出音轨, 不重编码画面 · 源视频音轨为静音时会提示, 产物仍然保留</span>
+                  </div>
                 </div>
-              </div>
 
-              <!-- 转GIF: 帧率 + 宽度 + 截取片段 -->
-              <div class="ts-form" v-if="ts.tbTab==='gif'">
-                <div class="ts-form-item">
-                  <label>帧率</label>
-                  <x-seg v-model="ts.gfFps" :options="[{value:8,label:'8 帧(流畅度低·体积小)'},{value:12,label:'12 帧(推荐)'},{value:16,label:'16 帧(流畅·体积大)'}]"></x-seg>
+                <!-- 消音: 无可调参数 -->
+                <div class="ts-form" v-if="ts.tbTab==='mute'">
+                  <div class="ts-form-item ts-form-wide">
+                    <label>说明</label>
+                    <span class="hint">去掉视频里的全部声音, 画面保持不动 —— 适合自己重新配音 / 后期换 BGM。h264 / hevc 源文件走流复制, 秒级完成。</span>
+                  </div>
                 </div>
-                <div class="ts-form-item">
-                  <label>输出宽度</label>
-                  <x-select v-model="ts.gfW" :options="[{value:360,label:'360px(表情包)'},{value:480,label:'480px(推荐)'},{value:640,label:'640px(清晰)'}]"></x-select>
+
+                <!-- 压缩转格式: 档位 + 容器 + 分辨率 -->
+                <div class="ts-form" v-if="ts.tbTab==='compress'">
+                  <div class="ts-form-item">
+                    <label>压缩档位</label>
+                    <x-seg v-model="ts.cmLevel" :options="[{value:'light',label:'轻度'},{value:'mid',label:'均衡(推荐)'},{value:'deep',label:'极限' }]"></x-seg>
+                    <span class="hint">{{ ts.cmLevel==='light' ? '画质几乎无损, 体积略降' : ts.cmLevel==='mid' ? '画质与体积平衡, 肉眼难辨差异' : '体积最小化, 高速画面会有轻微涂抹感' }}</span>
+                  </div>
+                  <div class="ts-form-item">
+                    <label>输出格式</label>
+                    <x-select v-model="ts.cmFmt" :options="[{value:'mp4',label:'MP4(通用)'},{value:'mkv',label:'MKV'},{value:'mov',label:'MOV'},{value:'webm',label:'WEBM(更小)'}]"></x-select>
+                    <span class="hint" v-if="ts.cmFmt==='webm'">WEBM 走 VP9 软编, 同样时长明显更慢, 长视频建议先切片再转</span>
+                  </div>
+                  <div class="ts-form-item">
+                    <label>输出分辨率</label>
+                    <x-select v-model="ts.cmScale" :options="[{value:'',label:'保持原始'},{value:'1080p',label:'压到 1080P'},{value:'720p',label:'压到 720P'}]"></x-select>
+                    <span class="hint">发抖音选 1080P 即可, 体积更小</span>
+                  </div>
                 </div>
-                <div class="ts-form-item ts-form-wide">
-                  <label>截取范围</label>
-                  <div class="ts-switch-row" @click="ts.gfClip = !ts.gfClip">
-                    <x-ico n="scissors" :s="17" class="ic"></x-ico>
-                    <div style="min-width:0; flex:1">
-                      <div class="tt">只转视频中的一段
-                        <span class="chip gold" v-if="ts.gfClip" style="margin-left:6px"><span class="d"></span>已开启</span>
-                      </div>
-                      <div class="ds">不开启 = 整条视频转 GIF(视频越长 GIF 体积越大, 建议只取精华几秒)</div>
+
+                <!-- 倍速: 数值 + 快捷档 -->
+                <div class="ts-form" v-if="ts.tbTab==='speed'">
+                  <div class="ts-form-item">
+                    <label>倍速(0.5 ~ 4)</label>
+                    <input class="inp" type="number" min="0.5" max="4" step="0.1" v-model.number="ts.spRate" placeholder="如: 2">
+                    <div class="ts-speed-quick">
+                      <span class="hint" style="margin-right:2px">快捷:</span>
+                      <button v-for="q in [0.5, 1.5, 2, 3]" :key="q" class="btn" :class="Number(ts.spRate)===q ? 'primary' : ''"
+                              @click="ts.spRate = q">{{ q }}x</button>
                     </div>
-                    <span class="mg-switch sw" :class="{on: ts.gfClip}"></span>
+                    <span class="hint">声音同步变速不变调; 加速发视频可 1.5x ~ 2x, 完整率更高 · 无音轨视频只处理画面</span>
                   </div>
                 </div>
-                <template v-if="ts.gfClip">
+
+                <!-- 转GIF: 帧率 + 宽度 + 截取片段 -->
+                <div class="ts-form" v-if="ts.tbTab==='gif'">
                   <div class="ts-form-item">
-                    <label>起始时间(秒)</label>
-                    <input class="inp" type="number" min="0" v-model.number="ts.gfStart" placeholder="如: 0">
+                    <label>帧率</label>
+                    <x-seg v-model="ts.gfFps" :options="[{value:8,label:'8 帧(流畅度低·体积小)'},{value:12,label:'12 帧(推荐)'},{value:16,label:'16 帧(流畅·体积大)'}]"></x-seg>
                   </div>
                   <div class="ts-form-item">
-                    <label>片段时长(秒)</label>
-                    <input class="inp" type="number" min="1" max="600" v-model.number="ts.gfDur" placeholder="如: 8">
+                    <label>输出宽度</label>
+                    <x-select v-model="ts.gfW" :options="[{value:360,label:'360px(表情包)'},{value:480,label:'480px(推荐)'},{value:640,label:'640px(清晰)'}]"></x-select>
+                  </div>
+                  <div class="ts-form-item ts-form-wide">
+                    <label>截取范围</label>
+                    <div class="ts-switch-row" @click="ts.gfClip = !ts.gfClip">
+                      <x-ico n="scissors" :s="17" class="ic"></x-ico>
+                      <div style="min-width:0; flex:1">
+                        <div class="tt">只转视频中的一段
+                          <span class="chip gold" v-if="ts.gfClip" style="margin-left:6px"><span class="d"></span>已开启</span>
+                        </div>
+                        <div class="ds">不开启 = 整条视频转 GIF(视频越长 GIF 体积越大, 建议只取精华几秒; 整条最长 600 秒)</div>
+                      </div>
+                      <span class="mg-switch sw" :class="{on: ts.gfClip}"></span>
+                    </div>
+                  </div>
+                  <div class="ts-form-item ts-form-wide" v-if="ts.gfClip">
+                    <label>截取起止(秒)</label>
+                    <div class="ts-gif-clip">
+                      <div class="field"><span class="hint">起始</span><input class="inp" type="number" min="0" v-model.number="ts.gfStart" placeholder="如: 0"></div>
+                      <div class="field"><span class="hint">时长</span><input class="inp" type="number" min="1" max="600" v-model.number="ts.gfDur" placeholder="如: 8"></div>
+                    </div>
                     <span class="hint">最长 600 秒; 表情包建议 3 ~ 10 秒</span>
                   </div>
+                </div>
+              </div>
+
+              <!-- 参数预设: 存在本机, 下次直接套用 -->
+              <div class="ts-preset">
+                <span class="lb hud">参数预设</span>
+                <input class="inp" v-model="ts.presetName" placeholder="预设名(如 抖音1080P-MP3)" @keyup.enter="tsPresetSave">
+                <button class="btn sm" @click="tsPresetSave"><x-ico n="plus" :s="12"></x-ico>保存当前</button>
+                <template v-for="p in ts.presets" :key="p.name">
+                  <button class="btn sm" @click="tsPresetApply(p)">{{ p.name }}</button>
+                  <button class="lnk danger" @click="tsPresetDel(p)">×</button>
                 </template>
+                <span class="hint" v-if="!ts.presets.length">保存后点一下就能一键套用, 存在本机不上传</span>
               </div>
 
               <div class="right-align mt16">
-                <button title="等当前切片任务跑完" class="btn primary lg" style="min-width:160px" :disabled="ts.busy || tsHasRunning() || !ts.status || !ts.status.ok" @click="tsStart">
+                <button title="本机同一时刻只跑一个任务, 多个文件会排队依次处理" class="btn primary lg" style="min-width:190px"
+                        :disabled="ts.busy || tsHasRunning() || !ts.status || !ts.status.ok" @click="tsStart">
                   <span v-if="ts.busy" class="spin"></span><x-ico v-else :n="(toolKinds.find(k => k.value===ts.tbTab) || {}).ico || 'zap'" :s="15"></x-ico>
-                  {{ ts.busy ? '提交中…' : ('开始' + ((toolKinds.find(k => k.value===ts.tbTab) || {}).label || '处理')) }}
+                  {{ ts.busy ? '提交中…' : (ts.multi.length > 1 ? ('批量处理 ' + ts.multi.length + ' 个文件') : ('开始' + ((toolKinds.find(k => k.value===ts.tbTab) || {}).label || '处理'))) }}
                 </button>
+                <button class="btn sm" v-if="ts.queueRunning" @click="tsQueueStop" style="margin-left:8px">停止剩余</button>
               </div>
               <div class="mg-running-hint" v-if="tsHasRunning()">
                 <span class="chip run"><span class="d"></span>{{ tsRunningCn() }}进行中</span>
                 完成或取消后再发起下一个任务
               </div>
+              <div class="ts-donetip" v-if="ts.doneTip">{{ ts.doneTip }}</div>
+
+              <div class="ts-links">
+                <button class="lnk" @click="goPage('slice')">→ 去视频切片</button>
+                <button class="lnk" @click="goPage('subtitle')">→ 去智能字幕 / 文案提取</button>
+                <button class="lnk" @click="goPage('merge')">→ 去视频拼接 / 一键成片</button>
+              </div>
             </template>
           </div>
 
+          <!-- ③ 处理任务 -->
           <div class="panel panel-pad">
             <div class="panel-hd"><span class="t">处理任务</span>
-              <span class="sub">五个功能共用一份列表 · 新→旧</span>
-              <span class="right"><button class="lnk" @click="tsJobs"><x-ico n="refresh" :s="13"></x-ico>刷新</button></span>
+              <span class="sub">新→旧 · 完成后可打开产物 · 失败可按原参数重跑</span>
+              <span class="right">
+                <span class="ts-filter">
+                  <button v-for="f in tsFilters" :key="f.value" class="btn" :class="ts.filterKind===f.value ? 'primary' : ''" @click="tsFilterPick(f.value)">{{ f.label }}</button>
+                </span>
+                <button class="lnk" @click="tsJobs"><x-ico n="refresh" :s="13"></x-ico>刷新</button>
+              </span>
             </div>
             <div class="tbl" v-if="ts.jobs.length">
-              <div class="tbl-row tbl-hd" style="grid-template-columns: 1.5fr 92px 96px 1.6fr 96px 130px 140px">
-                <span>源文件</span><span>类型</span><span>状态</span><span>进度 / 结果</span><span>大小</span><span>时间</span><span class="right-align">操作</span>
+              <div class="tbl-row tbl-hd" style="grid-template-columns: 1.4fr 92px 92px 1.5fr 96px 120px 170px">
+                <span>源文件</span><span>功能</span><span>状态</span><span>进度 / 结果</span><span>大小</span><span>时间</span><span class="right-align">操作</span>
               </div>
-              <div v-for="j in ts.jobs" :key="j.id" class="tbl-row" style="grid-template-columns: 1.5fr 92px 96px 1.6fr 96px 130px 140px">
-                <span class="c strong" :title="j.src_file || j.name">{{ j.name || (tsKindCn(j.kind) + ' #' + j.id) }}</span>
-                <span class="c"><span class="chip sm violet"><span class="d"></span>{{ tsKindCn(j.kind) }}</span></span>
-                <span class="c"><span class="chip" :class="tsStatus(j.status).cls"><span class="d"></span>{{ tsStatus(j.status).txt }}</span></span>
-                <span class="c mg-prog">
-                  <template v-if="j.status==='running'">
-                    <span class="st">{{ j.stage || '处理中…' }}</span>
-                    <span class="pbar mg-pbar"><i :style="{width: (j.progress || 0) + '%'}"></i></span>
-                    <span class="pct">{{ Math.round(j.progress || 0) }}%</span>
-                  </template>
-                  <template v-else-if="j.status==='done'"><span class="st ok-t">{{ tsResultText(j) }}</span></template>
-                  <template v-else-if="j.status==='failed'"><span class="st err-t" :title="j.error">{{ j.error || '处理失败' }}</span></template>
-                  <template v-else><span class="st dim">—</span></template>
-                </span>
-                <span class="c mono">{{ tsOutSize(j) || '—' }}</span>
-                <span class="c dim">{{ fmtTime(j.created_at) }}</span>
-                <span class="c task-actions">
-                  <button v-if="j.status==='done' && tsHasOut(j)" class="lnk" @click="tsOpenOut(j)">打开文件</button>
-                  <button v-if="j.status==='running'" class="lnk danger" @click="tsCancel(j)">取消</button>
-                  <button v-if="j.status!=='running'" class="lnk danger" @click="tsDelete(j)">删除</button>
-                </span>
-              </div>
+              <template v-for="j in ts.jobs" :key="j.id">
+                <div class="tbl-row" style="grid-template-columns: 1.4fr 92px 92px 1.5fr 96px 120px 170px">
+                  <span class="c strong" :title="j.src_file || j.name">{{ j.name || (tsKindCn(j.kind) + ' #' + j.id) }}</span>
+                  <span class="c"><span class="chip sm violet"><span class="d"></span>{{ tsKindCn(j.kind) }}</span></span>
+                  <span class="c"><span class="chip" :class="tsStatus(j.status).cls"><span class="d"></span>{{ tsStatus(j.status).txt }}</span></span>
+                  <span class="c mg-prog">
+                    <template v-if="j.status==='running'">
+                      <span class="st">{{ j.stage || '处理中…' }}</span>
+                      <span class="pbar mg-pbar"><i :style="{width: (j.progress || 0) + '%'}"></i></span>
+                      <span class="pct">{{ Math.round(j.progress || 0) }}%</span>
+                    </template>
+                    <template v-else-if="j.status==='done'"><span class="st ok-t">{{ tsResultText(j) }}</span></template>
+                    <template v-else-if="j.status==='failed'"><span class="st err-t">处理失败</span></template>
+                    <template v-else><span class="st dim">—</span></template>
+                  </span>
+                  <span class="c mono">{{ tsOutSize(j) || '—' }}</span>
+                  <span class="c dim">{{ fmtTime(j.created_at) }}</span>
+                  <span class="c task-actions">
+                    <button v-if="j.status==='done' && tsHasOut(j)" class="lnk" @click="tsOpenOut(j)">打开</button>
+                    <button v-if="j.status==='failed' || j.status==='canceled'" class="lnk" @click="tsRetry(j)">再跑一次</button>
+                    <button v-if="j.status==='running'" class="lnk danger" @click="tsCancel(j)">取消</button>
+                    <button v-if="j.status!=='running'" class="lnk danger" @click="tsDelete(j)">删除</button>
+                  </span>
+                </div>
+                <div class="tbl-row ts-err-row" v-if="j.status==='failed' && j.error" style="grid-template-columns: 1fr">
+                  <span class="c e">{{ j.error }}</span>
+                </div>
+              </template>
             </div>
-            <div class="tbl-empty" v-else>{{ ts.loading ? '加载中…' : '暂无处理任务, 从上方「选择文件」开始' }}</div>
+            <div class="tbl-empty" v-else>{{ ts.loading ? '加载中…' : '暂无处理任务, 从上方「添加文件」开始' }}</div>
             <div class="tbl-foot" v-if="ts.total > 0">
               <button title="已经在第一页了" class="btn sm" :disabled="ts.page <= 1" @click="tsPageGo(ts.page - 1)">上一页</button>
               <span class="n">{{ ts.page }} / {{ ts.pages }} 页 · 共 {{ ts.total }} 条</span>
@@ -7401,7 +7632,6 @@
             </div>
           </div>
         </div>
-
         <!-- 页: fsg(飞书账号) —— 独立实现, 与老功能零耦合 -->
         <div v-else-if="page && page.indexOf('fsg_') === 0" class="page">
           <div class="panel panel-pad mb12" v-if="!fsgCustomPage(page)">

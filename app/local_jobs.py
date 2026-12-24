@@ -20,7 +20,7 @@
 作业类型(kind):
 - audio     音频提取: mp3(192/320k)/m4a(256k)/wav 无损
 - mute      视频消音: h264/hevc 直接 -c copy 丢音轨, 其它编码转码重封装
-- compress  压缩转格式: 清晰度档(高/中/流畅 = crf 21/25/29) + mp4/mkv/mov
+- compress  压缩转格式: 清晰度档(轻度/均衡/极限 = crf 21/25/29) + mp4/mkv/mov
 - speed     倍速: 0.5~4.0, setpts + atempo 链(>2x 自动级联)
 - gif       转 GIF: 两 pass 调色板(palettegen/paletteuse), fps/宽度/起止可选
 - slice     视频切片: 按段数均分 / 按定长切 / 自定义起止; 无损(关键帧对齐)或精确转码
@@ -34,6 +34,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import tempfile
 import threading
 import time
 
@@ -46,11 +47,14 @@ KINDS = ('audio', 'mute', 'compress', 'speed', 'gif', 'slice',
 VIDEO_EXTS = video_merge.VIDEO_EXTS
 AUDIO_OUT = {'mp3': ('.mp3', 'libmp3lame'), 'm4a': ('.m4a', 'aac'),
              'wav': ('.wav', 'pcm_s16le')}
-CRF_LEVELS = {'high': 21, 'mid': 25, 'smooth': 29}
+# 压缩档位 -> CRF。前端 x-seg 给的是 light/mid/deep; high/smooth 是旧键(保留兼容)。
+CRF_LEVELS = {'light': 21, 'mid': 25, 'deep': 29, 'high': 21, 'smooth': 29}
 FORMATS = ('mp4', 'mkv', 'mov')
 SPEED_RANGE = (0.5, 4.0)
-GIF_FPS = (5, 8, 10, 12, 15)
-GIF_WIDTHS = (360, 480, 720)
+# GIF 帧率/宽度档位: 必须覆盖前端能选出来的值(8/12/16 帧, 360/480/640px),
+# 否则前端选的 16 帧会被静默改写成 10 帧、640px 被静默改成 480px。
+GIF_FPS = (5, 8, 10, 12, 15, 16)
+GIF_WIDTHS = (360, 480, 640, 720)
 MAX_FILES = 30                    # 切片/工具单文件上限(各作业单源文件)
 MAX_SINGLE_GB = 4
 MAX_SLICE_SEGS = 30               # 自定义切片段数上限
@@ -142,6 +146,92 @@ def _parse_max_volume(stderr: str):
     return -999.0 if m.group(1).endswith('inf') else float(m.group(1))
 
 
+# ── 参数解析(纯函数: 前端能选出来的值必须原样落地, 不能被静默改写) ──
+def resolve_crf(level) -> int:
+    """压缩档位 -> CRF 值。未知档位回落到中档(high/smooth 是旧键, 仍兼容)。"""
+    return int(CRF_LEVELS.get(str(level or '').strip().lower(), CRF_LEVELS['mid']))
+
+
+def resolve_scale_h(scale, src_h) -> int:
+    """输出分辨率 -> 目标高度(0 = 保持原始分辨率)。
+
+    前端给的是 '1080p'/'720p'(旧值 '1080'/'720' 也认);
+    只有源高度 > 目标高度才缩(不放大), 其余保持原始。
+    """
+    s = str(scale or '').strip().lower()
+    if s in ('720', '720p'):
+        target = 720
+    elif s in ('1080', '1080p'):
+        target = 1080
+    else:
+        return 0
+    try:
+        h = int(src_h or 0)
+    except (TypeError, ValueError):
+        return 0
+    return target if h > target else 0
+
+
+def resolve_gif_fps(fps) -> int:
+    """GIF 帧率: 前端可选值必须原样通过, 未知值回落 10。"""
+    try:
+        v = int(fps)
+    except (TypeError, ValueError):
+        return 10
+    return v if v in GIF_FPS else 10
+
+
+def resolve_gif_width(width) -> int:
+    """GIF 输出宽度: 前端可选值必须原样通过, 未知值回落 480。"""
+    try:
+        v = int(width)
+    except (TypeError, ValueError):
+        return 480
+    return v if v in GIF_WIDTHS else 480
+
+
+def resolve_gif_span(dur, vdur, start, limit: int = MAX_GIF_SECONDS) -> float:
+    """GIF 实际转换跨度(秒) + 时长上限校验。
+
+    dur>0 = 用户指定的截取长度(受片长限制); dur<=0 = 整条视频(start -> 片尾)。
+    上限必须落在**实际跨度**上: 整条视频(dur=0)时跨度 = 片长 - 起点,
+    否则会绕过上限, 手滑就能怼出 GB 级动图。超限抛 ToolError(中文提示)。
+    """
+    d = max(0.0, float(dur or 0))
+    total = max(0.0, float(vdur or 0))
+    st = max(0.0, float(start or 0))
+    if d > 0 and total > 0:
+        d = min(d, max(total - st, 0.0))
+    span = d if d > 0 else max(total - st, 0.0)
+    if span > limit:
+        raise ToolError('GIF 时长上限 %d 秒(本次实际将转换约 %.0f 秒), '
+                        '请缩小选取范围或开启"只转视频中的一段"' % (limit, span))
+    return span
+
+
+NO_AUDIO_SPEED_NOTE = '该视频没有音频轨, 倍速将只处理画面'
+
+
+def speed_audio_note(probe: dict) -> str:
+    """倍速作业的音频轨提示文案(无音轨给中文说明; 有音轨返回空串)。"""
+    if (probe or {}).get('has_audio'):
+        return ''
+    return NO_AUDIO_SPEED_NOTE
+
+
+def build_audio_result(file_entry: dict, max_db):
+    """音频提取作业的 result + 终态文案。
+
+    静音源(实测最高音量 <= SILENT_MAX_DB)也**保留产物文件**: 用户拿得到东西,
+    result 里 silent=True 供 UI 提示, 不再"删掉文件再报错"(用户两头落空)。
+    """
+    silent = max_db is not None and float(max_db) <= SILENT_MAX_DB
+    result = {'files': [file_entry], 'audio_max_db': max_db, 'silent': silent}
+    stage = ('音频提取完成(源音轨为静音, 建议更换有声源)' if silent
+             else '音频提取完成')
+    return result, stage
+
+
 # ── ffmpeg 命令构造(纯函数, 便于单测) ─────────────────────────────
 def build_audio_cmd(ffmpeg, src, out, fmt='mp3', bitrate=192):
     ext, codec = AUDIO_OUT.get(fmt, AUDIO_OUT['mp3'])
@@ -197,17 +287,26 @@ def build_compress_cmd(ffmpeg, src, out, crf=25, fmt='mp4', scale_h=0):
     return args
 
 
-def build_speed_cmd(ffmpeg, src, out, speed=1.5):
+def build_speed_cmd(ffmpeg, src, out, speed=1.5, has_audio=True):
+    """倍速: 画面 setpts 变速; 有音轨时声音 atempo 同步变速(不变调)。
+
+    has_audio=False(源视频没有音频轨, 常见于 AI 生成视频): 只做画面变速,
+    不 map 音频、不挂 [0:a] 滤镜 —— 否则 ffmpeg 整单失败, 用户拿不到成片。
+    """
     sp = max(SPEED_RANGE[0], min(SPEED_RANGE[1], float(speed)))
-    chain = ','.join('atempo=%.4f' % s for s in _atempo_chain(sp))
     args = [ffmpeg, '-y', '-hide_banner', '-loglevel', 'error', '-nostdin',
-            '-nostats', '-progress', 'pipe:1', '-i', src,
-            '-filter_complex',
-            '[0:v]setpts=PTS/%.4f[v];[0:a]%s[a]' % (sp, chain),
-            '-map', '[v]', '-map', '[a]',
-            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
-            '-c:a', 'aac', '-b:a', '160k',
-            '-movflags', '+faststart', '-f', 'mp4', out]
+            '-nostats', '-progress', 'pipe:1', '-i', src]
+    if has_audio:
+        chain = ','.join('atempo=%.4f' % s for s in _atempo_chain(sp))
+        args += ['-filter_complex',
+                 '[0:v]setpts=PTS/%.4f[v];[0:a]%s[a]' % (sp, chain),
+                 '-map', '[v]', '-map', '[a]']
+    else:
+        args += ['-vf', 'setpts=PTS/%.4f' % sp, '-map', '0:v:0']
+    args += ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20']
+    if has_audio:
+        args += ['-c:a', 'aac', '-b:a', '160k']
+    args += ['-movflags', '+faststart', '-f', 'mp4', out]
     return args
 
 
@@ -413,12 +512,13 @@ class LocalJobs:
         with self._conn() as c:
             total = c.execute('SELECT COUNT(*) FROM tool_jobs %s' % where,
                               args).fetchone()[0]
+            pages = max(1, (total + page_size - 1) // page_size)
+            # 页码先收敛再算 OFFSET: 否则翻过头时 OFFSET 越界 -> 列表空白
+            if page > pages:
+                page = pages
             rows = c.execute('SELECT * FROM tool_jobs %s ORDER BY id DESC '
                              'LIMIT ? OFFSET ?' % where,
                              args + [page_size, (page - 1) * page_size]).fetchall()
-        pages = max(1, (total + page_size - 1) // page_size)
-        if page > pages:
-            page = pages
         return {'items': [self._row_to_job(r) for r in rows],
                 'total': total, 'page': page, 'pages': pages, 'page_size': page_size}
 
@@ -466,6 +566,7 @@ class LocalJobs:
     def _start(self, kind: str, params: dict) -> dict:
         src = ''
         probe = None
+        stage0 = '准备中…'
         if kind in ('audio', 'mute', 'compress', 'speed', 'gif',
                     'slice', 'subtitle', 'copy'):
             src, probe = self._probe_source(params)
@@ -475,6 +576,10 @@ class LocalJobs:
             if kind in ('mute', 'compress', 'speed', 'gif', 'slice') \
                     and not (probe.get('w') and probe.get('h')):
                 raise ToolError('该文件是纯音频, 该功能仅支持视频文件')
+            if kind == 'speed' and not probe.get('has_audio'):
+                # 无音轨源(常见 AI 生成视频): 不拦作业, 改为只处理画面,
+                # 中文提示在 stage 上给出来(和 _run_speed 用同一条文案)
+                stage0 = '准备中(%s)…' % speed_audio_note(probe)
             if kind == 'subtitle' and params.get('burn'):
                 # 烧录能力提前校验(放到识别前, 防白跑几分钟识别后才发现烧不了)
                 caps = video_merge.ffmpeg_caps(video_merge._locate('ffmpeg'))
@@ -490,7 +595,7 @@ class LocalJobs:
         job = {
             'kind': kind, 'name': name, 'src_file': src,
             'params': params,
-            'status': 'running', 'progress': 0, 'stage': '准备中…',
+            'status': 'running', 'progress': 0, 'stage': stage0,
             'result': {}, 'error': '',
             'created_at': _now(), 'finished_at': 0,
         }
@@ -569,13 +674,26 @@ class LocalJobs:
             raise ToolError('该视频没有音频轨, 无法提取音频')
 
     def _audio_max_volume(self, ffmpeg: str, path: str):
-        """volumedetect 实测最高音量(dB); 解析失败返回 None(不阻断作业)。"""
+        """volumedetect 实测最高音量(dB); 解析失败返回 None(不阻断作业)。
+
+        取消感知: 进程挂到 self._proc(取消时能被杀掉), 前后各查一次取消标记 ——
+        否则 volumedetect 跑满 900s, 界面一直显示"处理中"。
+        """
+        self._check_cancel()
         proc = video_merge._popens(
             [ffmpeg, '-hide_banner', '-nostdin', '-nostats', '-loglevel', 'info',
              '-i', path, '-vn', '-sn', '-dn', '-af', 'volumedetect',
              '-f', 'null', '-'],
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        _, err = proc.communicate(timeout=900)
+        with self._lock:
+            self._proc = proc
+        try:
+            _, err = proc.communicate(timeout=900)
+        finally:
+            with self._lock:
+                if self._proc is proc:
+                    self._proc = None
+        self._check_cancel()
         return _parse_max_volume(err.decode('utf-8', 'ignore'))
 
     def _require_ffmpeg(self) -> None:
@@ -620,6 +738,20 @@ class LocalJobs:
         except Exception:  # noqa: BLE001
             return ''
 
+    @staticmethod
+    def _stderr_tail_file(f) -> str:
+        """从 stderr 临时文件里取尾部 1500 字符(给用户看的 ffmpeg 报错)。"""
+        try:
+            f.seek(0)
+            return (f.read() or b'').decode('utf-8', 'ignore')[-1500:]
+        except Exception:  # noqa: BLE001
+            return ''
+        finally:
+            try:
+                f.close()
+            except Exception:  # noqa: BLE001
+                pass
+
     def _kill_tree(self, proc) -> None:
         whisper_asr.kill_tree(proc)
 
@@ -661,19 +793,28 @@ class LocalJobs:
         target = args[-1]
         tmp = target + '.part'
         args = args[:-1] + [tmp]
+        # stderr 走临时文件而不是 PIPE: 管道写满(约 64KB)会把 ffmpeg 卡死,
+        # 长视频会停在某个 % 不动。跑完再读文件尾部拿报错。
+        errf = tempfile.TemporaryFile(prefix='t15_ffmpeg_err_')
         try:
-            proc = video_merge._popens(args, stdout=subprocess.PIPE,
-                                       stderr=subprocess.PIPE, cwd=cwd or None)
-        except OSError as e:
-            raise ToolError('无法启动 ffmpeg: %s' % e)
-        with self._lock:
-            self._proc = proc
-        self._check_cancel_soft(proc)
-        self._pump_ffmpeg(proc, job, total, base_pct, span_pct, stage)
-        stderr_tail = self._stderr_tail(proc)
-        rc = proc.wait()
-        with self._lock:
-            self._proc = None
+            try:
+                proc = video_merge._popens(args, stdout=subprocess.PIPE,
+                                           stderr=errf, cwd=cwd or None)
+            except OSError as e:
+                raise ToolError('无法启动 ffmpeg: %s' % e)
+            with self._lock:
+                self._proc = proc
+            self._check_cancel_soft(proc)
+            self._pump_ffmpeg(proc, job, total, base_pct, span_pct, stage)
+            if self._cancel_evt.is_set():
+                # 取消: 先杀进程树再读 stderr(避免读管道阻塞)
+                self._kill_tree(proc)
+            rc = proc.wait()
+            with self._lock:
+                if self._proc is proc:
+                    self._proc = None
+        finally:
+            stderr_tail = self._stderr_tail_file(errf)
         self._check_cancel()
         ok = rc == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 0
         if not ok:
@@ -861,7 +1002,7 @@ class LocalJobs:
             raise ToolError('不支持的音频格式: %s' % fmt)
         bitrate = 256 if fmt == 'm4a' else max(64, min(320, int(p.get('bitrate') or 192)))
         ffmpeg = video_merge._locate('ffmpeg')
-        out = self._out_file(job, 'tools', AUDIO_OUT[fmt][0])
+        out = self._out_file(job, 'tools', '_音频' + AUDIO_OUT[fmt][0])
         total = (job.get('result') or {}).get('probe', {}).get('dur') or 0
         final = self._run_ffmpeg(job, build_audio_cmd(ffmpeg, job['src_file'], out,
                                                       fmt, bitrate),
@@ -871,46 +1012,42 @@ class LocalJobs:
         max_db = None
         try:
             max_db = self._audio_max_volume(ffmpeg, final)
+        except _Canceled:
+            raise
         except Exception:  # noqa: BLE001 校验失败不拦成品, 只跳过静音判定
             pass
-        if max_db is not None and max_db <= SILENT_MAX_DB:
-            try:
-                os.remove(final)
-            except OSError:
-                pass
-            raise ToolError(
-                '源视频音轨实测为静音(最高音量 %.1fdB): 视频本身没有有效声音内容'
-                '(常见于AI生成视频或无声源), 提取不出有声音频, 请更换有声源视频'
-                % max_db)
-        self._finish_ok(job, {'files': [_file_entry(final)],
-                              'audio_max_db': max_db}, '音频提取完成')
+        # 静音源: 产物照样保留(用户拿得到文件), 只在 result 里标 silent + 文案提示
+        result, stage = build_audio_result(_file_entry(final), max_db)
+        self._check_cancel()
+        self._finish_ok(job, result, stage)
 
     def _run_mute(self, job: dict) -> None:
         probe = (job.get('result') or {}).get('probe') or {}
         ffmpeg = video_merge._locate('ffmpeg')
-        out = self._out_file(job, 'tools', '_muted.mp4')
+        out = self._out_file(job, 'tools', '_消音.mp4')
         total = probe.get('dur') or 0
         final = self._run_ffmpeg(job, build_mute_cmd(ffmpeg, job['src_file'], out,
                                                      probe.get('vcodec') or ''),
                                  total, 0, 100, '消音处理中…', out)
+        self._check_cancel()
         self._finish_ok(job, {'files': [_file_entry(final)]}, '消音完成')
 
     def _run_compress(self, job: dict) -> None:
         p = job['params']
-        level = str(p.get('level') or 'mid').lower()
-        crf = CRF_LEVELS.get(level, CRF_LEVELS['mid'])
+        # 档位/分辨率都走 resolve_*: 前端能选出来的值必须原样生效, 不被静默改写
+        crf = resolve_crf(p.get('level') or 'mid')
         fmt = str(p.get('fmt') or 'mp4').lower()
         if fmt not in FORMATS + ('webm',):
             fmt = 'mp4'
         probe = (job.get('result') or {}).get('probe') or {}
-        scale_h = 720 if str(p.get('scale') or '') == '720' and \
-            (probe.get('h') or 0) > 720 else 0
+        scale_h = resolve_scale_h(p.get('scale') or '', probe.get('h') or 0)
         ffmpeg = video_merge._locate('ffmpeg')
-        out = self._out_file(job, 'tools', '_c.' + fmt)
+        out = self._out_file(job, 'tools', '_压缩.' + fmt)
         total = probe.get('dur') or 0
         final = self._run_ffmpeg(job, build_compress_cmd(ffmpeg, job['src_file'],
                                                          out, crf, fmt, scale_h),
                                  total, 0, 100, '压缩转码中…', out)
+        self._check_cancel()
         self._finish_ok(job, {'files': [_file_entry(final)]}, '压缩完成')
 
     def _run_speed(self, job: dict) -> None:
@@ -922,23 +1059,25 @@ class LocalJobs:
         if not SPEED_RANGE[0] <= speed <= SPEED_RANGE[1]:
             raise ToolError('倍速值需在 %.1f ~ %.1f 之间' % SPEED_RANGE)
         ffmpeg = video_merge._locate('ffmpeg')
-        out = self._out_file(job, 'tools', '_x%g.mp4' % speed)
+        out = self._out_file(job, 'tools', '_倍速x%g.mp4' % speed)
         probe = (job.get('result') or {}).get('probe') or {}
+        has_audio = bool(probe.get('has_audio'))
+        note = speed_audio_note(probe)
         total = (probe.get('dur') or 0) / speed     # 转码时长≈源时长/倍速
+        stage = ('倍速处理中(%gx, %s)…' % (speed, note) if note
+                 else '倍速处理中(%gx)…' % speed)
         final = self._run_ffmpeg(job, build_speed_cmd(ffmpeg, job['src_file'],
-                                                      out, speed),
-                                 total, 0, 100, '倍速处理中(%gx)…' % speed, out)
+                                                      out, speed, has_audio),
+                                 total, 0, 100, stage, out)
+        self._check_cancel()
         self._finish_ok(job, {'files': [_file_entry(final)]},
                         '倍速完成(%gx)' % speed)
 
     def _run_gif(self, job: dict) -> None:
         p = job['params']
-        fps = int(p.get('fps') or 10)
-        width = int(p.get('width') or 480)
-        if fps not in GIF_FPS:
-            fps = 10
-        if width not in GIF_WIDTHS:
-            width = 480
+        # 帧率/宽度走 resolve_*: 前端选的 16 帧 / 640px 必须原样生效
+        fps = resolve_gif_fps(p.get('fps') or 10)
+        width = resolve_gif_width(p.get('width') or 480)
         try:
             start = max(0.0, float(p.get('start') or 0))
             dur = max(0.0, float(p.get('dur') or 0))
@@ -948,20 +1087,19 @@ class LocalJobs:
         vdur = probe.get('dur') or 0
         if start and vdur and start >= vdur:
             raise ToolError('起始时间 %.1fs 超出视频时长 %.1fs' % (start, vdur))
-        if dur and dur > MAX_GIF_SECONDS:
-            raise ToolError('GIF 时长上限 %d 秒(当前 %.0f 秒), 请缩小选取范围'
-                            % (MAX_GIF_SECONDS, dur))
-        if vdur and dur:
-            dur = min(dur, vdur - start)
+        # 时长上限落在**实际转换跨度**上: dur=0(整条视频)时跨度 = 片长 - 起点,
+        # 否则整条长视频会绕过上限, 手滑就怼出 GB 级动图
+        real_span = resolve_gif_span(dur, vdur, start)
+        dur_arg = real_span if dur > 0 else 0.0     # ffmpeg -t(0 = 到片尾)
         ffmpeg = video_merge._locate('ffmpeg')
         out = self._out_file(job, 'tools', '.gif')
         workdir = paths.data_dir('tmp_tools')
         os.makedirs(workdir, exist_ok=True)
         palette = os.path.join(workdir, 'pal_%d.png' % job['id'])
-        span = dur if dur > 0 else max(vdur - start, 0.1)
+        span = real_span if real_span > 0 else 0.1
         try:
             p1, p2 = build_gif_cmd(ffmpeg, job['src_file'], out, palette,
-                                   fps, width, start, dur)
+                                   fps, width, start, dur_arg)
             self._run_ffmpeg(job, p1, span, 0, 30, '生成调色板…', palette)
             self._check_cancel()
             final = self._run_ffmpeg(job, p2, span, 30, 70, '转GIF中…', out)
@@ -971,6 +1109,7 @@ class LocalJobs:
                     os.remove(palette)
             except OSError:
                 pass
+        self._check_cancel()
         self._finish_ok(job, {'files': [_file_entry(final)]}, 'GIF 已生成')
 
     def _run_slice(self, job: dict) -> None:
@@ -1004,6 +1143,7 @@ class LocalJobs:
                                                           seg['dur'], accurate),
                                      seg['dur'], pct0, 100.0 / n, stage, out)
             files.append(_file_entry(final, tag='第%d段' % (i + 1)))
+        self._check_cancel()
         self._finish_ok(job, {'files': files, 'dir': out_dir,
                               'segs': [{'start': round(s['start'], 2),
                                         'dur': round(s['dur'], 2)} for s in segs]},
@@ -1049,6 +1189,7 @@ class LocalJobs:
             files.append(_file_entry(final))
             result['burned'] = str(final)
             self._step(job, stage='字幕烧录完成', progress=99)
+        self._check_cancel()
         self._finish_ok(job, result, '字幕完成')
 
     def _run_copy(self, job: dict) -> None:
@@ -1063,6 +1204,7 @@ class LocalJobs:
         txt_out = self._out_file(job, 'copy', '.txt')
         with open(txt_out, 'w', encoding='utf-8') as f:
             f.write(text + '\n')
+        self._check_cancel()
         self._finish_ok(job, {'files': [_file_entry(txt_out)], 'text': text},
                         '文案提取完成')
 

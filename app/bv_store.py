@@ -157,7 +157,8 @@ class BvStore:
                      int(it.get('shot_no') or 0), it.get('source_file') or '', it.get('raw_text') or '',
                      it.get('feed_prompt') or '', json.dumps(it.get('refs') or [], ensure_ascii=False),
                      float(it.get('duration') or 0), it.get('ratio') or '16:9',
-                     it.get('status') or 'ready', it.get('error') or '', 0, 0, '', now, now))
+                     it.get('status') or 'ready', it.get('error') or '', 0,
+                     int(it.get('attempt') or 0), it.get('video_path') or '', now, now))
                 n += 1
             return n
 

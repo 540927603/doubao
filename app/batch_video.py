@@ -24,7 +24,21 @@ IMG_EXTS = ('.png', '.jpg', '.jpeg', '.webp')
 CARD_TOKEN = r'\d{1,3}-\d{1,4}'
 
 STATUS_TEXT = {'ready': '待提交', 'error': '准备失败', 'queued': '排队中', 'running': '生成中',
-               'done': '成功', 'failed': '失败'}
+               'done': '成功', 'failed': '失败', 'archive_failed': '已完成未归档'}
+
+# ── 失败自动重投策略(防重复扣额度/无限烧额度) ──
+# manual 模式失败后重投前要等的秒数 = RETRY_BACKOFF_BASE * 已失败次数, 上限 RETRY_BACKOFF_MAX
+RETRY_BACKOFF_BASE = 30
+RETRY_BACKOFF_MAX = 600
+# 这些失败原因属于「原稿/资产本身的问题」, 重投也不会好转 → 重投只是白烧额度, 不再自动重投
+HOPELESS_ERR_KEYS = (
+    # 资产缺失: 重投还是缺同一张图
+    '资产缺失', '缺少资产', '资产不存在', '找不到资产', '缺少参考图', '参考图缺失',
+    # 解析失败: 原稿/参数解析不了, 重投解析还是失败
+    '解析失败', '无法解析', '解析异常',
+    # 时长非法: 原稿时长不合规, 重投还是非法
+    '时长非法', '时长无效', '时长不合法', '请求时长',
+)
 
 
 class BatchError(Exception):
@@ -102,6 +116,33 @@ def _ep_from_path(p):
 def _sort_key_no(no):
     p = parse_card_token(no)
     return p if p else (999999, 999999)
+
+
+# ══════════════════════════ 重试/输出根策略 ══════════════════════════
+def hopeless_error(err):
+    """失败原因是否属于「重投也不会好转」(重投只会重复烧额度)。"""
+    s = str(err or '')
+    return any(k in s for k in HOPELESS_ERR_KEYS)
+
+
+def retry_backoff(attempt):
+    """失败后再次重投前要等的秒数(随失败次数递增, 有上限, 不会无限等)。"""
+    n = int(attempt or 0)
+    if n < 1:
+        n = 1
+    return min(RETRY_BACKOFF_MAX, RETRY_BACKOFF_BASE * n)
+
+
+def out_root_from_dir(dirpath):
+    """输出根跟着最新选的提示词/资产目录走(标准结构取上一级, 否则取目录本身)。"""
+    d = os.path.abspath(str(dirpath or '').strip())
+    if not d:
+        return ''
+    if os.path.basename(d) in ('提示词', '资产图', '资产', '素材图'):
+        parent = os.path.dirname(d)
+        if parent:
+            return parent
+    return d
 
 
 # ══════════════════════════ 资产编号 ══════════════════════════
@@ -636,21 +677,23 @@ class BatchEngine:
         root = os.path.abspath(str(root or '').strip())
         if not root or not os.path.isdir(root):
             raise BatchError('项目文件夹不存在: %s' % root)
-        return self._apply_scan(root, '', '', save=save)
+        return self._apply_scan(root, '', '', save=save, out_root=root)
 
     def set_prompts_dir(self, dirpath):
         dirpath = os.path.abspath(str(dirpath or '').strip())
         if not dirpath or not os.path.isdir(dirpath):
             raise BatchError('提示词文件夹不存在: %s' % dirpath)
-        return self._apply_scan(self._root, dirpath, self._assets_dir, save=True)
+        return self._apply_scan(self._root, dirpath, self._assets_dir, save=True,
+                                out_root=out_root_from_dir(dirpath))
 
     def set_assets_dir(self, dirpath):
         dirpath = os.path.abspath(str(dirpath or '').strip())
         if not dirpath or not os.path.isdir(dirpath):
             raise BatchError('资产图文件夹不存在: %s' % dirpath)
-        return self._apply_scan(self._root, self._prompts_dir, dirpath, save=True)
+        return self._apply_scan(self._root, self._prompts_dir, dirpath, save=True,
+                                out_root=out_root_from_dir(dirpath))
 
-    def _apply_scan(self, root, prompts_dir, assets_dir, save=True):
+    def _apply_scan(self, root, prompts_dir, assets_dir, save=True, out_root=None):
         with self._lock:
             scan = scan_project(root, prompts_dir, assets_dir)
             prompts = scan['prompts']
@@ -673,7 +716,9 @@ class BatchEngine:
             self._root = root or ''
             self._prompts_dir = scan['prompts_dir']
             self._assets_dir = scan['assets_dir']
-            self._out_root = self._root or (self._prompts_dir.split('|')[0] if self._prompts_dir else '')
+            # B18: 换了提示词/资产目录时, 输出根跟着最新选的目录走(否则成片串到上一个项目)
+            self._out_root = (out_root if out_root is not None
+                              else (self._root or (self._prompts_dir.split('|')[0] if self._prompts_dir else '')))
             key_root = self._root or ('local://' + (self._prompts_dir or self._assets_dir))
             title = os.path.basename(self._root.rstrip('/\\')) if self._root else os.path.basename(self._prompts_dir)
             pid = self._store.get_or_create_project(key_root, title, self._prompts_dir, self._assets_dir)
@@ -721,10 +766,19 @@ class BatchEngine:
                 max_rounds = 3
             max_rounds = max(1, min(100, max_rounds))
             cards = []
+            # B1: 同项目「已成功台账」里的卡绝不能回到 ready ——
+            # 否则改范围重跑会把已成功的卡重投一遍(重复生成 + 重复扣额度)
+            done_ledger = {c['card_no']: c for c in self._store.project_done_cards(self._project_id)}
             for no in chosen:
                 base = dict(self._parsed[no])
                 base['ratio'] = ratio
                 base['feed_prompt'] = build_feed_prompt(base.get('raw_text') or '', base.get('refs') or [], ratio)
+                done = done_ledger.get(no)
+                if done:
+                    base['status'] = 'done'
+                    base['error'] = ''
+                    base['video_path'] = done.get('video_path') or ''
+                    base['attempt'] = int(done.get('attempt') or 0)
                 cards.append(base)
             sel = {'mode': mode, 'episode': episode, 'range': payload.get('range') or '',
                    'rework': payload.get('rework') or '', 'start_no': payload.get('start_no') or '',
@@ -776,6 +830,10 @@ class BatchEngine:
             if not batch:
                 raise BatchError('批次不存在，请重新点击「开始准备」')
             cards = self._store.list_cards(self._batch_id)
+            # B13: 启动不清 stop_requested —— 用户点过「停止」后自动重试不该复活;
+            #      真要重新开跑请显式传 restart=1(重新「开始准备」生成新批次也是新开跑)
+            restart = bool(payload.get('restart') or payload.get('clear_stop'))
+            stop_fields = {'stop_requested': 0, 'stop_reason': ''} if restart else {}
             card_id = int(payload.get('card_id') or 0)
             if card_id:
                 card = next((c for c in cards if int(c['id']) == card_id), None)
@@ -789,24 +847,32 @@ class BatchEngine:
                     raise BatchError('该卡正在%s中' % STATUS_TEXT.get(card['status'], '处理'))
                 self._enqueue_card(card, batch)
                 if batch.get('status') != 'running':
-                    self._store.update_batch(self._batch_id, status='single', stop_requested=0, stop_reason='')
+                    self._store.update_batch(self._batch_id, status='single', **stop_fields)
                 self._push('bv_event', {'event': 'single_started', 'card_id': card_id})
             else:
                 todo = [c for c in cards if c['status'] in ('ready', 'failed')]
                 if not todo:
                     err_n = sum(1 for c in cards if c['status'] == 'error')
+                    arch_n = sum(1 for c in cards if c['status'] == 'archive_failed')
                     if err_n and err_n + sum(1 for c in cards if c['status'] == 'done') == len(cards):
                         raise BatchError('没有可提交的卡：%d 张准备失败，请先修正后重试' % err_n)
+                    if arch_n:
+                        raise BatchError('没有可提交的卡（%d 张已生成但归档失败，重跑会重复扣额度，'
+                                         '请先手动归档成片）' % arch_n)
                     raise BatchError('没有可提交的卡（已成功的不会重复提交）')
                 n = 0
                 for c in todo:
                     if c['status'] == 'ready':
                         self._enqueue_card(c, batch)
                         n += 1
-                self._store.update_batch(self._batch_id, status='running', stop_requested=0, stop_reason='')
+                self._store.update_batch(self._batch_id, status='running', **stop_fields)
                 self._push('bv_event', {'event': 'batch_started', 'count': n})
             self._ensure_thread()
-            return self.status()
+            out = self.status()
+            if not restart and int(out['batch'].get('stop_requested') or 0):
+                out['notice'] = ('本批仍是「已停止自动重试」状态，自动重试未恢复；'
+                                 '要重新开跑请重新点「开始准备」生成新批次')
+            return out
 
     def stop(self):
         with self._lock:
@@ -878,6 +944,10 @@ class BatchEngine:
         err = str(card.get('error') or '')
         if '登录' in err:
             return False
+        # B14: 原稿/资产本身的问题(资产缺失/解析失败/时长非法)重投也不会好转 →
+        #       不再自动重投(否则每秒重投一次, 一直烧额度直到手动停止)
+        if hopeless_error(err):
+            return False
         mode = batch.get('retry_mode') or 'manual'
         if mode == 'limited':
             return int(card.get('attempt') or 0) < int(batch.get('max_rounds') or 3)
@@ -886,6 +956,12 @@ class BatchEngine:
         if mode == 'until_quota' and ('额度已用完' in err or '额度不足' in err):
             return False
         return True
+
+    def _retry_delay(self, card, batch):
+        """失败后再次重投前要等的秒数(manual 模式退避递增且有上限)。"""
+        if (batch.get('retry_mode') or 'manual') == 'manual':
+            return retry_backoff(card.get('attempt'))
+        return 1
 
     def _settle_done(self, card, row):
         try:
@@ -972,7 +1048,10 @@ class BatchEngine:
                                      ensure_ascii=False, indent=1))
         all_nos = sorted(self._parsed.keys(), key=_sort_key_no)
         pending_all = [n for n in all_nos if n not in success]
-        round_failed = [c['card_no'] for c in cards if c.get('status') != 'done']
+        # B15: 「本轮未成功编号」只统计真正投过但没成的卡(queued/running/failed/archive_failed);
+        #       ready(还没跑)不算 —— 否则用户照单补稿白补
+        round_failed = [c['card_no'] for c in cards
+                        if c.get('status') in ('queued', 'running', 'failed', 'archive_failed')]
         rework = [x for x in self._read_list_file(P['rework']) if x in set(all_nos) and x not in success]
         merge = sorted(set(pending_all) | set(rework), key=_sort_key_no)
         _write_if_changed(P['pending_all'], ','.join(pending_all))
@@ -1019,9 +1098,13 @@ class BatchEngine:
                                                 'video_path': dest})
                         self._log('批量视频: 卡 %s 成功 → %s' % (c['card_no'], dest))
                     else:
-                        self._store.update_card(int(c['id']), status='failed', error=err)
-                        c['status'] = 'failed'
+                        # B19: 上游任务已成功(=已扣额度), 只是归档没找到成片文件 ——
+                        #       绝不能改判成可重投的 failed(否则 manual 会为同一张视频再扣一次额度)
+                        self._store.update_card(int(c['id']), status='archive_failed', error=err)
+                        c['status'] = 'archive_failed'
                         c['error'] = err
+                        self._log('批量视频: 卡 %s 任务已完成但归档失败(不自动重投, 避免重复扣额度): %s'
+                                  % (c.get('card_no'), err))
                     changed = True
                 elif ts in ('failed', 'canceled'):
                     err = (row.get('error') or '') or ('任务已取消' if ts == 'canceled' else '任务失败')
@@ -1030,6 +1113,18 @@ class BatchEngine:
                     c['error'] = str(err)[:400]
                     changed = True
                     self._log('批量视频: 卡 %s 失败: %s' % (c['card_no'], str(err)[:120]))
+            elif st == 'archive_failed':
+                # 上游已扣过额度: 只在本地再试一次归档, 绝不重新提交任务(避免重复扣额度)
+                row = rows.get(int(c.get('task_id') or 0)) or {}
+                dest, _err = self._settle_done(c, row)
+                if dest:
+                    self._store.update_card(int(c['id']), status='done', video_path=dest, error='')
+                    c['status'] = 'done'
+                    c['video_path'] = dest
+                    any_done = True
+                    self._push('bv_event', {'event': 'card_done', 'card_id': c['id'], 'card_no': c['card_no'],
+                                            'video_path': dest})
+                    changed = True
             elif st == 'failed' and not int(batch.get('stop_requested') or 0):
                 err = str(c.get('error') or '')
                 if '登录' in err and batch.get('status') in ('running', 'single'):
@@ -1050,7 +1145,8 @@ class BatchEngine:
                     changed = True
                     continue
                 if self._can_retry(c, batch, any_done):
-                    if now - int(c.get('updated_at') or 0) >= 1:
+                    # B14: manual 模式按失败次数退避(30s 起, 递增, 有上限), 不再每秒重投
+                    if now - int(c.get('updated_at') or 0) >= self._retry_delay(c, batch):
                         try:
                             self._enqueue_card(c, batch)
                             c['status'] = 'queued'
@@ -1136,7 +1232,8 @@ class BatchEngine:
             cards = self._store.list_cards(self._batch_id) if self._batch_id else []
             rows = self._store.get_tasks([c.get('task_id') for c in cards])
             out_cards = []
-            summ = {'total': len(cards), 'ready': 0, 'error': 0, 'queued': 0, 'running': 0, 'done': 0, 'failed': 0}
+            summ = {'total': len(cards), 'ready': 0, 'error': 0, 'queued': 0, 'running': 0, 'done': 0,
+                    'failed': 0, 'archive_failed': 0}
             for c in cards:
                 st = c.get('status') or 'ready'
                 summ[st] = summ.get(st, 0) + 1

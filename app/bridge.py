@@ -6969,8 +6969,60 @@ class Bridge:
     # 视频生成不在此提交 —— 复用现役引擎链路, 这里只做 登录闸+参数整形+异常转msg。
     # ═══════════════════════════════════════════════════════════════
 
+    # 2026-12-24(第四十八批)后端修复, 本段内改, 段外一行不碰:
+    #   P0-1 第3步「保存到单集工作台」界面承诺**不扣算力**, 原来却调到
+    #        sb_ai_generate('assets_only') 真扣 T15_POWER_CANVAS → 改走本地资产落库。
+    #   P0-2 第1步的 hint(卖点/店铺/风格提示)原来第2步整段丢掉 → 桥端记住并带上。
+    #   P0-3 卖点上限 800 字(前端 maxlength=800), 原来服务端静默 [:600] 截断 → 明确报错。
+    #   P0-4 落库 source 按业务 kind 写 dsd/tds, 不再写死 'dsd'(探店作品来源标错)。
+    #   P1-1 上传成功数 / 界面展示数 / image_count 三者同源(以真实上传成功数为准)。
+    # ═══════════════════════════════════════════════════════════════
+
+    #: 卖点/分镜要点上限(与前端输入框 maxlength=800 对齐; 超限报错, 不静默截断)
+    DSD_MAX_POINTS = 800
+    #: 第1步上传图片上限(与服务端 DsdAi::cleanUrls 同口径)
+    DSD_MAX_IMAGES = 5
+
+    def _dsd_ctx(self) -> dict:
+        """dsd/tds 会话态(第1步 → 第2步 传递; 图片计数同源)。
+
+        · hint:  第1步用户填的提示词 → 第2步必须带上(P0-2)
+        · imgs:  第1步**服务端实际采纳**的图片直链 → 第2步 image_count 同源(P1-1)
+        · up:    本次会话真实上传成功的图片(path → 直链) → 上传成功数(P1-1)
+
+        懒初始化, 不动 Bridge.__init__。
+        """
+        ctx = getattr(self, '_dsd_ctx_data', None)
+        if not isinstance(ctx, dict):
+            ctx = {'hint': {}, 'imgs': {}, 'up': {}}
+            self._dsd_ctx_data = ctx
+        return ctx
+
+    def _dsd_image_count(self, kind: str, client_count: int = 0) -> int:
+        """图片条数**单一口径**(P1-1): 真实成功上传的条数。
+
+        · 第1步(dsd_points)把服务端实际采纳的直链记进会话态;
+        · 第2步界面把它手上的条数传回来 —— 两者取小(客户端多报 = 有一张其实没传成功,
+          以服务端采纳数为准; 客户端少报 = 客户自己删过图, 以客户端为准),
+          再夹到 1..5 上限。
+        """
+        try:
+            n = max(0, int(client_count or 0))
+        except (TypeError, ValueError):
+            n = 0
+        known = self._dsd_ctx()['imgs'].get(kind)
+        if isinstance(known, list):
+            n = min(n, len(known))
+        return min(n, Bridge.DSD_MAX_IMAGES)
+
     def dsd_upload_image(self, path: str) -> dict:
-        """本机图片 → 站端 ai_ref 临时直链(同画布 canvas_upload_image 范式)。"""
+        """本机图片 → 站端 ai_ref 临时直链(同画布 canvas_upload_image 范式)。
+
+        2026-12-24(第四十八批) P1-1: 服务端没回直链就算**上传失败** ——
+        原来 ok=True 但 url 为空, 前端照样把这一张算进展示条数, 于是
+        「上传成功数 / 展示数 / image_count」三个数对不上。
+        这里把**真实成功上传的条数**(uploaded)一并回传给界面。
+        """
         def run():
             p = str(path or '')
             if not p or not os.path.isfile(p):
@@ -6992,63 +7044,120 @@ class Bridge:
                 raise
             except Exception as e:  # noqa: BLE001 网络/超时统一友好提示
                 return {'ok': False, 'msg': '图片上传失败: %s' % e.__class__.__name__}
+            url = str((r or {}).get('url') or '').strip()
+            if not url:
+                # 没拿到直链 = 没真上传成功: 记失败, 不让界面把这一张算进成功数(P1-1)
+                return {'ok': False, 'msg': '图片上传失败: 服务端未返回图片地址, 请重试'}
+            ctx = self._dsd_ctx()
+            ctx['up'][p] = url
             bridge_log('短剧向导图片已上传 %s' % os.path.basename(p))
-            return {'ok': True, 'data': {'url': r.get('url', ''), 'file': r.get('file', '')}}
+            return {'ok': True, 'data': {'url': url,
+                                        'file': str((r or {}).get('file') or ''),
+                                        'uploaded': len(ctx['up'])}}
         return self._call(run)
 
     def dsd_points(self, kind: str, images: list, hint: str = '') -> dict:
-        """第1步: 看图识别卖点(按次扣费, 失败服务端自动退款) → {points,charged,power_after}。"""
+        """第1步: 看图识别卖点(服务端不扣算力) → {points,charged,power_after,image_count}。
+
+        2026-12-24(第四十八批):
+          · P0-2 第1步的 hint 记进会话态 → 第2步 dsd_script 原样带上(原来整段丢掉)
+          · P1-1 image_count = 这次**服务端实际采纳**的图片数(第2步同源复用)
+        """
         def run():
             if not self._auth.is_logged_in:
                 return {'ok': False, 'msg': '请先登录'}
-            arr = [str(u or '') for u in (images if isinstance(images, list) else [])
+            k = str(kind or 'dsd').strip().lower()
+            if k not in ('dsd', 'tds'):
+                k = 'dsd'
+            arr = [str(u or '').strip() for u in (images if isinstance(images, list) else [])
                    if str(u or '').strip()]
+            # 只认 http(s) 直链(与服务端 DsdAi::cleanUrls 同口径)
+            arr = [u for u in arr if u.lower().startswith('http')][:Bridge.DSD_MAX_IMAGES]
             if not arr:
                 return {'ok': False, 'msg': '请先上传商品图/店铺图(最多 5 张)'}
-            data = self._api.dsd_points(str(kind or 'dsd'), arr[:5], str(hint or '')[:200])
+            hint_s = str(hint or '')[:200]
+            data = self._api.dsd_points(k, arr, hint_s)
+            ctx = self._dsd_ctx()
+            ctx['hint'][k] = hint_s        # 第2步要用(P0-2)
+            ctx['imgs'][k] = list(arr)     # 本次真实采纳的图片(P1-1)
             bridge_log('短剧向导卖点识别[%s]: %d 字, 扣 %s'
-                       % (kind, len(str(data.get('points') or '')),
+                       % (k, len(str(data.get('points') or '')),
                           data.get('charged', 0)))
+            data['image_count'] = len(arr)
             return {'ok': True, 'data': data}
         return self._call(run)
 
     def dsd_script(self, kind: str, points: str, industry: str = '', mode: str = '',
-                   duration: int = 30, direction: str = '', image_count: int = 0) -> dict:
-        """第2步: 生成短剧分镜脚本(按次扣费) → {shots[],charged,power_after}。"""
+                   duration: int = 30, direction: str = '', image_count: int = 0,
+                   hint: str = '') -> dict:
+        """第2步: 生成短剧分镜脚本(按次扣费) → {shots[],charged,power_after}。
+
+        2026-12-24(第四十八批):
+          · P0-2 带上第1步的 hint(界面没显式传就用会话态里记住的那份)
+          · P0-3 要点上限 800 字: 超限**明确报错**, 不再静默截断
+          · P1-1 image_count 与第1步同源(真实成功上传数)
+        """
         def run():
             if not self._auth.is_logged_in:
                 return {'ok': False, 'msg': '请先登录'}
             pts = str(points or '').strip()
             if not pts:
                 return {'ok': False, 'msg': '请先完成卖点识别或手动填写卖点'}
+            if len(pts) > Bridge.DSD_MAX_POINTS:
+                # P0-3: 原来 pts[:600] 静默截断 → 用户写的后半段无声消失,
+                #       出片跟用户输入对不上。现在超限直接报错, 让客户自己精简。
+                return {'ok': False, 'msg': '分镜要点最多 %d 字, 请精简后再生成'
+                        % Bridge.DSD_MAX_POINTS}
+            k = str(kind or 'dsd').strip().lower()
+            if k not in ('dsd', 'tds'):
+                k = 'dsd'
             try:
                 dur = int(duration) if int(duration) in (15, 30, 45, 60) else 30
             except (TypeError, ValueError):
                 dur = 30
+            ctx = self._dsd_ctx()
+            # 第1步的提示词(hint): 界面没显式传就用会话态里记住的(P0-2)
+            hint_s = (str(hint or '').strip()
+                      or str(ctx['hint'].get(k) or '').strip())[:200]
             data = self._api.dsd_script({
-                'kind': str(kind or 'dsd'), 'points': pts[:600],
+                'kind': k, 'points': pts,
                 'industry': str(industry or '')[:30], 'mode': str(mode or '')[:20],
                 'duration': dur, 'direction': str(direction or '')[:200],
-                'image_count': max(0, int(image_count or 0))})
+                'image_count': self._dsd_image_count(k, image_count),
+                'hint': hint_s})
             bridge_log('短剧向导分镜[%s/%s]: %d 镜, 扣 %s'
-                       % (kind, mode, len(data.get('shots') or []), data.get('charged', 0)))
+                       % (k, mode, len(data.get('shots') or []), data.get('charged', 0)))
             return {'ok': True, 'data': data}
         return self._call(run)
 
     def dsd_to_sb(self, kind: str, title: str, shots: list, script_text: str = '') -> dict:
         """第3步A: AI 分镜一键落进分镜工作台(建作品+逐镜入库) → {id}。
-        落库后即拥有逐镜生成视频/一键成片/剪映导出的完整能力。"""
+        落库后即拥有逐镜生成视频/一键成片/剪映导出的完整能力。
+
+        2026-12-24(第四十八批):
+          · P0-4 source 按业务 kind 写 dsd/tds(探店作品原来被标成 dsd)
+          · P0-1 **这一步不扣算力**(界面已白纸黑字承诺): 资产落库走本地推导,
+            绝不再调 sb_ai_generate('assets_only')(那条路会真扣 T15_POWER_CANVAS)。
+            工作台里用户自己点的 AI 生成仍然照常扣费 —— 区别只在**调用来源**。
+          · P1-1 回传真实落库的参考图条数, 与上传成功数/展示数同源
+        """
         def run():
-            pid = self._sb.create_project(str(title or ('带货短剧' if kind == 'dsd'
+            k = str(kind or 'dsd').strip().lower()
+            if k not in ('dsd', 'tds'):
+                k = 'dsd'
+            pid = self._sb.create_project(str(title or ('带货短剧' if k == 'dsd'
                                                         else '探店短剧')),
                                           str(script_text or ''), '',
-                                          '9:16', False, 0, 'dsd')
+                                          '9:16', False, 0, k)
             rows = shots if isinstance(shots, list) else []
             n = 0
+            refs = []
             for i, it in enumerate(rows):
                 if not isinstance(it, dict):
                     continue
                 try:
+                    shot_refs = [str(x) for x in (it.get('refs') or [])
+                                 if str(x or '').strip()][:9]
                     self._sb.add_shot(pid, {
                         'shotNo': '%02d' % (i + 1),
                         'size': str(it.get('size') or '中景'),
@@ -7058,21 +7167,92 @@ class Bridge:
                         'visual_prompt': str(it.get('scene') or ''),
                         'dialogue': str(it.get('voiceover') or ''),
                         # 商品/店铺图落 refs(2026-11-27): 不带图 → 分镜生成时商品不出镜
-                        'refs': [str(x) for x in (it.get('refs') or []) if str(x or '').strip()][:9],
+                        'refs': shot_refs,
                     })
                     n += 1
+                    for x in shot_refs:
+                        if x not in refs:
+                            refs.append(x)
                 except ValueError as e:  # 单镜超限不阻断整批
                     bridge_log('短剧向导分镜落库跳过第 %d 镜: %s' % (i + 1, e))
             if n == 0:
                 self._sb.delete_project(pid)
                 return {'ok': False, 'msg': '没有可入库的分镜数据'}
             bridge_log('短剧向导已落分镜工作台: 作品 #%d「%s」%d 镜' % (pid, title, n))
-            # 2026-12-22(第二十二批): 同 remake —— 落进来的分镜没有资产,
-            # 后台自动归纳一次(按次扣算力, 前端已写明扣多少)。
-            self._sb_auto_assets_bg(pid, 'dsd')
+            # 2026-12-24(第四十八批) P0-1: 「保存到单集工作台」**不扣算力** ——
+            #   分镜图是 dsd 自己生成好的(那一步已扣过), 这里只是搬数据 →
+            #   资产走**本地推导**落库(_sb_auto_assets_local), 不调 AI 归纳,
+            #   也就不会触发 sb_ai_generate('assets_only') 的算力扣费。
+            #   ⚠ 不要再把这里改回 AI 自动归纳(会真扣 T15_POWER_CANVAS, 违背界面承诺)。
+            assets = self._sb_auto_assets_local(pid, k, refs)
             return {'ok': True, 'msg': '已创建分镜作品(共 %d 镜)' % n,
-                    'data': {'id': pid, 'shots': n, 'auto_assets': True}}
+                    'data': {'id': pid, 'shots': n, 'auto_assets': False,
+                             'asset_mode': 'local', 'charged': 0,
+                             'image_count': len(refs), 'assets': assets}}
         return self._call(run)
+
+    def _sb_auto_assets_local(self, project_id: int, kind: str = 'dsd',
+                              refs: list = None) -> dict:
+        """本地推导资产并落库(**不调 AI, 不扣算力**) —— dsd/tds 搬运链路专用。
+
+        2026-12-24(第四十八批) P0-1: 「保存到单集工作台」界面承诺不扣算力,
+        而原来的 _sb_auto_assets_bg → sb_ai_generate('assets_only') 会真扣
+        T15_POWER_CANVAS。这里改成纯本地推导:
+          · 主体道具(商品/门店): 名字取业务主体, 描述/提示词取首镜画面,
+            基准图直接用用户实拍图(有 image_path → 一键成片也不用再出这张资产图,
+            省一次出图);
+          · 角色: 只认分镜文案里**显式写出的 @名字**(模型写了才建, 不瞎猜)。
+        落库结构与 AI 归纳版完全一致(同表同字段), 工作台里照常可见/可改。
+        """
+        out = {'props': 0, 'roles': 0, 'skipped': 0}
+        try:
+            shots = self._sb.list_shots(project_id)
+        except Exception as e:  # noqa: BLE001 资产推导失败不阻断保存
+            bridge_log('短剧向导本地资产推导失败(忽略): %s' % e)
+            return out
+        if not shots:
+            return out
+        sub = '商品' if kind == 'dsd' else '门店'
+        desc = ''
+        for s in shots:
+            d = str(s.get('description') or '').strip()
+            if d:
+                desc = d
+                break
+        imgs = [str(x) for x in (refs or []) if str(x or '').strip()]
+        try:
+            self._sb.add_asset(project_id, 'prop', sub + '主体',
+                               (desc or (sub + '主体'))[:400],
+                               (desc or sub)[:600], imgs[0] if imgs else '')
+            out['props'] += 1
+        except ValueError as e:
+            bridge_log('短剧向导本地资产落库跳过(%s主体): %s' % (sub, e))
+            out['skipped'] += 1
+        for name in self._dsd_ref_names(shots):
+            try:
+                self._sb.add_asset(project_id, 'role', name, name[:400], name[:600])
+                out['roles'] += 1
+            except ValueError:
+                out['skipped'] += 1
+        bridge_log('短剧向导本地资产落库: 作品 #%d 道具 %d 角色 %d(未扣算力)'
+                   % (project_id, out['props'], out['roles']))
+        return out
+
+    @staticmethod
+    def _dsd_ref_names(shots: list) -> list:
+        """从分镜文案里挑出显式写出的 @资产名(模型写了才有, 不猜)。"""
+        import re
+        names = []
+        for s in shots or []:
+            if not isinstance(s, dict):
+                continue
+            txt = '%s %s' % (str(s.get('description') or ''),
+                             str(s.get('dialogue') or ''))
+            for m in re.finditer(r'@([^\s@,，。;；!！?？、:："\'()（）]{1,30})', txt):
+                nm = m.group(1).strip()
+                if nm and nm not in names:
+                    names.append(nm)
+        return names[:10]
 
     # ═══════════════════════════════════════════════════════════════
     # 短剧/漫剧制作(2026-11-19, JingpinAI 3.3.0 同源移植): js_api 接口面

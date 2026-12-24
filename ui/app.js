@@ -554,6 +554,15 @@ const app = createApp({
         batch: { id: 0, status: 'none', stop_requested: 0, stop_reason: '', retry_mode: 'manual', max_rounds: 3, ratio: '16:9' },
         pendingAll: '', pendingRound: '', reworkList: '', pendingMerge: '',
         rejectInput: '', notice: '', busy: '', tutOpen: false,
+        // ── 第四十八批(2026-12-24): 批量视频页重写 ──
+        selected: [],        // 清单里勾选的卡 id
+        filter: '',          // 清单筛选(''=全部)
+        page: 1,             // 清单分页
+        pageSize: 50,        // 清单每页条数
+        progOpen: false,     // 项目进度清单是否展开
+        presets: [],         // 参数模板(只存本机 localStorage)
+        presetName: '',      // 参数模板名输入
+        lastRoot: '',        // 上次读到的项目根目录(换项目时重置集数/勾选)
       },
       pageNames: { home: '工作台', accs: '豆包账号', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: 'H3 视频专区', ai_xcdh_img: 'H3 图片专区', grp_xcdh: '云端无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '③ 单集工作台', sb_series: '① 一部剧总控台', manga: '② 写小说/剧本', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB 工作流专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片',
                        drama: '短剧二创', manga_lib: '④ 角色场景道具',
@@ -899,6 +908,13 @@ const app = createApp({
         applyBusy: false,        // 落库/发布进行中
         autoBusy: false,         // 一键直出全流程进行中(识别→生成→发布)
         varyCount: 0,            // 换个创意计数(>0 后每次生成都带轮换变化指令)
+        varyCount: 0,            // 换个创意计数(>0 后每次生成都带轮换变化指令)
+        // ── 第四十八批(2026-12-24): 商品卡 / 店铺卡 + 提示词预览 ──
+        shopName: '',            // 商品名 / 店铺名
+        shopAddr: '',            // 探店: 地址 / 商圈
+        shopLink: '',            // 带货: 商品链接(选填)
+        priceAnchor: '',         // 价格锚点(到手价 / 人均)
+        previewOn: false,        // 第 3 步显示每镜实际提示词
       },
       // ── 剧本模式(2026-11-18, 移植 test10 DoubaoScript): 豆包视频页三模式 ──
       // 拆剧(chat)/角色归纳(chat)/定妆照(image)/逐集视频(video)全部经本地队列复用豆包引擎
@@ -984,6 +1000,21 @@ const app = createApp({
         cmLevel: 'mid', cmFmt: 'mp4', cmScale: '',
         spRate: 1,
         gfFps: 12, gfW: 480, gfClip: false, gfStart: '', gfDur: 10,
+        // ── 第四十八批(2026-12-24): 视频工具箱重写 ──
+        multi: [],              // 工具箱多文件清单(批量处理)
+        queue: [],              // 批量待发队列
+        queueCurId: 0,          // 批量队列当前作业 id
+        queueRunning: false,    // 批量队列进行中
+        queueDone: 0,           // 批量队列已完成个数
+        filterKind: '',         // 工具箱任务列表按功能过滤(空=全部)
+        reqSeq: 0,              // tsJobs 请求序号(只认最后一次响应, 防旧响应覆盖新列表)
+        tabMem: {},             // 每个功能页签各自的参数(切走再切回不丢)
+        presets: [],            // 参数预设(只存本机 localStorage)
+        presetName: '',         // 预设名输入
+        outDir: '',             // 输出目录(从已完成作业反推)
+        srcPage: '',            // 发起作业时的页面(跨页清空保护)
+        doneTip: '',            // 上一次作业完成提示
+        pollTimer: null,        // 工具页轮询定时器
       },
       typePages: {
         chat: { noun: '对话', hint: '直接向豆包提问, 回复全文可一键复制',
@@ -8487,6 +8518,16 @@ const app = createApp({
     };
     const TS_AUDIO_EXTS = ['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg'];
     const TS_PAGES = ['subtitle', 'slice', 'tools'];
+    // 第四十八批(2026-12-24): 工具箱任务列表的功能过滤 chip
+    const TS_FILTERS = [
+      { value: '', label: '全部' },
+      { value: 'audio', label: '音频提取' },
+      { value: 'mute', label: '视频消音' },
+      { value: 'compress', label: '压缩转格式' },
+      { value: 'speed', label: '倍速' },
+      { value: 'gif', label: '转GIF' },
+    ];
+    const TS_PRESET_KEY = 't15_tool_presets_v1';
     function tsKindCn(k) { return TOOL_KIND_CN[k] || k || '本地任务'; }
     function tsHasRunning() {
       const s = state.ts.status;
@@ -8509,21 +8550,46 @@ const app = createApp({
           : { ok: false, ffmpeg_ok: false, asr_ok: false, model_ready: false,
               ffmpeg_msg: (r && r.msg) || '本地组件检测失败' };
       });
+      tsLoadPresets();
+      tsPollStart();
       await tsJobs();
+    }
+    // 第四十八批(2026-12-24): tool_event 推送在部分环境下会静默丢失 → 列表不刷新、
+    //   进度条卡在某个百分比不动。补一个轻量轮询兜底(只有这三页在跑时才有开销)。
+    function tsPollStart() {
+      const ts = state.ts;
+      if (ts.pollTimer) return;
+      ts.pollTimer = setInterval(() => {
+        tsQueuePoll();
+        if (TS_PAGES.indexOf(state.page) < 0) return;
+        tsJobs();
+      }, 3000);
+    }
+    function tsPollStop() {
+      const ts = state.ts;
+      if (ts.pollTimer) { clearInterval(ts.pollTimer); ts.pollTimer = null; }
     }
     async function tsRefreshStatus() {            // 模型就绪等状态变化后手动刷新
       const r = await callApi('tool_status');
       if (r && r.ok && r.data) state.ts.status = r.data;
     }
+    function tsListKind() {                       // 当前列表的 kind 过滤(工具箱页可按功能筛)
+      const ts = state.ts;
+      if (state.page === 'tools' && ts.filterKind) return ts.filterKind;
+      return TS_PAGE_KINDS[state.page] || '';
+    }
     async function tsJobs() {                     // 分页列表(新→旧, 按当前页 kind 过滤)
       const ts = state.ts;
+      const seq = ++ts.reqSeq;                   // 并发去重: 只认最后一次响应
       ts.loading = !ts.jobs.length;
-      const r = await callApi('tool_list', ts.page, 10, TS_PAGE_KINDS[state.page] || '');
+      const r = await callApi('tool_list', ts.page, 10, tsListKind());
+      if (seq !== ts.reqSeq) return;              // 已经有更新的请求了, 丢弃这次旧响应
       ts.loading = false;
       if (!r.ok || !r.data) { if (!ts.jobs.length) ts.jobs = []; return; }
       const d = r.data;
       ts.jobs = d.items || [];
       ts.page = d.page || 1; ts.pages = d.pages || 1; ts.total = d.total || 0;
+      tsJobsSyncDir();
     }
     function tsPageGo(p) {
       const ts = state.ts;
@@ -8540,18 +8606,32 @@ const app = createApp({
         if (!r.ok) return toast(r.msg || '选择文件失败', 'error');
         const it = r.data && r.data.item;
         if (!it) return;                          // 用户取消, 不提示
-        ts.file = { path: it.path, name: it.name || it.path.split(/[\\/]/).pop(), size: it.size || 0 };
+        const f = { path: it.path, name: it.name || '未命名文件', size: it.size || 0 };
+        // 第四十八批(2026-12-24): 工具箱支持一次加多个文件(批量处理);
+        //   字幕/切片页仍是单文件(一次处理一条片子)。
+        if (state.page === 'tools') {
+          if (ts.multi.some(x => x.path === f.path)) return toast('这个文件已经在清单里了', 'warn');
+          if (ts.multi.length >= 30) return toast('一次最多处理 30 个文件', 'warn');
+          ts.multi = ts.multi.concat([f]);
+          return;
+        }
+        ts.file = f;
         ts.thumb = '';
         tsLoadThumb();                            // 视频文件补抽帧预览(音频自动跳过)
       } finally { ts.busy = false; }
     }
+    function tsMultiRemove(p) {                  // 工具箱清单里移除某个文件
+      const ts = state.ts;
+      ts.multi = (ts.multi || []).filter(x => x.path !== p);
+    }
+    function tsMultiClear() { state.ts.multi = []; }
     // 2026-12-22(第十四批): 三页各记各的源文件 —— 原来互切就清空, 客户来回看一眼
     //   选好的文件没了得重选(慢); 但直接共用又会串台(字幕能选音频、切片只能选视频)。
     //   现在按页存放: 回到哪页就恢复哪页自己选的文件, 既不丢也不串。
     function tsSaveFile(pg) {
       const ts = state.ts;
       const m = ts.files || (ts.files = {});
-      m[pg || state.page] = { file: ts.file, thumb: ts.thumb };
+      m[pg || state.page] = { file: ts.file, thumb: ts.thumb, multi: ts.multi || [] };
     }
     function tsLoadFile(pg) {
       const ts = state.ts;
@@ -8559,6 +8639,7 @@ const app = createApp({
       const r = m[pg || state.page];
       ts.file = r ? r.file : null;
       ts.thumb = r ? r.thumb : '';
+      ts.multi = (r && r.multi) ? r.multi : [];
     }
     function tsClearFile() {
       state.ts.file = null; state.ts.thumb = '';
@@ -8582,17 +8663,61 @@ const app = createApp({
       state.ts.page = 1;
       await tsJobs();
     }
-    async function tsStart() {                    // 提交: bridge 同步探测, 后台线程处理
+    // 第四十八批(2026-12-24): 组件「检测中」(status 还是 null)和「组件缺失」(status.ok=false)
+    //   原来走同一句"本地组件未就绪, 请更新客户端后重试" —— 客户刚进页面就点开始, 看到的是
+    //   "请更新客户端", 纯属误导。两种情况分开说。
+    function tsEngineReady() {
+      const st = state.ts.status;
+      if (!st) { toast('正在检测本地组件, 稍等一下再发起', 'warn'); return false; }
+      if (!st.ok) { toast(st.ffmpeg_msg || '本地组件未就绪, 请更新客户端后重试', 'error'); return false; }
+      return true;
+    }
+    function tsBuildParams(kind) {               // 当前功能页签的参数(不含源文件)
+      const ts = state.ts;
+      const p = {};
+      if (kind === 'audio') {
+        p.fmt = ts.tbFmt;
+        if (ts.tbFmt === 'mp3') p.bitrate = Number(ts.tbBr) || 192;
+      } else if (kind === 'compress') {
+        p.level = ts.cmLevel; p.fmt = ts.cmFmt; p.scale = ts.cmScale || '';
+      } else if (kind === 'speed') {
+        p.speed = Number(ts.spRate) || 1;
+      } else if (kind === 'gif') {
+        p.fps = Number(ts.gfFps) || 10;
+        p.width = Number(ts.gfW) || 480;
+        if (ts.gfClip) { p.start = Number(ts.gfStart) || 0; p.dur = Number(ts.gfDur) || 0; }
+      }
+      return p;
+    }
+    function tsValidateParams(kind, p) {         // 参数校验(通过返回空串, 否则返回错误文案)
+      const ts = state.ts;
+      if (kind === 'speed') {
+        const sp = Number(p.speed);
+        if (!(sp >= 0.5 && sp <= 4)) return '倍速值需在 0.5 ~ 4 之间';
+      }
+      if (kind === 'gif' && ts.gfClip) {
+        if (!(Number(p.start) >= 0)) return '起始时间需不小于 0 秒';
+        if (!(Number(p.dur) > 0)) return '片段时长需大于 0 秒';
+        if (Number(p.dur) > 600) return 'GIF 片段最长 600 秒, 请缩小选取范围';
+      }
+      return '';
+    }
+    function tsFileIsAudio(f) {                  // 按文件名判断是不是纯音频
+      const m = String((f && f.name) || '').toLowerCase().match(/\.[^.]+$/);
+      return !!m && TS_AUDIO_EXTS.indexOf(m[0]) >= 0;
+    }
+    async function tsStart() {                    // 提交: 按当前页分派
       const ts = state.ts;
       const page = state.page;
-      const st = ts.status;
+      if (page === 'tools') return tsStartTools();
       if (!ts.file) return toast('请先选择视频/音频文件', 'warn');
       if (tsHasRunning()) return toast('已有本地任务在进行中(' + tsRunningCn() + '), 完成或取消后再发起', 'warn');
       const src = ts.file.path;
       let kind = '', params = { src };
       if (page === 'subtitle') {
         // 字幕/文案提取同走本地语音识别: 组件齐 + 模型就绪才允许发起
-        if (!st || !st.ok) return toast(st && st.ffmpeg_msg ? st.ffmpeg_msg : '本地组件未就绪, 请更新客户端后重试', 'error');
+        if (!tsEngineReady()) return;
+        const st = ts.status;
         if (!st.asr_ok) return toast('语音识别组件未就绪, 请更新客户端后重试', 'error');
         if (!st.model_ready) return toast('语音识别模型还未下载, 请先点击「下载识别模型」', 'warn');
         if (ts.subMode === 'copy') { kind = 'copy'; params.language = ts.subLang; }
@@ -8603,7 +8728,7 @@ const app = createApp({
           params.size = ts.subSize;
         }
       } else if (page === 'slice') {
-        if (!st || !st.ok) return toast(st && st.ffmpeg_msg ? st.ffmpeg_msg : '本地组件未就绪, 请更新客户端后重试', 'error');
+        if (!tsEngineReady()) return;
         if (tsIsAudio()) return toast('切片功能仅支持视频文件, 请选择一个视频', 'warn');
         kind = 'slice';
         if (ts.slMode === 'count') {
@@ -8621,40 +8746,100 @@ const app = createApp({
           params.mode = 'custom'; params.custom = [{ start: s, end: e }];
         }
         params.accurate = !!ts.slAccurate;
-      } else if (page === 'tools') {
-        if (!st || !st.ok) return toast(st && st.ffmpeg_msg ? st.ffmpeg_msg : '本地组件未就绪, 请更新客户端后重试', 'error');
-        kind = ts.tbTab;
-        if (kind !== 'audio' && tsIsAudio()) return toast('该功能仅支持视频文件, 请选择一个视频(音频处理请用「音频提取」)', 'warn');
-        if (kind === 'audio') {
-          params.fmt = ts.tbFmt;
-          if (ts.tbFmt === 'mp3') params.bitrate = Number(ts.tbBr) || 192;
-        } else if (kind === 'compress') {
-          params.level = ts.cmLevel; params.fmt = ts.cmFmt; params.scale = ts.cmScale || '';
-        } else if (kind === 'speed') {
-          const sp = Number(ts.spRate);
-          if (!(sp >= 0.5 && sp <= 4)) return toast('倍速值需在 0.5 ~ 4 之间', 'warn');
-          params.speed = sp;
-        } else if (kind === 'gif') {
-          params.fps = Number(ts.gfFps) || 10;
-          params.width = Number(ts.gfW) || 480;
-          if (ts.gfClip) {
-            const s = Number(ts.gfStart), d = Number(ts.gfDur);
-            if (!(s >= 0)) return toast('起始时间需不小于 0 秒', 'warn');
-            if (!(d > 0)) return toast('片段时长需大于 0 秒', 'warn');
-            if (d > 600) return toast('GIF 片段最长 600 秒, 请缩小选取范围', 'warn');
-            params.start = s; params.dur = d;
-          }
-        }
       } else return;
       ts.busy = true;
       try {
         const r = await callApi('tool_start', kind, params);
         if (!r.ok) return toast(r.msg || '发起失败', 'error');
         ts.srcPath = src;
+        ts.srcPage = page;
         toast('任务已开始, 完成后自动保存到下载目录', 'success');
         ts.page = 1;
         await tsJobs();
       } finally { ts.busy = false; }
+    }
+    async function tsStartTools() {              // 工具箱: 单个或批量(队列串行, 本机同时只跑一个)
+      const ts = state.ts;
+      const list = ts.multi || [];
+      if (!list.length) return toast('请先添加要处理的视频/音频文件', 'warn');
+      if (tsHasRunning()) return toast('已有本地任务在进行中(' + tsRunningCn() + '), 完成或取消后再发起', 'warn');
+      if (!tsEngineReady()) return;
+      const kind = ts.tbTab;
+      if (kind !== 'audio' && list.some(tsFileIsAudio)) {
+        return toast('「' + tsKindCn(kind) + '」仅支持视频文件, 音频处理请用「音频提取」', 'warn');
+      }
+      const base = tsBuildParams(kind);
+      const err = tsValidateParams(kind, base);
+      if (err) return toast(err, 'warn');
+      if (list.length === 1) {
+        ts.busy = true;
+        try {
+          const r = await callApi('tool_start', kind, Object.assign({}, base, { src: list[0].path }));
+          if (!r.ok) return toast(r.msg || '发起失败', 'error');
+          ts.srcPath = list[0].path;
+          ts.srcPage = 'tools';
+          toast('任务已开始, 完成后自动保存到下载目录', 'success');
+          ts.page = 1;
+          await tsJobs();
+        } finally { ts.busy = false; }
+        return;
+      }
+      // 批量: 排队串行(本地引擎同一时刻只允许 1 个作业)
+      ts.queue = list.map(f => ({ path: f.path, name: f.name, params: Object.assign({}, base) }));
+      ts.queueDone = 0;
+      ts.queueRunning = true;
+      ts.queueCurId = 0;
+      await tsQueueNext();
+    }
+    async function tsQueueNext() {                // 批量队列: 发下一个
+      const ts = state.ts;
+      if (!ts.queueRunning) return;
+      if (!ts.queue.length) {
+        ts.queueRunning = false;
+        ts.queueCurId = 0;
+        toast('批量处理完成, 共 ' + (ts.queueDone || 0) + ' 个文件', 'success');
+        return;
+      }
+      const item = ts.queue[0];
+      const r = await callApi('tool_start', ts.tbTab, Object.assign({}, item.params, { src: item.path }));
+      if (!r.ok) {
+        toast('「' + item.name + '」发起失败: ' + (r.msg || '未知原因'), 'error');
+        ts.queue.shift();
+        return tsQueueNext();
+      }
+      ts.queue.shift();
+      const job = (r.data && r.data.job) || null;
+      const jid = (job && job.id) || 0;
+      if (!jid) {
+        // 没拿到作业编号: 宁可停队列也不能盲目再发一个(会重复处理同一个文件)
+        ts.queueRunning = false;
+        ts.queue = [];
+        toast('批量队列已暂停: 没能拿到作业编号, 请重试', 'error');
+        return;
+      }
+      ts.queueCurId = jid;
+      ts.srcPath = item.path;
+      ts.srcPage = 'tools';
+      ts.page = 1;
+      await tsJobs();
+    }
+    async function tsQueuePoll() {                // 轮询当前队列作业(tool_event 推送在部分环境会丢)
+      const ts = state.ts;
+      if (!ts.queueRunning || !ts.queueCurId) return;
+      const r = await callApi('tool_get', ts.queueCurId);
+      if (!r.ok || !r.data) return;
+      const j = r.data.job || r.data;
+      if (!j || !j.status || j.status === 'running') return;
+      ts.queueDone = (ts.queueDone || 0) + 1;
+      ts.queueCurId = 0;
+      setTimeout(() => { tsQueueNext(); }, 300);
+    }
+    function tsQueueStop() {                      // 停止剩余(不杀已经发起的那个)
+      const ts = state.ts;
+      if (!ts.queueRunning) return;
+      ts.queueRunning = false;
+      ts.queue = [];
+      toast('已停止继续处理剩余文件', 'info');
     }
     async function tsCancel(j) {
       const yes = await askConfirm({
@@ -8703,6 +8888,16 @@ const app = createApp({
       if (j.kind === 'subtitle') return res.burned ? 'SRT 字幕 + 烧录视频' : 'SRT 字幕文件';
       if (j.kind === 'copy') return '已提取' + (res.text ? ' ' + res.text.length + ' 字文案' : ' 文案');
       if (j.kind === 'model') return '识别模型已就绪';
+      // 第四十八批(2026-12-24): 原来 5 个工具全落到兜底"产物 N 个文件", 看不出到底出了什么
+      if (j.kind === 'audio') return res.silent ? '音频已提取(源音轨为静音)' : '音频已提取';
+      if (j.kind === 'mute') return '已去音轨, 画面不动';
+      if (j.kind === 'compress') {
+        const p = j.params || {};
+        const lv = { light: '轻度', mid: '均衡', deep: '极限' }[p.level] || '';
+        return '已压缩' + (lv ? '(' + lv + ')' : '') + (p.scale ? ' · 压到 ' + p.scale : '');
+      }
+      if (j.kind === 'speed') return '已变速 ' + ((j.params || {}).speed || 1) + 'x';
+      if (j.kind === 'gif') return 'GIF 已生成';
       return n ? '产物 ' + n + ' 个文件' : '已完成';
     }
     function tsOpenOut(j, i) {                    // 打开产物: 单产物直开文件; 切片开目录
@@ -8728,13 +8923,115 @@ const app = createApp({
       if (!r.ok) return toast(r.msg || '导出剪映草稿失败', 'error');
       toast(r.msg || '已写入剪映草稿, 打开剪映即可看到', 'success');
     }
-    function tsOutSize(j) {                       // 列表大小列: 取首个产物文件大小(model 作业无产物文件)
+    function tsOutSize(j) {                       // 列表大小列: 产物合计(model 作业无产物文件)
       const res = (j && j.result) || {};
       if (j.kind === 'model') return '';
-      const f = (res.files || [])[0];
-      return f && f.size ? tsFmtSize(f.size) : '';
+      const files = res.files || [];
+      if (!files.length) return '';
+      const total = files.reduce((s, f) => s + (Number(f && f.size) || 0), 0);
+      if (!total) return '';
+      return files.length > 1 ? (tsFmtSize(total) + ' × ' + files.length) : tsFmtSize(total);
     }
-
+    // ── 第四十八批(2026-12-24): 视频工具箱重写配套 ──
+    async function tsRetry(j) {                   // 失败/取消的作业按原参数再跑一次
+      const ts = state.ts;
+      if (tsHasRunning()) return toast('已有本地任务在进行中, 完成或取消后再发起', 'warn');
+      const params = Object.assign({}, (j && j.params) || {});
+      if (!params.src) return toast('这条任务没有记录源文件, 无法重跑', 'warn');
+      const r = await callApi('tool_start', j.kind, params);
+      if (!r.ok) return toast(r.msg || '重跑失败', 'error');
+      toast('已按相同参数重新发起: ' + (j.name || tsKindCn(j.kind)), 'success');
+      ts.page = 1;
+      await tsJobs();
+    }
+    function tsJobsSyncDir() {                   // 从已完成作业反推输出目录(状态条显示用)
+      const ts = state.ts;
+      for (const j of ts.jobs || []) {
+        const res = (j && j.result) || {};
+        if (res.dir) { ts.outDir = res.dir; return; }
+        const f = (res.files || [])[0];
+        if (f && f.path) {
+          const p = String(f.path);
+          const k = Math.max(p.lastIndexOf(String.fromCharCode(92)), p.lastIndexOf('/'));
+          if (k > 0) { ts.outDir = p.slice(0, k); return; }
+        }
+      }
+    }
+    function tsOutDir() { return state.ts.outDir || ''; }
+    function tsOpenOutDir() {                    // 打开输出目录(还没产物时退回下载目录)
+      const d = tsOutDir();
+      if (d) return revealFile(d);
+      revealDownloads();
+    }
+    // ── 功能页签各自记参数(切走再切回不丢) ──
+    function tsSaveTabMem() {
+      const ts = state.ts;
+      ts.tabMem = ts.tabMem || {};
+      ts.tabMem[ts.tbTab] = {
+        tbFmt: ts.tbFmt, tbBr: ts.tbBr,
+        cmLevel: ts.cmLevel, cmFmt: ts.cmFmt, cmScale: ts.cmScale,
+        spRate: ts.spRate,
+        gfFps: ts.gfFps, gfW: ts.gfW, gfClip: ts.gfClip, gfStart: ts.gfStart, gfDur: ts.gfDur,
+      };
+    }
+    function tsLoadTabMem() {
+      const ts = state.ts;
+      const m = (ts.tabMem || {})[ts.tbTab];
+      if (!m) return;
+      Object.keys(m).forEach(k => { if (ts[k] !== undefined) ts[k] = m[k]; });
+    }
+    function tsTabPick(k) {                      // 切功能页签: 各自记参数
+      const ts = state.ts;
+      if (!k || k === ts.tbTab) return;
+      tsSaveTabMem();
+      ts.tbTab = k;
+      tsLoadTabMem();
+    }
+    // ── 参数预设(只存本机 localStorage, 不上服务器) ──
+    function tsLoadPresets() {
+      const ts = state.ts;
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem(TS_PRESET_KEY) || '[]'); }
+      catch (e) { arr = []; }
+      ts.presets = (Array.isArray(arr) && arr.length) ? arr : [];
+    }
+    function tsSavePresets() {
+      try { localStorage.setItem(TS_PRESET_KEY, JSON.stringify(state.ts.presets || [])); }
+      catch (e) { /* 无痕模式写不了, 忽略 */ }
+    }
+    function tsPresetSave() {
+      const ts = state.ts;
+      const name = String(ts.presetName || '').trim();
+      if (!name) return toast('先给这个预设起个名字', 'warn');
+      const item = { name: name, tab: ts.tbTab, params: tsBuildParams(ts.tbTab) };
+      const i = ts.presets.findIndex(p => p.name === name);
+      if (i >= 0) ts.presets.splice(i, 1, item); else ts.presets.push(item);
+      tsSavePresets();
+      toast('预设「' + name + '」已保存', 'success');
+    }
+    function tsPresetApply(p) {
+      const ts = state.ts;
+      if (!p) return;
+      ts.tabMem = ts.tabMem || {};
+      ts.tabMem[p.tab] = Object.assign({}, ts.tabMem[p.tab] || {}, p.params || {});
+      tsTabPick(p.tab);
+      tsLoadTabMem();
+      toast('已套用预设「' + p.name + '」', 'success');
+    }
+    function tsPresetDel(p) {
+      const ts = state.ts;
+      const i = ts.presets.findIndex(x => x.name === (p && p.name));
+      if (i < 0) return;
+      ts.presets.splice(i, 1);
+      tsSavePresets();
+      toast('预设已删除', 'success');
+    }
+    function tsFilterPick(k) {                   // 工具箱任务列表按功能过滤
+      const ts = state.ts;
+      ts.filterKind = k || '';
+      ts.page = 1;
+      tsJobs();
+    }
     // ── 计算属性: 连线 / 时间轴 / 撤销可用 / @图片N 编号 ──
     const cvEdges = computed(() => {
       const ns = state.cv.nodes;
@@ -14086,8 +14383,11 @@ const app = createApp({
           d.kind = kind; d.step = 1; d.images = []; d.hint = ''; d.points = '';
           d.industry = ''; d.mode = ''; d.direction = ''; d.shots = []; d.title = '';
           d.varyCount = 0;
-          // 2026-12-22(第十批): 换业务后记忆参数要重新按新业务回填(原来 _prefsLoaded 不复位,
-          //   提示写着"沿用上次的选择", 实际是空的, 客户又要重选一遍)
+          // 2026-12-24(第四十八批): 商品卡/店铺卡字段一并清掉, 免得把带货的商品名带到探店去
+          d.shopName = ''; d.shopAddr = ''; d.shopLink = ''; d.priceAnchor = '';
+          // 2026-12-24: prefMode 原来不清 → 切到探店后卡片上还挂着「上次用的」带货模式
+          d.prefMode = '';
+          // 2026-12-22(第十批): 换业务后记忆参数要重新按新业务回填
           d._prefsLoaded = false;
         }
         dsdLoadPrefs();                            // P1-3: 记忆上次的模式/时长/品类
@@ -14102,7 +14402,8 @@ const app = createApp({
       return p > 0 ? ('约 ' + p + ' 算力/次') : '按次计费';
     }
     // 「现在该做什么」结论条: 客户一眼知道现在在哪一步、下一步点哪个、这一步要扣多少
-    function dsdNow() {
+    // 「现在该做什么」结论条 —— 改成 computed(原来模板里调了 5 次, 每处都重算一遍)
+    const dsdNow = computed(() => {
       const d = state.dsd;
       if (d.step === 1) {
         if (!d.images.length) {
@@ -14137,13 +14438,13 @@ const app = createApp({
         return { no: 2, title: '点「AI 分镜」',
                tip: '生成后每一镜都能手编, 手编不收费。',
                fee: '生成扣 1 次算力(' + dsdFee() + '), AI 空稿会自动重试, 可能扣 2 次',
-                   actText: 'AI 分镜', act: function () { dsdGenerate(); } };
+               actText: 'AI 分镜', act: function () { dsdGenerate(); } };
       }
       return { no: 3, title: '分镜已就绪, 改完直接应用',
              tip: '共 ' + d.shots.length + ' 镜 / 约 ' + dsdTotalSeconds() + ' 秒。每一镜都能改。',
              fee: '手编免费; 应用成片才会扣算力(实际引擎与单价在确认弹窗里)',
              actText: '应用到单集工作台', act: function () { dsdApplySb(); } };
-    }
+    });
     // 步骤条跳转: 三步都能点回去 —— 关键: 回第 2 步后**已生成的分镜不丢**,
     //   客户不必重新生成(重新生成 = 再扣 1 次算力, 而且会覆盖手编的内容)
     function dsdGoStep(n) {
@@ -14207,20 +14508,32 @@ const app = createApp({
       const d = state.dsd;
       const left = 5 - d.images.length;
       if (left <= 0) return toast('最多上传 5 张图片', 'warn');
-      const r = await callApi('pick_ref_images', true);
-      if (!r.ok) return toast(r.msg || '选择失败', 'error');
-      const items = (r.data && r.data.items) || [];
-      if (!items.length) return;                     // 用户取消
+      // 2026-12-24(第四十八批): 原来 imgBusy++ 在 await 之后 → 连点两次会开两个选图框,
+      //   上传还会互相插队; 忙标志必须在 await 之前置上。
       d.imgBusy++;
       try {
+        const r = await callApi('pick_ref_images', true);
+        if (!r.ok) { toast(r.msg || '选择失败', 'error'); return; }
+        const items = (r.data && r.data.items) || [];
+        if (!items.length) return;                     // 用户取消
+        let okN = 0, badN = 0;
         for (const it of items) {
           if (d.images.length >= 5) { toast('最多 5 张, 多余的未添加', 'warn'); break; }
           const up = await callApi('dsd_upload_image', it.path);
-          if (!up.ok) { toast(up.msg || '图片上传失败', 'error'); continue; }
-          const rec = { path: it.path, url: '', remote: (up.data && up.data.url) || '' };
+          if (!up.ok) { toast(up.msg || '图片上传失败', 'error'); badN++; continue; }
+          const remote = (up.data && up.data.url) || '';
+          if (!remote) {
+            // 服务端没给直链 = 这张没真上传成功(旧代码照样收下, 后面生成时才炸)
+            toast('有一张图没上传成功(服务端没给直链), 已跳过', 'warn');
+            badN++;
+            continue;
+          }
+          const rec = { path: it.path, url: '', remote: remote };
           d.images.push(rec);
+          okN++;
           loadThumbAt(d.images, d.images.indexOf(rec));
         }
+        if (okN) toast('已添加 ' + okN + ' 张图' + (badN ? ('(' + badN + ' 张失败)') : ''), 'success');
       } finally { d.imgBusy--; }
     }
     function dsdRemoveImage(i) { state.dsd.images.splice(i, 1); }
@@ -14256,44 +14569,139 @@ const app = createApp({
       genLockOpen('AI 正在生成分镜…', '这一步调用云端模型写分镜, 约 10~60 秒。期间请勿重复点击(重复点击会重复扣算力)。', 'ai');
       try {
         if (vary === true) d.varyCount++;
-        // 变化指令拼在方向前缀(桥端按 200 字截断, 前缀保证指令不被裁掉)
         const attempt = async () => {
           const hint = d.varyCount > 0
             ? DSD_VARY_HINTS[(d.varyCount - 1) % DSD_VARY_HINTS.length] + ' ' : '';
+          // 第 9 个参数 hint: 把第 1 步填的名称/价格/地址/线索交给后端(2026-12-24 后端新增)
           const r = await callApi('dsd_script', d.kind, d.points, d.industry, d.mode,
-            d.duration, (hint + d.direction).slice(0, 200), d.images.length);
+            d.duration, (hint + d.direction).slice(0, 200), d.images.length,
+            dsdRefText());
           if (!r.ok) { toast(r.msg || '生成失败, 请重试', 'error'); return null; }
-          return (r.data && r.data.shots) || [];
+          return r.data || {};
         };
-        let shots = await attempt();
-        if (shots && !shots.length) {              // AI 空稿: 自动换创意重试, 不停在报错上
+        let data = await attempt();
+        let shots = data.shots || [];
+        if (!shots.length) {              // AI 空稿: 自动换创意重试, 不停在报错上
           d.varyCount++;
           // 2026-12-21(审查): 空稿重试 = **第二次调用** → 可能扣两次算力。
-          //   原来一句"已自动换个创意重试"客户完全不知道会多扣一次, 看账单才发现。
           toast('AI 这次没写出分镜, 已自动换个创意重试(本次可能扣 2 次算力)', 'warn');
-          shots = await attempt();
+          data = await attempt();
+          shots = data.shots || [];
         }
-        if (!shots || !shots.length) {
+        if (!shots.length) {
           toast('AI 连续两次没写出分镜, 请调整卖点后重试', 'warn');
           return false;
         }
-        d.shots = shots.map(s => ({
+        const newShots = shots.map(s => ({
           // P0-2: AI 可能写出 20/30 秒的单镜, 豆包引擎实际 4~15 秒, 生成时就钳住
           seconds: Math.min(15, Math.max(4, Math.round(Number(s.seconds) || 4))),
           size: s.size || '中景',
           scene: s.scene || '', voiceover: s.voiceover || '', emotion: s.emotion || '',
         }));
+        // 2026-12-24(第四十八批): 原来 r.data.failed 被整个忽略 —— 部分镜失败也按成功收,
+        //   整份覆盖分镜, 失败的那几镜变成空镜。
+        const failed = Array.isArray(data.failed) ? data.failed : [];
+        let failN = 0;
+        const failMsg = [];
+        for (const f of failed) {
+          failN++;
+          const msg = String((f && (f.msg || f.error || f.message)) || '').slice(0, 80);
+          if (msg) failMsg.push(msg);
+          const idx = Number(f && (f.index != null ? f.index : (f.no != null ? f.no : f.i)));
+          if (Number.isFinite(idx) && idx >= 0 && idx < newShots.length && d.shots[idx]) {
+            // 失败的那一镜保留原来手编的内容, 别清空
+            newShots[idx] = Object.assign({}, d.shots[idx]);
+          }
+        }
+        d.shots = newShots;
         if (!d.title.trim()) d.title = dsdTitlePh();  // 默认作品名, 用户可改
-        // 2026-12-22(第十批): 只有**用户自己选过**的模式才写进记忆参数 ——
-        //   一键直出自动推荐的模式不该变成"上次的选择"(客户从没选过, 下次却被告知沿用)。
+        // 2026-12-22(第十批): 只有**用户自己选过**的模式才写进记忆参数
         if (!d._autoMode) dsdSavePrefs();
         d._autoMode = false;
+        d.varyCount = 0;                 // 2026-12-24: 原来永不复位, 轮换索引一直往前跑
         d.step = 3;
-        toast('分镜脚本已生成(共 ' + d.shots.length + ' 镜), 可手编后应用', 'success');
+        if (failN) {
+          toast('已生成 ' + newShots.length + ' 镜, 但有 ' + failN + ' 镜失败'
+                + (failMsg.length ? (': ' + failMsg[0]) : '') + '(失败的那几镜保留了原内容, 可直接改)', 'warn');
+        } else {
+          toast('分镜脚本已生成(共 ' + d.shots.length + ' 镜), 可手编后应用', 'success');
+        }
         return true;
       } finally { d.genBusy = false; genLockClose(); }
     }
-
+    // ── 第四十八批(2026-12-24): 带货/探店向导配套 ──
+    function dsdBusy() {
+      const d = state.dsd;
+      return !!(d.pointsBusy || d.genBusy || d.applyBusy || d.autoBusy || d.imgBusy);
+    }
+    function dsdRefText() {                    // 第 1 步的商品卡/店铺卡 → 交给 AI 的参考信息
+      const d = state.dsd;
+      const a = [];
+      if (d.shopName) a.push((d.kind === 'tds' ? '店铺名' : '商品名') + ': ' + d.shopName);
+      if (d.kind === 'tds' && d.shopAddr) a.push('地址: ' + d.shopAddr);
+      if (d.priceAnchor) a.push('价格: ' + d.priceAnchor);
+      if (d.kind === 'dsd' && d.shopLink) a.push('商品链接: ' + d.shopLink);
+      if (d.hint) a.push('补充线索: ' + d.hint);
+      return a.join('\n');
+    }
+    function dsdVoStat() {                    // 口播台词统计
+      const d = state.dsd;
+      let chars = 0, lines = 0, shots = 0;
+      for (const s of d.shots) {
+        const v = String(s.voiceover || '').trim();
+        if (!v) continue;
+        shots++;
+        chars += v.replace(/\s/g, '').length;
+        const seg = v.split(/[。！？!?；;]/).filter(x => x.trim());
+        lines += Math.max(1, seg.length);
+      }
+      return { chars: chars, lines: lines, shots: shots };
+    }
+    function dsdCopyVo() {                     // 复制全部口播台词(拿去配音/贴文案)
+      const parts = [];
+      state.dsd.shots.forEach((s, i) => {
+        const v = String(s.voiceover || '').trim();
+        if (v) parts.push('第' + (i + 1) + '镜: ' + v);
+      });
+      if (!parts.length) return toast('还没有口播台词可以复制', 'warn');
+      const txt = parts.join('\n');
+      try {
+        navigator.clipboard.writeText(txt).then(
+          () => toast('已复制 ' + parts.length + ' 条台词', 'success'),
+          () => toast('复制失败, 请手动全选复制', 'warn'));
+      } catch (e) { toast('复制失败, 请手动全选复制', 'warn'); }
+    }
+    function dsdExportCsv() {                  // 导出分镜表(CSV, 可直接粘进 Excel)
+      const d = state.dsd;
+      if (!d.shots.length) return toast('还没有分镜可以导出', 'warn');
+      const head = '镜号,秒数,景别,情绪,画面描述,口播台词';
+      const rows = d.shots.map((s, i) => [
+        i + 1, s.seconds || '', s.size || '', s.emotion || '',
+        String(s.scene || '').replace(/[\r\n]+/g, ' '),
+        String(s.voiceover || '').replace(/[\r\n]+/g, ' '),
+      ].map(x => '"' + String(x).replace(/"/g, '""') + '"').join(','));
+      const csv = '\ufeff' + [head].concat(rows).join('\r\n');
+      try {
+        navigator.clipboard.writeText(csv).then(
+          () => toast('分镜表已复制到剪贴板(' + d.shots.length + ' 行)', 'success'),
+          () => toast('复制失败, 请手动导出', 'warn'));
+      } catch (e) { toast('复制失败, 请手动导出', 'warn'); }
+    }
+    function dsdValidateShots() {              // 出片前体检: 每镜都要有画面描述
+      const bad = [];
+      state.dsd.shots.forEach((s, i) => {
+        if (!String(s.scene || '').trim()) bad.push(i + 1);
+      });
+      if (!bad.length) return '';
+      return '第 ' + bad.join('、') + ' 镜没有画面描述 —— 每镜至少要有画面描述才能出片, 先补上再应用。';
+    }
+    function dsdResetFields() {                // 应用/发布成功后清空输入
+      const d = state.dsd;
+      d.step = 1; d.images = []; d.points = ''; d.hint = ''; d.shots = [];
+      d.industry = ''; d.mode = ''; d.direction = ''; d.title = '';
+      d.shopName = ''; d.shopAddr = ''; d.shopLink = ''; d.priceAnchor = '';
+      d._prefsLoaded = false;
+    }
     // ── 第3步: 分镜手编 + 应用 ──
     function dsdDelShot(i) { state.dsd.shots.splice(i, 1); }
     function dsdAddShot() {
@@ -14400,6 +14808,9 @@ const app = createApp({
     async function dsdApplySb() {
       const d = state.dsd;
       if (!d.shots.length) return toast('还没有分镜, 先生成或手动添加', 'warn');
+      // 2026-12-24(第四十八批): 落库前体检 —— 原来空画面描述的镜头也照样落库
+      const bad = dsdValidateShots();
+      if (bad) return toast(bad, 'warn');
       if (d.applyBusy) return;
       d.applyBusy = true;
       try {
@@ -14409,32 +14820,30 @@ const app = createApp({
         }));
         const r = await callApi('dsd_to_sb', d.kind, d.title || dsdTitlePh(), sbShots, d.points);
         if (!r.ok) return toast(r.msg || '落库失败', 'error');
-        toast((r.data && r.data.msg) || '已保存到单集工作台', 'success');
-        // 第二十二批: 同 remake —— 落进来的分镜没有资产, 后台自动归纳(按次扣算力)
-        if (r.data && r.data.auto_assets) {
-          toast('已自动开始归纳角色/场景/道具 · 本次' + shortFee('sb_ai'), 'info');
-        }
-        // P1-5: 落库即引导一键成片, 不让用户停在列表页找入口
         const n = (r.data && r.data.shots) || d.shots.length;
-        // 2026-12-22(第十一批): **先问清楚再换页** —— 原来先跳到陌生工作台、再被确认框打断,
-        //   客户以为功能坏了。现在在向导页问完, 再带着上下文跳过去。
+        // 2026-12-24: 后台改成「本地推导资产, 不调 AI 归纳」→ 这一步真不扣算力;
+        //   原来还会再弹一条「已自动开始归纳角色/场景/道具 · 本次扣 X 算力」(与「不扣算力」矛盾)
+        toast((r.data && r.data.msg) || ('已保存到单集工作台(共 ' + n + ' 镜, 本步不扣算力)'), 'success');
+        // P1-5: 落库即引导一键成片, 不让用户停在列表页找入口
+        // 2026-12-22(第十一批): 先问清楚再换页
         const yes = await askConfirm({ title: '已保存到单集工作台', okText: '直接一键成片',
           message: '作品已创建(共 ' + n + ' 镜)。要现在直接启动一键成片吗?\n全自动: 资产概念图 → 逐镜生成视频(尾帧引用自动生效) → 导出剪映草稿+本地拼接。' });
         goPage('sb');
         await sbOpen((r.data && r.data.id) || 0);   // 深链直达新作品工作台
-        // 2026-12-22(第十一批): 跨页接力 —— 告诉客户这一步已经完成, 下一步是什么
+        // 2026-12-22(第十一批): 跨页接力
         setHandoff('dsd', dsdKindCn(), n + ' 镜已落成作品《' + (d.title || dsdTitlePh()) + '》',
                    '下一步: 一键成片, 或逐镜生成视频', '一键成片', function () { sbOrchOpen(); });
         if (yes) sbOrchOpen();
-        // 应用成功后清空输入(下次进入是干净的向导), 与全局「提交后置空」体验一致
-        d.step = 1; d.images = []; d.points = ''; d.hint = ''; d.shots = [];
-        d.industry = ''; d.mode = ''; d.direction = ''; d.title = '';
-        d._prefsLoaded = false;               // 2026-12-22: 下次进同一业务时重新回填记忆参数
+        // 应用成功后清空输入(下次进入是干净的向导)
+        dsdResetFields();
       } finally { d.applyBusy = false; }
     }
     function dsdPublish() {
       const d = state.dsd;
       if (!d.shots.length) return toast('还没有分镜, 先生成或手动添加', 'warn');
+      // 2026-12-24(第四十八批): 逐镜发布前也体检 —— 空画面描述的镜头发出去就是空片
+      const bad = dsdValidateShots();
+      if (bad) return toast(bad, 'warn');
       const shots = d.shots.map((s, i) => ({
         title: dsdKindCn() + '镜' + String(i + 1).padStart(2, '0'),
         prompt: dsdShotPrompt(s),
@@ -14501,9 +14910,7 @@ const app = createApp({
           setHandoff('dsd', dsdKindCn(), n + ' 镜已入队, 队列串行生成',
                      '出片会自动下载到本机; 进度看首页「排队 / 生成中」', '打开下载目录', function () { revealDownloads(); });
           // 发布成功同样清空输入, 下次进入是干净的向导
-          d.step = 1; d.images = []; d.points = ''; d.hint = ''; d.shots = [];
-          d.industry = ''; d.mode = ''; d.direction = ''; d.title = '';
-          d._prefsLoaded = false;             // 2026-12-22: 同上
+          dsdResetFields();
         }
       } finally { d.applyBusy = false; }
     }
@@ -14511,10 +14918,10 @@ const app = createApp({
       const d = state.dsd;
       d.step = 1; d.images = []; d.points = ''; d.hint = ''; d.shots = [];
       d.industry = ''; d.mode = ''; d.direction = ''; d.title = ''; d.varyCount = 0;
+      d.shopName = ''; d.shopAddr = ''; d.shopLink = ''; d.priceAnchor = '';
       d._prefsLoaded = false;                 // 2026-12-22: 重来后允许重新回填记忆参数
       toast('已重新开始', 'info');
     }
-
     // tOverride: 「一键重试」按**记录的类型**提交(不一定等于当前所在页) —— 其余走当前页。
     // ⚠️ 模板里 @click="addTypeTask" 会把 MouseEvent 传进来 → 只认字符串, 别被事件对象顶掉。
     async function addTypeTask(tOverride) {
@@ -15583,11 +15990,16 @@ const app = createApp({
         } else if (j.status === 'canceled') {
           toast('本地任务已取消: ' + nm, 'info');
         }
-        // 终态(成功/失败/取消)且正选着本作业的源文件 → 重置清空输入组件(2026-11-20)
-        if (j.status !== 'running' && ts.srcPath && ts.file && ts.file.path === ts.srcPath) {
+        // 终态(成功/失败/取消)且正选着本作业的源文件 → 清掉"正在处理"标记, 但**保留源文件**
+        // (2026-12-24 第四十八批: 原来一完成就清空, 客户想对同一条片子连做几个操作
+        //  —— 消音 → 压缩 → 转GIF —— 每做一次都得重选一遍文件, 白白多花时间)
+        if (j.status !== 'running' && ts.srcPath && ts.file && ts.file.path === ts.srcPath
+            && (!ts.srcPage || ts.srcPage === state.page)) {
           ts.srcPath = '';
-          tsClearFile();
+          ts.doneTip = '「' + nm + '」已完成 · 源文件已保留, 可直接再跑下一个功能';
         }
+        // 批量队列: 推送不可靠时靠轮询兜底(tool_get), 这里只刷列表
+        if (ts.queueCurId && j.id === ts.queueCurId) tsJobs();
       } else if (ev.event === 'script_event') {
         // 剧本编排推送(2026-11-18): ScriptOrch 每一步推进都广播(kind=split_done/char_ready/ep_done...)
         scrOnEvent(ev.payload);
@@ -15696,14 +16108,31 @@ const app = createApp({
     const fsgFields = computed(() => (FSG_CUSTOM_PAGES.indexOf(state.page) >= 0
       ? [] : (FSG_FIELDS[state.page] || [])));
 
-    // ══════════ 豆包批量视频(2026-12-15) ══════════
+    // ══════════ 豆包批量视频(2026-12-15 建, 2026-12-24 第四十八批重写) ══════════
     let bvTimer = null;
+    const BV_FILTERS = [
+      { value: '', label: '全部' },
+      { value: 'ready', label: '待跑' },
+      { value: 'queued', label: '排队/生成中' },
+      { value: 'done', label: '成功' },
+      { value: 'failed', label: '失败' },
+      { value: 'error', label: '准备失败' },
+    ];
+    const BV_PRESET_KEY = 't15_bv_presets_v1';
     function bvApply(res) {
       if (!res) return false;
       if (!res.ok) { toast(res.msg || '操作失败', 'error'); return false; }
       const d = res.data || {};
       if (d.summary) {
         const s = d.summary;
+        // 换了项目就把集数选择/勾选清掉(原来留着上一部的集数, 直接跑到别的集去了)
+        const newRoot = s.root || '';
+        if (newRoot && state.bv.lastRoot && newRoot !== state.bv.lastRoot) {
+          state.bv.episode = '';
+          state.bv.selected = [];
+          state.bv.page = 1;
+        }
+        if (newRoot) state.bv.lastRoot = newRoot;
         Object.assign(state.bv, {
           root: s.root || '', promptsDir: s.prompts_dir || '', assetsDir: s.assets_dir || '',
           promptCount: s.prompt_count || 0, assetCount: s.asset_count || 0,
@@ -15711,9 +16140,7 @@ const app = createApp({
           assetProblems: s.asset_problems || 0, errorCount: s.error_count || 0,
         });
       }
-      if (d.batch) {
-        state.bv.batch = d.batch;
-      }
+      if (d.batch) state.bv.batch = d.batch;
       if (d.cards) state.bv.cards = d.cards;
       if (d.counts) state.bv.counts = d.counts;
       state.bv.pendingAll = d.pending_all || '';
@@ -15721,45 +16148,84 @@ const app = createApp({
       state.bv.reworkList = d.rework || '';
       state.bv.pendingMerge = d.pending_merge || '';
       state.bv.scanned = !!(state.bv.promptsDir || state.bv.assetsDir || state.bv.root);
-      if (typeof res.msg === 'string' && res.msg && res.msg !== '操作成功') state.bv.notice = res.msg;
+      // 提示语原来只在「操作成功」之外才更新 → 旧提示一直挂着不清(第四十八批 B5)
+      const msg = (typeof res.msg === 'string') ? res.msg : '';
+      state.bv.notice = (!msg || msg === '操作成功') ? '' : msg;
+      // 清单重建后卡 id 会变, 勾选里已经不存在的要清掉
+      if (state.bv.selected.length && state.bv.cards.length) {
+        const ids = state.bv.cards.map(c => c.id);
+        state.bv.selected = state.bv.selected.filter(id => ids.indexOf(id) >= 0);
+      }
       return true;
     }
     async function bvRefresh(silent) {
+      if (state.bv.busy) return;                 // 忙的时候不轮询, 免得把刚提交的状态刷掉(B7)
       const r = await callApi('bv_status');
       if (r && r.ok) bvApply(r);
       else if (!silent) toast((r && r.msg) || '读取批量视频状态失败', 'error');
     }
     function bvEnter() {
       state.bv.inited = true;
+      bvLoadPresets();
       bvRefresh(true);
       if (!bvTimer) bvTimer = setInterval(() => {
-        if (state.page === 'bv') bvRefresh(true);
+        if (state.page === 'bv') { bvRefresh(true); return; }
+        clearInterval(bvTimer); bvTimer = null;   // 离开页面就把轮询停掉(原来定时器永不停, B10)
       }, 2500);
     }
     async function bvPickProject() {
-      const r = await callApi('bv_pick_project');
-      if (!r.ok) { if (r.msg && r.msg !== '已取消') toast(r.msg, 'error'); return; }
-      if (r.msg === '已取消') return;
-      if (bvApply(r)) {
-        const s = state.bv;
-        if (!s.promptCount && !s.assetCount) toast('已选择文件夹，但未识别到编号提示词或资产图，请查看下方提示', 'warn');
-        else toast('已读取项目：' + s.promptCount + ' 条提示词，' + s.assetCount + ' 个编号资产', 'success');
-      }
+      if (state.bv.busy) return;
+      state.bv.busy = 'pick';
+      try {
+        const r = await callApi('bv_pick_project');
+        if (!r.ok) { if (r.msg && r.msg !== '已取消') toast(r.msg, 'error'); return; }
+        if (r.msg === '已取消') return;
+        if (bvApply(r)) {
+          const s = state.bv;
+          if (!s.promptCount && !s.assetCount) toast('已选择文件夹，但未识别到编号提示词或资产图，请查看下方提示', 'warn');
+          else toast('已读取项目：' + s.promptCount + ' 条提示词，' + s.assetCount + ' 个编号资产', 'success');
+        }
+      } finally { state.bv.busy = ''; }
     }
     async function bvPickPrompts() {
-      const r = await callApi('bv_pick_prompts');
-      if (r.msg === '已取消') return;
-      if (r.ok) { if (bvApply(r)) toast('已读取提示词文件夹', 'success'); }
-      else if (r.msg) toast(r.msg, 'error');
+      if (state.bv.busy) return;
+      state.bv.busy = 'pick';
+      try {
+        const r = await callApi('bv_pick_prompts');
+        if (r.msg === '已取消') return;
+        if (r.ok) { if (bvApply(r)) toast('已读取提示词文件夹', 'success'); }
+        else if (r.msg) toast(r.msg, 'error');
+      } finally { state.bv.busy = ''; }
     }
     async function bvPickAssets() {
-      const r = await callApi('bv_pick_assets');
-      if (r.msg === '已取消') return;
-      if (r.ok) { if (bvApply(r)) toast('已读取资产文件夹', 'success'); }
-      else if (r.msg) toast(r.msg, 'error');
+      if (state.bv.busy) return;
+      state.bv.busy = 'pick';
+      try {
+        const r = await callApi('bv_pick_assets');
+        if (r.msg === '已取消') return;
+        if (r.ok) { if (bvApply(r)) toast('已读取资产文件夹', 'success'); }
+        else if (r.msg) toast(r.msg, 'error');
+      } finally { state.bv.busy = ''; }
+    }
+    async function bvCreateSample() {
+      if (state.bv.busy) return;
+      state.bv.busy = 'sample';
+      try {
+        const r = await callApi('bv_create_sample');
+        if (r.msg === '已取消') return;
+        if (r.ok) { if (bvApply(r)) toast(r.msg || '示例文件夹已生成', 'success'); }
+        else if (r.msg) toast(r.msg, 'error');
+      } finally { state.bv.busy = ''; }
     }
     async function bvBuild() {
       if (state.bv.busy) return;
+      // 参数先自查一遍(原来直接发给后端, 填错只有后端报一句, 客户不知道该改哪儿)
+      if (state.bv.mode === 'count') {
+        const n = Math.floor(Number(state.bv.count) || 0);
+        if (!(n >= 1 && n <= 500)) return toast('片段数量需在 1 ~ 500 之间', 'warn');
+        if (!String(state.bv.startNo || '').trim()) return toast('请先填写起始编号(如 01-01)', 'warn');
+      }
+      if (!state.bv.ratio) return toast('请选择视频比例', 'warn');
       state.bv.busy = 'build';
       try {
         const r = await callApi('bv_build_plan', {
@@ -15769,6 +16235,8 @@ const app = createApp({
           retry_mode: state.bv.retryMode, max_rounds: Number(state.bv.maxRounds) || 3,
         });
         if (bvApply(r) && r.data && r.data.cards) {
+          state.bv.selected = [];
+          state.bv.page = 1;
           toast('分镜清单已生成：共 ' + r.data.cards.length + ' 张，请核对后选择「单独跑」或「批量全部跑」', 'success');
         }
       } finally { state.bv.busy = ''; }
@@ -15782,7 +16250,27 @@ const app = createApp({
         if (bvApply(r)) toast(r.msg || '已提交', 'success');
       } finally { state.bv.busy = ''; }
     }
+    async function bvStartAll() {                 // 批量提交前二次确认(原来一点就全发了, B12)
+      if (state.bv.busy) return;
+      const c = state.bv.counts || {};
+      const willRun = (c.ready || 0) + (c.failed || 0);
+      if (!willRun) return toast('没有待跑或失败的卡了', 'warn');
+      const yes = await askConfirm({
+        title: '批量提交到豆包队列',
+        message: '将把 ' + willRun + ' 条分镜提交到豆包视频队列(复用当前登录的豆包账号)。提交后自动排队, 失败按重试策略补跑, 已成功的卡不会重复提交。确认继续?',
+        okText: '确认提交',
+      });
+      if (!yes) return;
+      await bvStart();
+    }
     async function bvStop() {
+      if (state.bv.busy) return;
+      const yes = await askConfirm({
+        title: '停止自动重试',
+        message: '停止后不再自动补跑失败的分镜, 已经在生成的任务仍会完成并自动收片。确认?',
+        okText: '停止',
+      });
+      if (!yes) return;
       const r = await callApi('bv_stop');
       if (bvApply(r)) toast(r.msg || '已停止自动重试', 'success');
     }
@@ -15795,23 +16283,47 @@ const app = createApp({
       } finally { state.bv.busy = ''; }
     }
     async function bvMarkRework() {
+      if (state.bv.busy) return;
       if (!String(state.bv.rejectInput || '').trim()) return toast('请先填写不合格编号，例如 01-03,02-01', 'warn');
       const r = await callApi('bv_mark_rework', state.bv.rejectInput);
       if (bvApply(r)) { state.bv.rejectInput = ''; toast(r.msg || '已标记重出', 'success'); }
+    }
+    async function bvMarkSelected() {            // 勾选后批量标记重出(原来只能手打编号)
+      const ids = state.bv.selected || [];
+      if (!ids.length) return toast('先在清单里勾选要重出的卡', 'warn');
+      const cards = (state.bv.cards || []).filter(c => ids.indexOf(c.id) >= 0);
+      const nos = cards.map(c => c.card_no).filter(Boolean);
+      if (!nos.length) return toast('勾选的卡没有编号', 'warn');
+      const yes = await askConfirm({
+        title: '标记勾选为重出',
+        message: '把勾选的 ' + nos.length + ' 个编号写入项目的「重出视频编号.txt」: ' + nos.join(', ') + '。这些编号的新成片成功后会自动移除。继续?',
+        okText: '标记重出',
+      });
+      if (!yes) return;
+      const r = await callApi('bv_mark_rework', nos.join(','));
+      if (bvApply(r)) { state.bv.selected = []; toast(r.msg || '已标记重出', 'success'); }
+    }
+    function bvExportList() {                    // 导出清单(复制成 CSV, 可直接粘到 Excel)
+      const cards = state.bv.cards || [];
+      if (!cards.length) return toast('还没有清单可以导出', 'warn');
+      const head = '编号,状态,时长(秒),已尝试,参考图,错误,成片路径';
+      const rows = cards.map(c => [
+        c.card_no || '', c.status_text || c.status || '', c.duration || '',
+        c.attempt || 0, (c.refs || []).map(r => r.asset_id).join('|'),
+        String(c.error || '').replace(/[\r\n]+/g, ' '), c.video_path || '',
+      ].map(x => '"' + String(x).replace(/"/g, '""') + '"').join(','));
+      const csv = '\ufeff' + [head].concat(rows).join('\r\n');
+      bvCopy(csv);
+      toast('清单已复制到剪贴板(' + cards.length + ' 行, 可直接粘进 Excel)', 'success');
     }
     async function bvOpenFolder() {
       const r = await callApi('bv_open_folder');
       if (!r.ok) toast(r.msg || '打开失败', 'warn');
     }
-
-    async function bvCreateSample() {
-      const r = await callApi('bv_create_sample');
-      if (r.msg === '已取消') return;
-      if (r.ok) { if (bvApply(r)) toast(r.msg || '示例文件夹已生成', 'success'); }
-      else if (r.msg) toast(r.msg, 'error');
-    }
     function bvChip(c) {
-      return { ready: 'info', error: 'bad', queued: 'warn', running: 'run', done: 'ok', failed: 'bad' }[c && c.status] || '';
+      // 注意: 主题里没有 .chip.info(原来用了它 → 卡片状态没颜色), 一律用已存在的样式类
+      return { ready: 'violet', error: 'bad', queued: 'warn', running: 'run', done: 'ok',
+               failed: 'bad', archive_failed: 'warn' }[c && c.status] || '';
     }
     function bvBatchLabel(b) {
       const m = { none: '尚未生成清单', ready: '清单已生成（待运行）', running: '批量运行中（失败自动重试）',
@@ -15821,12 +16333,108 @@ const app = createApp({
     }
     function bvCopy(text) {
       const t = String(text || '');
-      if (!t) return;
+      if (!t) { toast('这里是空的, 没有可复制的内容', 'warn'); return; }
       try {
-        navigator.clipboard.writeText(t).then(() => toast('已复制', 'success'), () => toast('复制失败，请手动全选复制', 'warn'));
+        navigator.clipboard.writeText(t).then(
+          () => toast('已复制 ' + t.length + ' 个字', 'success'),
+          () => toast('复制失败，请手动全选复制', 'warn'));
       } catch (e) { toast('复制失败，请手动全选复制', 'warn'); }
     }
-
+    // ── 清单筛选 / 分页 / 勾选(第四十八批) ──
+    const bvFilteredCards = computed(() => {
+      const f = state.bv.filter;
+      const cards = state.bv.cards || [];
+      if (!f) return cards;
+      if (f === 'queued') return cards.filter(c => c.status === 'queued' || c.status === 'running');
+      return cards.filter(c => c.status === f);
+    });
+    const bvPages = computed(() => {
+      const ps = Number(state.bv.pageSize) || 50;
+      return Math.max(1, Math.ceil(bvFilteredCards.value.length / ps));
+    });
+    const bvPageCards = computed(() => {
+      const ps = Number(state.bv.pageSize) || 50;
+      const p = Math.min(Math.max(1, Number(state.bv.page) || 1), bvPages.value);
+      return bvFilteredCards.value.slice((p - 1) * ps, p * ps);
+    });
+    const bvPctDone = computed(() => {
+      const c = state.bv.counts || {};
+      const t = Number(c.total) || 0;
+      if (!t) return 0;
+      return Math.round((Number(c.done) || 0) * 100 / t);
+    });
+    const bvLists = computed(() => ([
+      { k: 'pa', t: '未成功编号（项目累计）', v: state.bv.pendingAll || '' },
+      { k: 'pm', t: '待重出合并编号', v: state.bv.pendingMerge || '' },
+      { k: 'rw', t: '已标记重出编号', v: state.bv.reworkList || '' },
+      { k: 'pr', t: '本轮未成功编号', v: state.bv.pendingRound || '' },
+    ]));
+    const bvAllListsText = computed(() => bvLists.value
+      .map(L => L.t + ':\n' + (L.v || '(空)')).join('\n\n'));
+    function bvToggle(id) {
+      const s = state.bv.selected;
+      const i = s.indexOf(id);
+      if (i >= 0) s.splice(i, 1); else s.push(id);
+    }
+    function bvToggleAll() {                     // 全选/取消本页
+      const ids = bvPageCards.value.map(c => c.id);
+      const s = state.bv.selected;
+      const all = ids.length && ids.every(id => s.indexOf(id) >= 0);
+      ids.forEach(id => { if (all) { const i = s.indexOf(id); if (i >= 0) s.splice(i, 1); } else if (s.indexOf(id) < 0) s.push(id); });
+    }
+    function bvFilterPick(k) {
+      state.bv.filter = k || '';
+      state.bv.page = 1;
+    }
+    function bvPageGo(p) {
+      const max = bvPages.value;
+      const n = Math.min(Math.max(1, Number(p) || 1), max);
+      if (n === state.bv.page) return;
+      state.bv.page = n;
+    }
+    // ── 参数模板(只存本机 localStorage, 不上服务器) ──
+    function bvLoadPresets() {
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem(BV_PRESET_KEY) || '[]'); }
+      catch (e) { arr = []; }
+      state.bv.presets = (Array.isArray(arr) && arr.length) ? arr : [];
+    }
+    function bvSavePresets() {
+      try { localStorage.setItem(BV_PRESET_KEY, JSON.stringify(state.bv.presets || [])); }
+      catch (e) { /* 无痕模式写不了, 忽略 */ }
+    }
+    function bvPresetSave() {
+      const name = String(state.bv.presetName || '').trim();
+      if (!name) return toast('先给这个模板起个名字', 'warn');
+      const item = { name: name, mode: state.bv.mode, range: state.bv.range, rework: state.bv.rework,
+        startNo: state.bv.startNo, count: state.bv.count, ratio: state.bv.ratio,
+        retryMode: state.bv.retryMode, maxRounds: state.bv.maxRounds };
+      const arr = state.bv.presets;
+      const i = arr.findIndex(p => p.name === name);
+      if (i >= 0) arr.splice(i, 1, item); else arr.push(item);
+      bvSavePresets();
+      toast('模板「' + name + '」已保存', 'success');
+    }
+    function bvPresetApply(p) {
+      if (!p) return;
+      state.bv.mode = p.mode || 'range';
+      state.bv.range = p.range || '';
+      state.bv.rework = p.rework || '';
+      state.bv.startNo = p.startNo || '';
+      state.bv.count = p.count || 20;
+      state.bv.ratio = p.ratio || '16:9';
+      state.bv.retryMode = p.retryMode || 'manual';
+      state.bv.maxRounds = p.maxRounds || 3;
+      toast('已套用模板「' + p.name + '」', 'success');
+    }
+    function bvPresetDel(p) {
+      const arr = state.bv.presets;
+      const i = arr.findIndex(x => x.name === (p && p.name));
+      if (i < 0) return;
+      arr.splice(i, 1);
+      bvSavePresets();
+      toast('模板已删除', 'success');
+    }
     return { ...toRefs(state), memberActive, memberLockOn, memberPerm, dlEta, greeting, freeFeatures, accountOptions, imageRatioOptions, videoRatioOptions, aiRatioOptions,
              xcdhPresetOptions, loadXcdhPresets, loadXcdhSub, xcdhSubOpen, xcdhSubBuy, navLabel, navVisible,
              navBadge, loadNavBadges,
@@ -15843,8 +16451,11 @@ const app = createApp({
              xcdhTplList: (typeof XCDH_TEMPLATES !== 'undefined' ? XCDH_TEMPLATES : []),
              fsgActs, fsgFields, FSG_ACTIONS, FSG_FIELDS, fsgAct, fsgCustomPage,
              engAccOptions, engHealthyAccCount, engSelAccWarn,
-             // 豆包批量视频(2026-12-15)
+             // 豆包批量视频(2026-12-15, 2026-12-24 重写)
              bvRefresh, bvPickProject, bvPickPrompts, bvPickAssets, bvBuild, bvStart, bvStop, bvRetryPrepare, bvMarkRework, bvOpenFolder, bvCreateSample, bvChip, bvBatchLabel, bvCopy,
+             bvStartAll, bvMarkSelected, bvExportList, bvToggle, bvToggleAll, bvFilterPick, bvPageGo,
+             bvPresetSave, bvPresetApply, bvPresetDel, bvLoadPresets,
+             bvFilters: BV_FILTERS, bvPctDone, bvPages, bvPageCards, bvLists, bvAllListsText,
              aiBatchCount,
              prodNowmFiles, prodWmFiles, prodText, fmtWait, taskChip, localFileUrl,
              toast, toastIcon, toastIcoName, doLogin, doRegister, doLogout, doRedeem, doChangePwd, refreshMe,
@@ -16001,6 +16612,12 @@ const app = createApp({
              tsCanJy, tsExportJy,
              tsKindCn,
              tsHasRunning, tsRunningCn, tsIsAudio,
+             // ── 第四十八批: 视频工具箱重写 ──
+             tsFilters: TS_FILTERS, tsMultiRemove, tsMultiClear, tsEngineReady,
+             tsBuildParams, tsValidateParams, tsFileIsAudio, tsRetry,
+             tsOutDir, tsOpenOutDir, tsTabPick, tsSaveTabMem, tsLoadTabMem,
+             tsPresetSave, tsPresetApply, tsPresetDel, tsFilterPick,
+             tsQueueStop, tsQueuePoll, tsPollStart, tsPollStop,
              // ── 剧本模式(2026-11-18, 移植 test10) ──
              scrMode, scrPanelOn,
              scrSwitchMode, scrModeHint, scrRows, scrEpSummary, scrList,
@@ -16095,6 +16712,7 @@ const app = createApp({
              dsdClampSec, dsdBalanceSecs, dsdModeRec, dsdPointTpls, dsdAddPoint,
              dsdOneShot,
              dsdTotalSeconds, dsdApplySb, dsdPublish, dsdReset,
+             dsdBusy, dsdVoStat, dsdCopyVo, dsdExportCsv, dsdRefText, dsdValidateShots, dsdResetFields,
              cvHasChars, cvDurOf, cvTotal, cvMaxImgs };
   },
 });
