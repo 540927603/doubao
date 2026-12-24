@@ -2651,7 +2651,7 @@ const app = createApp({
     function rbFormDurations() {
       const p = rbPreset();
       if (!p || (p.kind || 'video') === 'image') return [];
-      // 第四十七批: 台词化档位只有 5/10/15 三档(厂商 20/30 秒是固定两段结构, 不用)
+      // 第四十七批: 台词化档位只有 5、10、15 三档(厂商 20/30 秒是固定两段结构, 不用)
       const opts = rbFormScriptRules().duration_options || [];
       if (opts.length) return opts.map(Number).filter(n => n > 0);
       const min = Math.max(1, Number(p.min_duration || 1));
@@ -3424,7 +3424,7 @@ const app = createApp({
       if (!want || !def || want === def) return voice;
       return voice.split(def).join(want);
     }
-    // 时长档: 台词化档位只有 5/10/15 三档(厂商 20/30 秒是固定两段结构, 不用)
+    // 时长档: 台词化档位只有 5、10、15 三档(厂商 20/30 秒是固定两段结构, 不用)
     function rbFormDurations() {
       const p = rbPreset();
       if (!p || (p.kind || 'video') === 'image') return [];
