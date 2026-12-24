@@ -3103,9 +3103,9 @@
             <div class="vhint">默认读取项目里的 <b>提示词/</b> 与 <b>资产图/</b> 两个子文件夹，自动按编号匹配参考图；原稿一个字节都不改。</div>
             <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
               <button title="选最外层的项目文件夹这一层" class="btn primary sm" type="button" :disabled="!!bv.busy" @click="bvPickProject">选择项目文件夹</button>
-              <button class="btn sm" type="button" :disabled="!!bv.busy" @click="bvPickPrompts">只选提示词文件夹</button>
-              <button class="btn sm" type="button" :disabled="!!bv.busy" @click="bvPickAssets">只选资产文件夹</button>
-              <button class="btn sm ghost" type="button" :disabled="!!bv.busy" @click="bvCreateSample">生成示例文件夹</button>
+              <button class="btn sm" type="button" title="上一个操作还在进行中, 等它完成再点" :disabled="!!bv.busy" @click="bvPickPrompts">只选提示词文件夹</button>
+              <button class="btn sm" type="button" title="上一个操作还在进行中, 等它完成再点" :disabled="!!bv.busy" @click="bvPickAssets">只选资产文件夹</button>
+              <button class="btn sm ghost" type="button" title="上一个操作还在进行中, 等它完成再点" :disabled="!!bv.busy" @click="bvCreateSample">生成示例文件夹</button>
             </div>
             <div class="bv-grid mt12" v-if="bv.root || bv.promptsDir">
               <div class="bv-cell"><span class="k">项目根目录</span><span class="v" :title="bv.root">{{ bv.root || '（未选项目根目录）' }}</span></div>
@@ -3175,8 +3175,8 @@
                 <span class="bv-filter">
                   <button v-for="f in bvFilters" :key="f.value" class="btn" :class="bv.filter===f.value ? 'primary' : ''" type="button" @click="bvFilterPick(f.value)">{{ f.label }}</button>
                 </span>
-                <button class="btn sm" type="button" :disabled="!bv.selected.length" @click="bvMarkSelected">标记勾选为重出</button>
-                <button class="btn sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvExportList">导出清单</button>
+                <button class="btn sm" type="button" title="先在清单里勾选要标记的卡" :disabled="!bv.selected.length" @click="bvMarkSelected">标记勾选为重出</button>
+                <button class="btn sm" type="button" title="还没有清单可以导出" :disabled="!!bv.busy || !bv.cards.length" @click="bvExportList">导出清单</button>
                 <button title="现在没有正在跑的批次" class="btn primary sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvStartAll">{{ bv.busy==='all' ? '提交中…' : '批量全部跑' }}</button>
                 <button title="现在没有正在跑的批次" class="btn sm" type="button" :disabled="!!bv.busy || !bv.cards.length" @click="bvStop">停止自动重试</button>
                 <button title="现在没有失败的任务可以重试" class="btn sm" type="button" :disabled="!!bv.busy || !bv.counts.error" @click="bvRetryPrepare">重试准备失败卡</button>
@@ -3203,7 +3203,7 @@
                   </span>
                   <span class="c task-actions">
                     <button v-if="c.status==='done' && c.video_path" class="lnk" @click="revealFile(c.video_path)">打开成片</button>
-                    <button v-if="c.status==='ready' || c.status==='failed'" class="lnk" :disabled="!!bv.busy" @click="bvStart(c.id)">{{ bv.busy===('one-'+c.id) ? '提交中…' : (c.status==='failed' ? '单独重跑' : '单独跑') }}</button>
+                    <button v-if="c.status==='ready' || c.status==='failed'" class="lnk" title="上一个操作还在进行中, 等它完成再点" :disabled="!!bv.busy" @click="bvStart(c.id)">{{ bv.busy===('one-'+c.id) ? '提交中…' : (c.status==='failed' ? '单独重跑' : '单独跑') }}</button>
                   </span>
                 </div>
                 <div class="tbl-row bv-err-row" v-if="c.error" style="grid-template-columns: 1fr">
@@ -6179,7 +6179,7 @@
                 <span class="dsd-now-no">第 {{ dsdNow.no }} / 3 步</span>
                 <span class="dsd-now-tt">{{ dsdNow.title }}</span>
                 <span class="spacer"></span>
-                <button class="btn primary sm" v-if="dsdNow.actText" :disabled="dsdBusy()" @click="dsdNow.act()">{{ dsdNow.actText }}</button>
+                <button class="btn primary sm" v-if="dsdNow.actText" title="上一个操作还在进行中, 等它完成再点" :disabled="dsdBusy()" @click="dsdNow.act()">{{ dsdNow.actText }}</button>
               </div>
               <div class="dsd-now-ds">{{ dsdNow.tip }}</div>
               <div class="dsd-now-fee">{{ dsdNow.fee }}</div>
@@ -7426,14 +7426,14 @@
               <div class="ts-multi-hd">
                 <span>待处理文件</span><span class="n">{{ ts.multi.length }} 个</span>
                 <span class="hint" style="flex:1">按下面的功能与参数逐个处理, 本机同一时刻只跑一个</span>
-                <button class="lnk danger" @click="tsMultiClear" :disabled="ts.busy || ts.queueRunning">清空</button>
+                <button class="lnk danger" title="批量队列在跑, 等它跑完再清空清单" @click="tsMultiClear" :disabled="ts.busy || ts.queueRunning">清空</button>
               </div>
               <div class="ts-multi-row" v-for="(f, i) in ts.multi" :key="f.path">
                 <span class="no">{{ i + 1 }}</span>
                 <span class="pth" :title="f.path">{{ f.path }}</span>
                 <span class="nm">{{ f.name }}</span>
                 <span class="sz">{{ tsFmtSize(f.size) }}</span>
-                <button class="lnk danger" @click="tsMultiRemove(f.path)" :disabled="ts.busy || ts.queueRunning">移除</button>
+                <button class="lnk danger" title="批量队列在跑, 等它跑完再删这个文件" @click="tsMultiRemove(f.path)" :disabled="ts.busy || ts.queueRunning">移除</button>
               </div>
             </div>
             <div class="mg-empty" v-else style="margin-top:14px">
