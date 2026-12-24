@@ -1390,8 +1390,29 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
             log_fn('任务 #%s 实时事件通道没拿到原件(task_id=%s)'
                    % (task['id'], web_task_id))
         if want_refund and not want_browser:
-            # 退积分模式: 成片只在 ComfyUI 实例里, 实时事件流是**唯一**出路。
-            # 拿不到就立刻失败 —— 绝不往下走到会扣分的 API 通道
+            # 退积分模式: 成片只在 ComfyUI 实例里, 实时事件流是主路。
+            # 2026-12-24: 事件流没赶上(偶发 netWssSvc 为空)时**先兜底捞一次**:
+            #   退积分机关是在工作流**最后**才报错的, 成片早存好了 →
+            #   趁实例还在, 从 temp/ 按文件名捞回来, 别白白判失败。
+            if web_task_id:
+                try:
+                    rescued = _rb_rescue_output(
+                        client, web_task_id, graph,
+                        (account or {}).get('identify') or '',
+                        str((params or {}).get('dest_dir') or ''))
+                except Exception as e:  # noqa: BLE001
+                    rescued = ''
+                    log_fn('任务 #%s 兜底捞件异常(%r)(忽略)' % (task['id'], e))
+                if rescued:
+                    log_fn('任务 #%s 事件流没赶上, 兜底从实例 temp/ 捞到原件: %s'
+                           % (task['id'], rescued))
+                    _count_task_once(api, account, platform, task['id'])
+                    _drop_rh_task(client, web_task_id, task, '已拿到成片(兜底)')
+                    return {'ok': True, 'type': 'ai_rb', 'files': [rescued],
+                            'files_wm': [], 'model': label,
+                            'rb_task_id': web_task_id,
+                            'lastText': 'RB国内版任务 · %s · 无水印原件(兜底捞到)' % label}
+            # 真的拿不到 → 立刻失败 —— 绝不往下走到会扣分的 API 通道
             # (那边既拿不到成片, 还会白等三轮, 每次 6 分钟)。
             # 失败也要把 RH 上那条任务删掉(不然它一直挂在列表里占名额)
             _drop_rh_task(client, web_task_id, task, '失败收尾')
@@ -1400,7 +1421,7 @@ def _run_h3_preset(task, api, on_progress, platform, token, params, account,
                 '任务已按设计失败, 积分已退回; 成片只在 ComfyUI 实例里, '
                 '要靠事件流在任务跑的时候挂着才抓得到。'
                 % (label, web_task_id or '-',
-                   ('原因: %s。' % str(ws_result.get('error'))[:120]) if ws_result else ''))
+                   ('原因: %s。' % str(ws_result.get('error'))[:300]) if ws_result else ''))
     if want_browser:
         web_params = dict(params or {})
         web_params['rb_workflow_id'] = workflow_id
@@ -1557,6 +1578,63 @@ def _comfy_pick_output(client, task_id, graph, identify: str = ''):
                 return dest
             except OSError:
                 return ''
+    return ''
+
+
+def _rb_rescue_output(client, task_id, graph, identify: str = '',
+                       dest_dir: str = '') -> str:
+    """事件流没赶上 -> 从 ComfyUI 实例里按文件名把成片捞回来(厂商同款)。
+
+    退积分模式下成片只在实例的 temp/ 里(save_output=false, RH 不登记产物),
+    事件流没挂上的时候(偶发 netWssSvc 为空), 任务其实已经把成片存好了 ——
+    退积分机关是在**最后**才报错的。这里趁实例还在, 按文件名捞一次:
+        /history/<taskId> 列产物 -> /comfyui/view 取字节
+    拿不到就返回 ''(老规矩, 判失败)。
+    """
+    task_id = str(task_id or '').strip()
+    if not task_id:
+        return ''
+    dest = str(dest_dir or '').strip() or paths.downloads_dir()
+    # ① 视频档: 按厂商的 filename_prefix 规律猜名字(最准)
+    try:
+        p = _comfy_pick_output(client, task_id, graph, identify)
+        if p and os.path.isfile(p) and os.path.getsize(p) > 0:
+            return p
+    except Exception:  # noqa: BLE001
+        pass
+    # ② 通用: 让实例列出产物, temp/ 优先挑一个
+    try:
+        outs = client.instance_history(task_id, '', identify) or []
+    except Exception:  # noqa: BLE001
+        return ''
+    cands = [o for o in outs if str(o.get('filename') or '')]
+    if not cands:
+        return ''
+
+    def _rank(o):
+        t = str(o.get('type') or '')
+        k = str(o.get('kind') or '')
+        return (0 if t == 'temp' else 1,
+                0 if k in ('videos', 'video', 'gifs') else (1 if k == 'images' else 2))
+
+    cands.sort(key=_rank)
+    for o in cands:
+        try:
+            data = client.raw_output(task_id, str(o.get('filename') or ''),
+                                     str(o.get('subfolder') or ''), identify)
+        except Exception:  # noqa: BLE001
+            continue
+        if not data or len(data) < 1024:
+            continue
+        name = os.path.basename(str(o.get('filename') or '')) or 'rb_out.bin'
+        try:
+            os.makedirs(dest, exist_ok=True)
+            target = os.path.join(dest, name)
+            with open(target, 'wb') as fh:
+                fh.write(data)
+            return target
+        except OSError:
+            continue
     return ''
 
 

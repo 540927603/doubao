@@ -4282,6 +4282,14 @@ const app = createApp({
       if (h && h.health === 'limited') return '赠送桶已空';
       return (a.status || 'idle');
     }
+    // 2026-12-24: 状态列光有「赠送桶已空」几个字, 客户不知道为啥空 ——
+    //   把体检的 note 挂成 chip 的 title(悬停就能看到原因)。
+    function rbStateNote(a) {
+      const h = rbHealthOf(a.account_name);
+      if (a.banned) return a.banned_note || '已被平台风控限制';
+      if (h && h.note) return h.note;
+      return '';
+    }
     function rbStateCls(a) {
       const h = rbHealthOf(a.account_name);
       if (a.banned) return 'warn';
@@ -15778,7 +15786,7 @@ const app = createApp({
              // RB国内版任务画布(2026-12-14) rbSelfcheck, loadRbPresets, rbPreset, rbOptRun, rbCanvasSubmit, rbCanvasTick,
              loadRbPresets,
              // 2026-12-17 修: 模板用到的这些必须在 setup() return 里暴露, 否则渲染报错白屏
-             accName, accStatus, assetAtItems, assetCtxCanvas, assetCtxForm, assetItems, assetLibFiltered, assetLibLoad, bvBatchLabel, failDoubaoReply, failSummary, fmtResult, fsgLoadProxies, fsgLoadStudio, fsgTaskStatus, fsgWebCancel, fsgWebLogin, groupHasOn, h3Size, loadRbConfig, navLabel, rbHealthChip, rbHealthOf, rbPlatformHint, rbPreset, rbStatusOf, resultOf, statusChip, tutNext,
+             accName, accStatus, assetAtItems, assetCtxCanvas, assetCtxForm, assetItems, assetLibFiltered, assetLibLoad, bvBatchLabel, failDoubaoReply, failSummary, fmtResult, fsgLoadProxies, fsgLoadStudio, fsgTaskStatus, fsgWebCancel, fsgWebLogin, groupHasOn, h3Size, loadRbConfig, navLabel, rbHealthChip, rbHealthOf, rbPlatformHint, rbPreset, rbStateNote, rbStatusOf, resultOf, statusChip, tutNext,
              rbClaimAllGifts, rbProjects, rbSelectProject, rbNewProject, rbRemoveProject,
              rbQualities, rbTaskPreset, rbFormPickImages, rbFormPickVideos, rbFormPickAudios,
              rbFormMaxImages, rbFormMaxVideos, rbFormMaxAudios, rbFormHasPrompt, rbFormMaterialHint,

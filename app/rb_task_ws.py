@@ -476,14 +476,48 @@ def run_task_ws(client, workflow_id, graph, prompt, instance_type='plus',
     log('实时事件通道: 已建单 task_id=%s(网页通道, 0 消耗)' % task_id)
 
     # /task/connect 给实时事件地址(厂商同款: 建单之后才有 netWssSvc)
-    for _ in range(20):
+    #   2026-12-24: 边等边看任务状态 —— 任务已经终态就别再干等了(原来死等 61 秒),
+    #   直接把 RH 那边真正的失败原因(exception_type / 节点 / 报错)带出来。
+    #   实测(2026-12-23 客户那条): 等满 61 秒时, RH 上那条任务早已 FAILED,
+    #   而 FAILED 是退积分机关**故意**制造的 → 成片其实已经在实例 temp/ 里了。
+    _TERMINAL = ('FAILED', 'FAILURE', 'CANCELLED', 'ABORT',
+                 'SUCCESS', 'COMPLETED', 'FINISHED', 'DONE')
+    failure = {}
+    state = ''
+    for _i in range(20):
         if ws_url:
             break
         time.sleep(3)
         ws_url = client.task_progress_connect(workflow_id, client_id)
+        if ws_url:
+            break
+        if _i % 3 == 2:          # 每 9 秒查一次任务状态就够, 别把 RH 打太狠
+            try:
+                failure = client.task_failure_detail(task_id) or {}
+            except Exception:  # noqa: BLE001
+                failure = {}
+            state = str(failure.get('state') or '')
+            if state and state.upper() in _TERMINAL:
+                log('实时事件通道: RH 上任务已终态(%s), 不再等事件地址' % state)
+                break
     if not ws_url:
+        if not failure:
+            try:
+                failure = client.task_failure_detail(task_id) or {}
+            except Exception:  # noqa: BLE001
+                failure = {}
+        state = str(failure.get('state') or state or '')
+        extra = ''
+        if state:
+            extra += ' | RH上任务状态=%s' % state
+        msg = str(failure.get('message') or '')
+        if msg:
+            extra += ' | 失败原因=%s' % msg[:200]
+            if failure.get('node_name'):
+                extra += '(节点 %s)' % str(failure.get('node_name'))[:120]
         return {'task_id': task_id, 'files': [], 'meta': [],
-                'error': 'RH 没给实时事件地址(netWssSvc 为空)'}
+                'failure': failure,
+                'error': 'RH 没给实时事件地址(netWssSvc 为空)%s' % extra}
     log('实时事件通道: 已连上事件流')
 
     def on_file(items):

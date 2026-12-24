@@ -8027,7 +8027,7 @@
                 </div>
                 <div v-for="a in rb.accounts" :key="a.platform + a.account_name" class="tbl-row" style="grid-template-columns: 1.3fr .8fr .8fr 1.5fr 1.15fr 1fr 1.9fr">
                   <span class="c strong">{{ a.account_name }}</span>
-                  <span><span class="chip" :class="rbStateCls(a)"><span class="d"></span>{{ rbStateText(a) }}</span></span>
+                  <span><span class="chip" :class="rbStateCls(a)" :title="rbStateNote(a)"><span class="d"></span>{{ rbStateText(a) }}</span></span>
                   <span>
                     <span class="chip" :class="rbHealthChip(a.account_name).cls"><span class="d"></span>{{ rbHealthChip(a.account_name).text }}</span>
                   </span>

@@ -916,6 +916,45 @@ class RhClient:
         st, running = self.task_state(task_id)
         return running
 
+    def task_failure_detail(self, task_id: str) -> dict:
+        """RH 上这条任务的失败详情 -> {state, exception_type, node_name, node_id, message, raw}。
+
+        2026-12-24: 客户看到「netWssSvc 为空」根本不知道任务到底为什么挂的。
+        RH 的 /task/list 记录里 taskResultDesc 带着完整失败详情(异常类型/节点/报错),
+        这里解析出来放进日志 —— 客户发一行回来我们就能定位。
+        """
+        tid = str(task_id or '').strip()
+        out = {'state': '', 'exception_type': '', 'node_name': '',
+               'node_id': '', 'message': '', 'raw': ''}
+        if not tid:
+            return out
+        try:
+            status, result = self.post('/task/list', {'page': 1, 'pageSize': 50})
+        except RbError:
+            return out
+        data = result.get('data')
+        records = (data.get('records') if isinstance(data, dict) else data) or []
+        for rec in records:
+            if not isinstance(rec, dict):
+                continue
+            if str(rec.get('taskId') or '') != tid:
+                continue
+            out['state'] = str(rec.get('taskStatus') or rec.get('status') or '')
+            desc = rec.get('taskResultDesc')
+            if isinstance(desc, str) and desc.strip():
+                out['raw'] = desc[:600]
+                try:
+                    obj = json.loads(desc)
+                except (ValueError, TypeError):
+                    obj = None
+                if isinstance(obj, dict):
+                    out['exception_type'] = str(obj.get('exception_type') or '')[:80]
+                    out['node_name'] = str(obj.get('node_name') or '')[:140]
+                    out['node_id'] = str(obj.get('node_id') or '')[:20]
+                    out['message'] = str(obj.get('exception_message') or '')[:300]
+            return out
+        return out
+
     def running_tasks(self, limit: int = 20) -> list:
         """列这个账号上还在跑/排队的任务(RH 建单上限用)。"""
         try:

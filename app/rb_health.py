@@ -44,6 +44,21 @@ def _looks_expired(text: str) -> bool:
     return any(h in t for h in _EXPIRED_HINTS)
 
 
+def _claim_daily_gift(client) -> bool:
+    """赠送桶空的时候顺手领一次每日赠送(领到了返回 True)。
+
+    2026-12-24: 客户问「赠送桶为什么会空?」—— RH 的每日赠送积分**每天 30 分、
+    当天零点过期**(实测 nearestExpireTime = 次日 00:00; rb_client.free_snapshot
+    的注释也写着「每日赠送积分桶(每天 30 分)」)。桶空最常见是「今天还没领」,
+    不是被扣光 → 体检时顺手领一次, 别让能用的号白白闲置。
+    claim_daily_gift() 自己会先看 dailyGift.granted, 领过了不会重复领。
+    """
+    try:
+        return bool(client.claim_daily_gift())
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def probe(account: dict) -> dict:
     """探一个 RH 账号: 登录态 + 三个额度桶。
 
@@ -98,11 +113,26 @@ def probe(account: dict) -> dict:
                 'health': HEALTH_OK, 'note': HEALTH_TEXT[HEALTH_OK]})
     # ③ 赠送桶空了 → limited(但登录态是好的, 不用重新登录)
     #   2026-12-23: 免费视频(SKU)流程删了 → 只看赠送桶, 不再看福利vip视频次数
+    #   2026-12-24: 桶空先领一次每日赠送, 领到就不算 limited
     try:
         gift = float(activity or 0)
         if gift <= 0:
-            out['health'] = HEALTH_LIMITED
-            out['note'] = '赠送桶已空, 换号或明天再来'
+            if _claim_daily_gift(client):
+                try:
+                    pts2 = client.point_summary()
+                    balance = pts2.get('balance_point')
+                    activity = pts2.get('activity_point')
+                    paid = pts2.get('paid_point')
+                    gift = float(activity or 0)
+                    out.update({'balance': balance, 'activity': activity, 'paid': paid})
+                except RbError:
+                    pass
+            if gift <= 0:
+                out['health'] = HEALTH_LIMITED
+                out['note'] = ('赠送桶已空(每日赠送每天 30 分、当天零点过期; '
+                               '今天领过了或已用完) —— 换号或明天再来')
+            else:
+                out['note'] = '正常(今日每日赠送已领, 赠送桶现有 %.2f 分' % gift
     except (TypeError, ValueError):
         pass
     # ④ 付费桶被占用 → 提示(不是不健康, 但vip通道该停)
