@@ -12932,7 +12932,7 @@
         "widget_ue_connectable": {}
       },
       "widgets_values": [
-        "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 首尾帧长视频: 画面必须从 <Picture 1> 的状态开始, 连续自然地演到 <Picture 2> 的状态结束, 中间不要跳切、不要闪回、不要换人。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 0-{c1} 秒: 开场就是 <Picture 1> 的构图与人物状态, 镜头开始缓慢运动, 人物动作自然延续。\n[Shot 2] {c1}-{c2} 秒: 镜头连续推进或平移, 场景与光线连续过渡, 人物动作连贯。\n[Shot 3] {c2}-{dur} 秒: 画面平滑落到 <Picture 2> 的构图与人物状态, 最后半秒稳定停住。\n\noverall_soundscape:\n环境声与画面里的动静自然延续, 音量与画面里的动作一致。\n\nnon_diegetic_music:\n无背景音乐。"
+        "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 15.00-second mark of the target video.\n\nintegrated_multimodal_description: [Shot 1] Live-action, cinematic, a continuous single shot begins in the position and framing established by Picture 1, where the same person stands in the middle of the room; the camera tracks with them at a slow speed with small amplitude while they walk across the space, the light and the set staying continuous; the footsteps land evenly, the clothing moves with the body, and the figure settles into the position, spacing and composition established by Picture 2 by the end of the shot.\n\noverall_soundscape:\nFootsteps fall on the floor at an even pace, with the soft friction of clothing and the distant ambience of the room continuing underneath.\n\nnon_diegetic_music:\nN/A"
       ],
       "widgets_values_named": {
         "prompt": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 首尾帧长视频: 画面必须从 <Picture 1> 的状态开始, 连续自然地演到 <Picture 2> 的状态结束, 中间不要跳切、不要闪回、不要换人。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 0-{c1} 秒: 开场就是 <Picture 1> 的构图与人物状态, 镜头开始缓慢运动, 人物动作自然延续。\n[Shot 2] {c1}-{c2} 秒: 镜头连续推进或平移, 场景与光线连续过渡, 人物动作连贯。\n[Shot 3] {c2}-{dur} 秒: 画面平滑落到 <Picture 2> 的构图与人物状态, 最后半秒稳定停住。\n\noverall_soundscape:\n环境声与画面里的动静自然延续, 音量与画面里的动作一致。\n\nnon_diegetic_music:\n无背景音乐。"
@@ -17671,34 +17671,30 @@
     "limit_audios": 0,
     "min_images": 2,
     "default_ratio": "16:9 (Widescreen)",
-    "material_hint": "第 1 张 = 首帧(视频的第一画面), 第 2 张 = 尾帧(视频的最后一画面)。两张图要是同一个场景、同一个人, 只差在结尾状态; 差别太大模型会硬拼。单条最长 15 秒。",
-    "subject_lines": [
-      "<Subject {n}> 是 <Picture {n}> 里的主体(脸部、发型、服装、体型、配色都按这张图来, 不要重新设计)。"
-    ],
-    "retention_lines": [
-      "<Subject {n}>: fully_preserved。保持身份、造型与配色, 允许自然表情、肢体动作与物理合理的衣料运动。"
-    ],
-    "prompt_template": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 首尾帧长视频: 画面必须从 <Picture 1> 的状态开始, 连续自然地演到 <Picture 2> 的状态结束, 中间不要跳切、不要闪回、不要换人。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 0-{c1} 秒: 开场就是 <Picture 1> 的构图与人物状态, 镜头开始缓慢运动, 人物动作自然延续。\n[Shot 2] {c1}-{c2} 秒: 镜头连续推进或平移, 场景与光线连续过渡, 人物动作连贯。\n[Shot 3] {c2}-{dur} 秒: 画面平滑落到 <Picture 2> 的构图与人物状态, 最后半秒稳定停住。\n\noverall_soundscape:\n环境声与画面里的动静自然延续, 音量与画面里的动作一致。\n\nnon_diegetic_music:\n无背景音乐。",
+    "material_hint": "第 1 张 = 首帧(视频的第一画面), 第 2 张 = 尾帧(视频的最后一画面)。两张图要是同一个场景、同一个人, 只差在结尾状态; 差别太大模型会硬拼。官方建议首尾帧**优先单镜头**: 从首帧连续演到尾帧, 中间不切镜。单条最长 15 秒。",
+    "subject_lines": [],
+    "retention_lines": [],
+    "prompt_template": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the {dur2}-second mark of the target video.\n\nintegrated_multimodal_description: [Shot 1] Live-action, cinematic, a continuous single shot begins in the position and framing established by Picture 1, where the same person stands in the middle of the room; the camera tracks with them at a slow speed with small amplitude while they walk across the space, the light and the set staying continuous; the footsteps land evenly, the clothing moves with the body, and the figure settles into the position, spacing and composition established by Picture 2 by the end of the shot.\n\noverall_soundscape:\nFootsteps fall on the floor at an even pace, with the soft friction of clothing and the distant ambience of the room continuing underneath.\n\nnon_diegetic_music:\nN/A",
     "prompt_templates": [
       {
         "id": "walk",
         "label": "场景走位",
-        "tpl": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 首尾帧长视频: 同一个场景里, 人物从 <Picture 1> 的位置自然走到 <Picture 2> 的位置, 画面必须从 <Picture 1> 的状态开始, 连续自然地演到 <Picture 2> 的状态结束, 中间不要跳切、不要闪回、不要换人。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 0-{c1} 秒: 开场就是 <Picture 1> 的构图与人物状态, 人物开始自然迈步。\n[Shot 2] {c1}-{c2} 秒: 人物连续走动, 镜头跟拍, 光线与场景保持连续。\n[Shot 3] {c2}-{dur} 秒: 人物在 <Picture 2> 的位置停下, 画面平滑落到 <Picture 2> 的构图与人物状态, 最后半秒稳定停住。\n\noverall_soundscape:\n环境声与画面里的动静自然延续, 脚步与衣服摩擦声跟着动作走。\n\nnon_diegetic_music:\n无背景音乐。"
+        "tpl": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the {dur2}-second mark of the target video.\n\nintegrated_multimodal_description: [Shot 1] Live-action, cinematic, a continuous single shot begins in the position and framing established by Picture 1, where the same person stands in the middle of the room; the camera tracks with them at a slow speed with small amplitude while they walk across the space, the light and the set staying continuous; the footsteps land evenly, the clothing moves with the body, and the figure settles into the position, spacing and composition established by Picture 2 by the end of the shot.\n\noverall_soundscape:\nFootsteps fall on the floor at an even pace, with the soft friction of clothing and the distant ambience of the room continuing underneath.\n\nnon_diegetic_music:\nN/A"
       },
       {
         "id": "turn",
         "label": "转身变装",
-        "tpl": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 首尾帧长视频: 同一个场景里, 人物从 <Picture 1> 的状态连续变化到 <Picture 2> 的状态(转身 / 换装 / 变脸), 画面必须从 <Picture 1> 的状态开始, 连续自然地演到 <Picture 2> 的状态结束, 中间不要跳切、不要闪回、不要换人。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 0-{c1} 秒: 开场就是 <Picture 1> 的构图与人物状态, 人物开始动作。\n[Shot 2] {c1}-{c2} 秒: 变化过程连续自然, 镜头缓慢环绕, 光线与场景保持连续。\n[Shot 3] {c2}-{dur} 秒: 变化完成, 画面平滑落到 <Picture 2> 的构图与人物状态, 最后半秒稳定停住。\n\noverall_soundscape:\n环境声与画面里的动静自然延续, 衣料摩擦声跟着动作走。\n\nnon_diegetic_music:\n无背景音乐。"
+        "tpl": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the {dur2}-second mark of the target video.\n\nintegrated_multimodal_description: [Shot 1] Live-action, cinematic, a continuous single shot begins in the state established by Picture 1, where the same person stands in the same room; the camera slowly orbits around them with small amplitude while they turn and change, the fabric of the clothing moving with the body and the lighting staying continuous; the change completes smoothly and the figure settles into the pose, spacing and composition established by Picture 2 by the end of the shot.\n\noverall_soundscape:\nThe friction of clothing follows the movement, with the quiet ambience of the room continuing underneath.\n\nnon_diegetic_music:\nN/A"
       },
       {
         "id": "push",
         "label": "推门进屋",
-        "tpl": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 首尾帧长视频: 镜头从 <Picture 1> 的门外连续推进到 <Picture 2> 的屋内, 画面必须从 <Picture 1> 的状态开始, 连续自然地演到 <Picture 2> 的状态结束, 中间不要跳切、不要闪回、不要换人。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 0-{c1} 秒: 开场就是 <Picture 1> 的构图与人物状态, 人物伸手推门。\n[Shot 2] {c1}-{c2} 秒: 镜头连续穿过门框推进, 光线由暗到亮连续过渡。\n[Shot 3] {c2}-{dur} 秒: 画面平滑落到 <Picture 2> 的构图与人物状态, 最后半秒稳定停住。\n\noverall_soundscape:\n门轴声、脚步声与远处环境声自然延续。\n\nnon_diegetic_music:\n无背景音乐。"
+        "tpl": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the {dur2}-second mark of the target video.\n\nintegrated_multimodal_description: [Shot 1] Live-action, cinematic, a continuous single shot begins in the framing established by Picture 1, outside the doorway; the camera pushes forward through the door frame at a slow speed with small amplitude, the light shifting from dim to bright as it crosses the threshold; the movement continues into the room and the frame settles into the composition established by Picture 2 by the end of the shot.\n\noverall_soundscape:\nThe door hinge creaks, then footsteps and the distant ambience of the room continue underneath.\n\nnon_diegetic_music:\nN/A"
       },
       {
         "id": "time",
         "label": "时间流逝",
-        "tpl": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 首尾帧长视频: 同一个机位同一构图, 光线与环境从 <Picture 1> 连续变化到 <Picture 2>(时间流逝), 画面必须从 <Picture 1> 的状态开始, 连续自然地演到 <Picture 2> 的状态结束, 中间不要跳切、不要闪回、不要换人。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 0-{c1} 秒: 开场就是 <Picture 1> 的构图与人物状态, 光线开始变化。\n[Shot 2] {c1}-{c2} 秒: 光线与影子连续变化, 机位不动, 画面连贯。\n[Shot 3] {c2}-{dur} 秒: 画面平滑落到 <Picture 2> 的构图与人物状态, 最后半秒稳定停住。\n\noverall_soundscape:\n环境声连续, 远处车流与风声随时间轻微变化。\n\nnon_diegetic_music:\n无背景音乐。"
+        "tpl": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the {dur2}-second mark of the target video.\n\nintegrated_multimodal_description: [Shot 1] Live-action, cinematic, a continuous single shot holds the same camera axis and the same framing as Picture 1; the daylight and the shadows change gradually across the frame while the person and the set stay in place, the light shifting continuously from the state in Picture 1 to the state in Picture 2; the frame settles into the composition established by Picture 2 by the end of the shot.\n\noverall_soundscape:\nThe distant traffic and the wind shift slightly as the light changes, with the room ambience continuing underneath.\n\nnon_diegetic_music:\nN/A"
       }
     ]
   }

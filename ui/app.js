@@ -3458,12 +3458,20 @@ const app = createApp({
       return voice.split(def).join(want);
     }
     // 每句台词的字数预算(总预算 = 时长 × chars_per_sec, 按 share 分)
+    // 第五十一批: 再压一道「一句一行」的上限 —— 台词一行放不下,
+    //   模型烧出来的字幕也会挤成两行(最容易画糊)。上限取档位字幕样式的 max_chars_per_line。
     function rbScriptBudget() {
       const rules = rbFormScriptRules();
       const cps = Number(rules.chars_per_sec || 4.5);
       const dur = Number(state.rb.form.duration) || 15;
       const total = Math.round(cps * dur);
-      return (rules.lines || []).map(l => Math.max(1, Math.round(total * Number(l.share || 0))));
+      const st = (rbPreset() || {}).subtitle_style || {};
+      const cap = Number(st.max_chars_per_line || 0);
+      return (rules.lines || []).map(l => {
+        let b = Math.max(1, Math.round(total * Number(l.share || 0)));
+        if (cap > 0 && b > cap) b = cap;
+        return b;
+      });
     }
     // 必填项还差什么
     function rbScriptMissing() {
@@ -3547,17 +3555,23 @@ const app = createApp({
       if (n) state.rb.form.scriptDirty = true;
       return n;
     }
-    // 切点: 按 share 累计(严格递增, 落在总时长内)
+    // 切点: 按台词**实测字数**累计(第五十一批)
+    //   以前按 share 固定比例切 → 台词短的那句念完了画面还空着,
+    //   字幕悬在半空 = "字幕不稳定"的头号来源。现在每镜长度正比于它那句台词。
     function rbScriptCuts() {
       const rules = rbFormScriptRules();
+      const cps = Number(rules.chars_per_sec || 4.5);
       const dur = Number(state.rb.form.duration) || 15;
       const defs = rules.lines || [];
+      const lines = state.rb.form.lines || [];
       const out = [];
       let acc = 0;
       for (let i = 0; i < defs.length - 1; i++) {
-        acc += Number(defs[i].share || 0);
-        let ms = Math.round(acc * dur * 1000);
-        if (ms <= 0) ms = 1;
+        const l = lines[i] || null;
+        const chars = l ? Number(l.chars || String(l.text || '').length || 0) : 0;
+        acc += chars;
+        let ms = Math.round(acc / cps * 1000);
+        if (ms < 800) ms = 800;            // 一个镜头至少 0.8 秒
         if (ms >= dur * 1000) ms = dur * 1000 - 1;
         out.push(ms);
       }
@@ -3573,6 +3587,46 @@ const app = createApp({
       const cuts = rbScriptCuts();
       if (!cuts.length) return '';
       return '切点 ' + cuts.map(c => '00:' + rbScriptTimeStr(c)).join(' · ');
+    }
+    // 台词实需时长(秒): 总字数 ÷ 每秒字数 + 0.3 秒尾巴
+    function rbScriptNeedSec() {
+      const rules = rbFormScriptRules();
+      const cps = Number(rules.chars_per_sec || 4.5);
+      const lines = state.rb.form.lines || [];
+      let chars = 0;
+      lines.forEach(l => { chars += Number(l.chars || String(l.text || '').length || 0); });
+      if (!chars) return 0;
+      return chars / cps + 0.3;
+    }
+    // 时长贴着台词走(第五十一批): 台词只够 N 秒就别按更长的时长出片
+    //   —— 念完了画面还空着, 字幕就悬在半空。客户选得比台词还短时尊重客户(有超预算提示)。
+    function rbScriptFitDuration() {
+      const f = state.rb.form;
+      const opts = rbFormDurations();
+      if (!opts.length) return Number(f.duration) || 15;
+      const need = rbScriptNeedSec();
+      const cur = Number(f.duration) || opts[opts.length - 1];
+      if (!need) return cur;
+      const fit = opts.filter(s => s >= need).shift() || opts[opts.length - 1];
+      if (cur > fit) f.duration = fit;
+      return fit;
+    }
+    // 字幕文案(工作流内烧录, 第五十一批): 官方写法 ——
+    //   画面里真出现的文字用**双引号包住、原文照抄**, 逐镜给一句: 只出一行、贴下三分之一。
+    //   不再另开一段「字幕要求」(官方没有这个语法, 字体/字号/行数这类元指令只是噪声)。
+    function rbFormSubtitleLine(idx) {
+      const st = (rbPreset() || {}).subtitle_style || {};
+      if (!rbFormSubtitleOn()) return '';
+      const tpl = String(st.text_on || '');
+      if (!tpl) return '';
+      const lines = state.rb.form.lines || [];
+      const l = lines[(Number(idx) || 1) - 1];
+      if (!l) return '';
+      let text = String(l.text || '').trim();
+      text = text.replace(/[。！？!?]+$/g, '').trim();
+      if (!text) return '';
+      text = text.replace(/[“”"]/g, "'");   // 双引号会破坏包裹
+      return tpl.replace(/\{text\}/g, text);
     }
     // 客户改脚本字段
     function rbScriptSet(key, val) {
@@ -3656,10 +3710,9 @@ const app = createApp({
       f.scriptDirty = true;      // 字幕变了 → 提示词里的字幕要求过期
     }
     function rbFormSubtitleText() {
-      const st = (rbPreset() || {}).subtitle_style || {};
-      if (!st.prompt_on) return '';
-      // 字幕关掉 → 这段整个不写进提示词(提示词里提「字幕」两个字, 反而容易出字幕)
-      return rbFormSubtitleOn() ? String(st.prompt_on || '') : '';
+      // 第五十一批: 字幕改成**逐镜内联**(见 rbFormSubtitleLine)——
+      //   这里不再输出一整段「字幕要求」, 提示词里也不该出现「字幕」两个字以外的元指令。
+      return '';
     }
     // 台词有没有超预算
     function rbScriptOver() {
@@ -3714,7 +3767,7 @@ const app = createApp({
           ? ar.replace(/\{n\}/g, String(i + 1)).replace(/<Audio 1>/g, atag)
           : '<Audio ' + (i + 1) + '>: 情绪与节奏参考它。');
       });
-      const dur = Number(f.duration) || 15;
+      let dur = Number(f.duration) || 15;
       const cut1 = Math.max(2, Math.round(dur / 3));
       const cut2 = Math.max(cut1 + 1, Math.round(dur * 2 / 3));
       const ratioTxt = (f.ratio || '').indexOf('9:16') === 0 ? '竖屏' : '横屏';
@@ -3727,13 +3780,23 @@ const app = createApp({
         map.subjects = subjects.join('\n');
         map.retention = retention.join('\n');
         map.dur = String(dur);
+        map.dur2 = dur.toFixed(2);       // FL2VA 的图片对齐行要两位小数
         map.ratio = ratioTxt;
         map.c1 = String(cut1);
         map.c2 = String(cut2);
         // 第四十七批: 台词化档位 —— 先本地拼稿子, 再把台词/音色/切点填进模板
         if (rbFormHasScript()) {
-          const lines = rbScriptBuild();
+          let lines = rbScriptBuild();
           if (!lines) return;            // 必填项没填 → 已经提示过了, 别覆盖已有提示词
+          // 第五十一批: 时长贴着台词走(台词只够 N 秒就别按更长的时长出片)
+          const durBefore = Number(f.duration) || 0;
+          dur = rbScriptFitDuration();
+          if (dur !== durBefore) {
+            // 时长变了 → 每句的字数预算也变了 → 重算一次(台词文本不变, 只是预算/超预算标记刷新)
+            lines = rbScriptBuild() || lines;
+          }
+          map.dur = String(dur);
+          map.dur2 = dur.toFixed(2);
           map.voice = rbScriptVoice();
           lines.forEach(l => { map[l.key] = l.text; });
           rbScriptCuts().forEach((ms, i) => { map['t' + (i + 1)] = rbScriptTimeStr(ms); });
@@ -3749,13 +3812,15 @@ const app = createApp({
               Object.keys(ph).forEach(k => { map[k] = String(ph[k]); });
             }
           });
-          // 字幕: 开 → 把字幕要求写进提示词; 关 → 明确不要字幕
-          map.subtitle = rbFormSubtitleText();
+          // 第五十一批: 字幕逐镜内联 —— 台词念到哪, 画面里就烧哪一行(一次只出一行)
+          lines.forEach((l, i) => { map['sub' + (i + 1)] = rbFormSubtitleLine(i + 1); });
         }
         f.prompt = String(tplSrc).replace(
           /\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g,
           (m, k) => (map[k] === undefined ? '' : String(map[k])));
-        // 字幕关掉 → 把「字幕要求」那一段整个去掉
+        // 占位符空掉会留下多余空格 → 收一收(模型对连续空格敏感)
+        f.prompt = f.prompt.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+$/gm, '');
+        // 字幕关掉 → 把「字幕要求」那一段整个去掉(老模板兼容)
         if (!rbFormSubtitleOn()) {
           f.prompt = f.prompt.replace(/[ \t]*subtitle_requirements:[ \t]*\n?/gi, '').trim();
         }
@@ -16519,6 +16584,8 @@ const app = createApp({
              rbFormScriptFields, rbFormHasScript, rbFormScriptRules, rbScriptSet, rbScriptBuild,
              rbScriptTrim, rbScriptVoice, rbScriptBudget, rbScriptCuts, rbScriptTimeStr,
              rbScriptCutsText, rbScriptMissing, rbScriptOver, rbScriptPromptHasLines, rbFormTemplateBtnText,
+             // 2026-12-24(第五十一批): 字幕逐镜句 / 台词实需时长 / 时长贴合
+             rbFormSubtitleLine, rbScriptNeedSec, rbScriptFitDuration,
              // 2026-12-24(第四十八批): 字段模板 / 提示词模板库 / 字幕开关
              rbScriptTplOptions, rbScriptTplCurrent, rbScriptTplPick, rbScriptSyncFields,
              rbFormPromptTpls, rbFormPromptTplOptions, rbFormPromptTpl, rbPromptTplPick,

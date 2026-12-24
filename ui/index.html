@@ -8397,7 +8397,7 @@
                 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:2px">
                   <label class="lb hud" style="display:flex;align-items:center;gap:6px;margin:0">
                     <input type="checkbox" :checked="rbFormSubtitleOn()" @change="rbFormSubtitleToggle">
-                    开启字幕(烧录在画面里, 要求写进提示词)
+                    开启字幕(模型直接烧进画面, 逐镜只出一行)
                   </label>
                   <x-select v-if="rbFormPromptTpls().length" :model-value="rb.form.promptTpl || ''"
                             style="width:230px" placeholder="提示词模板"
@@ -8410,6 +8410,7 @@
                   </button>
                   <button class="btn sm" @click="rbScriptTrim" v-if="rbScriptOver()">按预算收紧</button>
                   <span class="vhint">{{ rbScriptCutsText() }}</span>
+                  <span class="vhint" v-if="rbScriptNeedSec()">台词约需 {{ rbScriptNeedSec().toFixed(1) }} 秒 · 时长按台词自动贴合</span>
                 </div>
                 <div v-if="(rb.form.lines || []).length" style="margin-top:10px">
                   <div v-for="l in rb.form.lines" :key="l.key"

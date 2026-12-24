@@ -141,6 +141,78 @@ def _task_age(rec: dict, now: float = 0.0) -> int:
         return 0
 
 
+
+class RbBannedError(RbError):
+    """RH 风控封号(code=333「账号违反用户协议, 已被限制登录」)。
+
+    这是**终态**: 重新登录没用, 只能换号 → 上层必须立刻停止给这个号派单。
+    """
+
+
+# 风控封号的固定返回码 + 特征文案(与 rb_guard._BANNED_HINTS 同口径)
+BANNED_CODES = ('333',)
+BANNED_HINTS = ('账号违反用户协议', '已被限制登录', '限制登录', '违反用户协议',
+                'USER_BANNED', 'ACCOUNT_BANNED', '已被封禁', '账号已被封')
+
+
+def _all_strings(obj, out=None, depth=0):
+    """递归收集响应里的所有字符串(封号文案可能藏在 data/result/message 里)。"""
+    if out is None:
+        out = []
+    if depth > 6:
+        return out
+    if isinstance(obj, str):
+        out.append(obj)
+    elif isinstance(obj, dict):
+        for key in ('msg', 'message', 'data', 'result', 'content', 'error', 'code'):
+            if key in obj:
+                _all_strings(obj.get(key), out, depth + 1)
+        for key, val in obj.items():
+            if key not in ('msg', 'message', 'data', 'result', 'content', 'error', 'code'):
+                _all_strings(val, out, depth + 1)
+    elif isinstance(obj, (list, tuple)):
+        for val in obj:
+            _all_strings(val, out, depth + 1)
+    return out
+
+
+def _has_banned_code(obj, depth=0) -> bool:
+    """响应里任何一层的 code == 333 都算封号(信封形态不固定)。"""
+    if depth > 6:
+        return False
+    if isinstance(obj, dict):
+        for key, val in obj.items():
+            if key == 'code' and str(val).strip() in BANNED_CODES:
+                return True
+            if _has_banned_code(val, depth + 1):
+                return True
+    elif isinstance(obj, (list, tuple)):
+        return any(_has_banned_code(val, depth + 1) for val in obj)
+    return False
+
+
+def banned_reason(payload) -> str:
+    """RH 响应体 → 被风控封号的原因文案(空串 = 没封)。
+
+    两种认法:
+      ① code == 333(RH 封号的固定码)
+      ② 响应里任何地方出现「账号违反用户协议 / 已被限制登录」这类文案
+    """
+    if not isinstance(payload, dict):
+        return ''
+    code = str(payload.get('code', '') or '').strip()
+    if code in BANNED_CODES or _has_banned_code(payload):
+        for text in _all_strings(payload):
+            if text.strip():
+                return text.strip()[:160]
+        return 'code=333(账号已被平台限制登录)'
+    for text in _all_strings(payload):
+        for hint in BANNED_HINTS:
+            if hint in text:
+                return text.strip()[:160]
+    return ''
+
+
 class RhClient:
     """RunningHub 单平台会话(国内/国际同一套接口, 仅 origin 与登录字段不同)。"""
 
@@ -187,6 +259,13 @@ class RhClient:
             payload = {}
         if not isinstance(payload, dict):
             raise RbError('接口返回了无效数据')
+        # ★ 风控封号(2026-12-24): RH 返回 code=333「账号违反用户协议, 已被限制登录」
+        #   任何接口都可能撞上(登录、查额度、建单…) → 在最底层就抛专用异常,
+        #   上层统一按「封号」处理: 标 banned + 立刻停止派单。
+        reason = banned_reason(payload)
+        if reason:
+            raise RbBannedError('账号已被平台限制登录(%s): %s'
+                                % (PLATFORM_LABELS.get(self.platform, self.platform), reason))
         return resp.status_code, payload
 
     def post(self, endpoint: str, body=None, headers=None, timeout: int = 30):
@@ -219,6 +298,11 @@ class RhClient:
         token = _response_value(result, ('access_token', 'accessToken'))
         if not token:
             msg = str(result.get('msg') or result.get('message') or '')
+            # 被封号(request 里已经抛了, 这里再兜一层, 防止响应形态变)
+            reason = banned_reason(result)
+            if reason:
+                raise RbBannedError('账号已被平台限制登录(%s): %s'
+                                    % (PLATFORM_LABELS.get(platform, platform), reason))
             code = str(result.get('code', '0'))
             if 'CAPTCHA_VERIFY_ERROR' in (msg + code).upper():
                 raise RbLoginError('官网要求图形验证, 请在浏览器完成验证后重试')

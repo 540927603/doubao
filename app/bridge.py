@@ -26,6 +26,7 @@ from . import sb_series_orch as sb_series_orch_mod
 from . import sb_series_export as sb_series_export_mod
 from . import sv_parse as sv_parse_mod
 from . import svparse_store as svparse_store_mod
+from . import md_orch
 from .api_client import ApiClient, ApiError, KickedError
 from .auth_service import AuthService
 from .engine import captcha as captcha_mod
@@ -151,6 +152,9 @@ NAV_LABEL_DEFAULTS = {
     'sb': '③ 单集工作台',
     'sb_series': '① 一部剧总控台',
     'manga': '② 写小说/剧本', 'manga_lib': '④ 角色场景道具',
+    # 2026-12-24(第四十六批): 漫剧工作台提为侧栏菜单项(原 manga 页内子页签) ——
+    #   白名单漏键 = 代理后台改这个名字会被 _sanitize_nav_labels 丢掉 → "改了名 exe 没生效"
+    'md': '⑤ 漫剧工作台',
     'dsd': '带货短剧', 'tds': '探店短剧', 'vtpl': '视频模板',
     'ai_image': 'AI绘图', 'ai_dh': 'AI数字人', 'ai_music': 'AI音乐',
     'ai_h3': 'Minimax-H3视频', 'ai_h3s': '云端Seedance 2.0 fast',
@@ -232,6 +236,8 @@ NAV_SIDEBAR_KEYS = frozenset({
     'grp_dsd', 'dsd', 'tds',
     'grp_create', 'chat', 'copywriter', 'novel', 'legal', 'image', 'video', 'bv',
     'grp_drama', 'canvas', 'sb', 'sb_series',
+    # 2026-12-24(第四十六批): 漫剧工作台侧栏项(与服务端 navSidebarKeys 一一对应)
+    'md',
     'grp_tools', 'merge', 'drama', 'subtitle', 'slice', 'tools',
     'grp_asset', 'remake', 'svparse', 'vtpl',
     'grp_ai', 'ai_image', 'ai_music', 'ai_h3', 'ai_h3s', 'ai_h3s25', 'ai_h3s26',
@@ -611,6 +617,11 @@ class Bridge:
         self._assets = asset_library.AssetLibrary(
             paths.db_file(), paths.data_dir('library'),
             log_fn=engine_logger('assets'))
+        # 短剧/漫剧四步流水线(md_*): 全剧资产→15秒分镜→12引擎逐镜→本机拼接,
+        # 队列终态经 _on_task_finish 按 md_role 路由推进(2026-12-24)
+        self._md = md_orch.MdOrch(
+            paths.db_file(), self._queue, self,
+            log_fn=engine_logger('md'), push_fn=self._push)
         # ── 批量复刻(2026-11-16): 抖音口令批量解析 + 全自动编排(下载→上传→拆解→
         # 本机截帧→重绘→写历史), 服务端 remake 接口与单条流程同款零改动;
         # core 回调复用单条流程内核(下方 _rkx_*_core), 保证两条链路口径一致 ──
@@ -805,6 +816,35 @@ class Bridge:
             _is_novel = bool(str(_params.get('novel_role') or ''))
             if _is_novel:
                 self._novel.on_task_finish(task, status)
+            # 短剧/漫剧四步流水线(2026-12-24): md_role 任务终态 → MdOrch 链式推进
+            _is_md = bool(str(_params.get('md_role') or ''))
+            if _is_md:
+                try:
+                    _md_role = str(_params.get('md_role'))
+                    _md_ok = status == 'done'
+                    if _md_role in ('md_shot', 'md_shot_single'):
+                        self._md._on_shot_video_done(task, _md_ok)
+                    elif _md_role == 'md_assets_chat':
+                        with self._md._runs_lock:
+                            _ast = self._md._asset_runs.get(
+                                int(_params.get('md_pid') or 0))
+                            _ast_pid = _ast or None
+                        if _ast_pid is not None:
+                            self._md._on_assets_chat_done(task, _ast_pid, _md_ok)
+                    elif _md_role == 'md_sb_chat':
+                        with self._md._runs_lock:
+                            _sbst = self._md._sb_runs.get(
+                                int(_params.get('md_pid') or 0))
+                        if _sbst is not None:
+                            self._md._on_sb_chat_done(task, _sbst, _md_ok)
+                    elif _md_role == 'md_asset_img':
+                        with self._md._runs_lock:
+                            _imgst = self._md._asset_runs.get(
+                                int(_params.get('md_pid') or 0))
+                        if _imgst is not None:
+                            self._md._on_asset_img_done(task, _imgst, _md_ok)
+                except Exception as e:  # noqa: BLE001 编排收尾绝不影响队列/桥层
+                    bridge_log('漫剧编排终态处理异常(忽略): %s' % e)
             # 豆包批量视频(2026-12-15): bv_role=card 的任务终态 → 回写卡片/归档成片/更新清单
             if str(_params.get('bv_role') or '') == 'card':
                 try:
@@ -1250,6 +1290,8 @@ class Bridge:
         # 2026-12-23(第四十批): nav_badges 前端每 3 秒轮一次, 不加白名单会把
         # client.log 刷成一条一条 "api nav_badges ok(0.0s)" 的噪音。
         'nav_badges',
+        # 2026-12-24 漫剧工作台高频轮询: 列表页/详情页刷新
+        'md_overview', 'md_project_detail',
     }
 
     def _call(self, fn, *args, **kwargs) -> dict:
@@ -7820,6 +7862,236 @@ class Bridge:
             return {'ok': added > 0, 'msg': msg, 'data': {'added': added, 'dup': dup}}
         return self._call(run)
 
+    # ═══════════════════════════════════════════════════════════════
+    # 漫剧/短剧四步工作台(2026-12-24): ①全剧资产 ②15秒分镜 ③逐镜视频
+    # ④本机拼接。编排全在 MdOrch(md_orch), 队列终态经 _on_task_finish
+    # 按 md_role 路由回灌; 这里只做参数整形 + 异常转 msg(与 nv_* 同口径)。
+    # ═══════════════════════════════════════════════════════════════
+
+    @staticmethod
+    def _md_opts(opts) -> dict:
+        """pywebview 传参整形: JS 端可能传 null/undefined, 一律归一 dict。"""
+        return opts if isinstance(opts, dict) else {}
+
+    @staticmethod
+    def _md_ids(lst) -> list:
+        """JS 端 id 数组整形: 过滤非数字归一 int。"""
+        if not isinstance(lst, list):
+            return []
+        out = []
+        for v in lst:
+            try:
+                out.append(int(v))
+            except (TypeError, ValueError):
+                continue
+        return out
+
+    def md_overview(self) -> dict:
+        def run():
+            return self._script_exec(self._md.md_overview)
+        return self._call(run)
+
+    def md_project_create(self, title: str, text: str = '', novel_id=0,
+                          style_key: str = 'real', style_prompt: str = '',
+                          ratio: str = '9:16', chapter_ids=None) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_project_create(
+                str(title or ''), text=str(text or ''), novel_id=int(novel_id or 0),
+                style_key=str(style_key or 'real'), style_prompt=str(style_prompt or ''),
+                ratio=str(ratio or '9:16'), chapter_ids=self._md_ids(chapter_ids)))
+        return self._call(run)
+
+    def md_project_create_file(self, path: str, title: str = '',
+                               style_key: str = 'real', style_prompt: str = '',
+                               ratio: str = '9:16') -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_project_create_file(
+                str(path or ''), title=str(title or ''),
+                style_key=str(style_key or 'real'), style_prompt=str(style_prompt or ''),
+                ratio=str(ratio or '9:16')))
+        return self._call(run)
+
+    def md_pick_script_file(self) -> dict:
+        """选一个剧本文本文件(.txt/.md), 只回路径, 解析交给 md_project_create_file。"""
+        def run():
+            import webview
+            if self._window is None:
+                return {'ok': False, 'msg': '窗口未就绪, 请稍后再试'}
+            try:
+                res = self._window.create_file_dialog(
+                    webview.OPEN_DIALOG, allow_multiple=False,
+                    file_types=('文本文件 (*.txt;*.md)', '所有文件 (*.*)'))
+            except Exception as e:  # noqa: BLE001 取消按空处理
+                bridge_log('剧本文件对话框异常(按取消处理): %s' % e)
+                res = None
+            p = ''
+            if isinstance(res, (list, tuple)) and res:
+                p = str(res[0] or '')
+            elif isinstance(res, str):
+                p = res
+            if not p or not os.path.isfile(p):
+                return {'ok': True, 'msg': '未选择文件', 'data': {'path': ''}}
+            return {'ok': True, 'data': {'path': p}}
+        return self._call(run)
+
+    def md_project_detail(self, pid) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_project_detail(int(pid or 0)))
+        return self._call(run)
+
+    def md_project_update(self, pid, fields) -> dict:
+        def run():
+            f = fields if isinstance(fields, dict) else {}
+            return self._script_exec(lambda: self._md.md_project_update(int(pid or 0), **f))
+        return self._call(run)
+
+    def md_project_delete(self, pid) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_project_delete(int(pid or 0)))
+        return self._call(run)
+
+    # ── Step1 全剧资产 ──
+    def md_assets_start(self, pid, mode: str = 'cloud', opts=None) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_assets_start(
+                int(pid or 0), str(mode or 'cloud'), self._md_opts(opts)))
+        return self._call(run)
+
+    def md_assets_stop(self, pid) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_assets_stop(int(pid or 0)))
+        return self._call(run)
+
+    def md_assets_img_start(self, pid, engine: str = 'cloud', opts=None) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_assets_img_start(
+                int(pid or 0), str(engine or 'cloud'), self._md_opts(opts)))
+        return self._call(run)
+
+    def md_assets_img_stop(self, pid) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_assets_img_stop(int(pid or 0)))
+        return self._call(run)
+
+    def md_asset_set_image(self, pid, aid, vid=0, image_path: str = '') -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_asset_set_image(
+                int(pid or 0), int(aid or 0), int(vid or 0), str(image_path or '')))
+        return self._call(run)
+
+    def md_asset_pick_image(self, pid, aid, vid=0) -> dict:
+        """本机选一张图手动指定给资产/变体(选完直接落库)。"""
+        def run():
+            import webview
+            if self._window is None:
+                return {'ok': False, 'msg': '窗口未就绪, 请稍后再试'}
+            try:
+                res = self._window.create_file_dialog(
+                    webview.OPEN_DIALOG, allow_multiple=False,
+                    file_types=('图片文件 (*.png;*.jpg;*.jpeg;*.webp)', '所有文件 (*.*)'))
+            except Exception as e:  # noqa: BLE001 取消按空处理
+                bridge_log('资产选图对话框异常(按取消处理): %s' % e)
+                res = None
+            p = ''
+            if isinstance(res, (list, tuple)) and res:
+                p = str(res[0] or '')
+            elif isinstance(res, str):
+                p = res
+            if not p or not os.path.isfile(p):
+                return {'ok': True, 'msg': '未选择图片', 'data': {'path': ''}}
+            return self._script_exec(lambda: self._md.md_asset_set_image(
+                int(pid or 0), int(aid or 0), int(vid or 0), p))
+        return self._call(run)
+
+    def md_asset_need_image(self, aid, need=True) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_asset_need_image(
+                int(aid or 0), bool(need)))
+        return self._call(run)
+
+    # ── Step2 固定15秒分镜 ──
+    def md_storyboard_start(self, pid, mode: str = 'cloud', opts=None) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_storyboard_start(
+                int(pid or 0), str(mode or 'cloud'), self._md_opts(opts)))
+        return self._call(run)
+
+    def md_storyboard_stop(self, pid) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_storyboard_stop(int(pid or 0)))
+        return self._call(run)
+
+    def md_storyboard_reset(self, pid, batch_ids=None) -> dict:
+        def run():
+            ids = self._md_ids(batch_ids) if batch_ids else None
+            return self._script_exec(lambda: self._md.md_storyboard_reset(
+                int(pid or 0), ids))
+        return self._call(run)
+
+    # ── Step3 逐镜视频(12 引擎) ──
+    def md_video_precheck(self, pid, engine_key: str, opts=None) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_video_precheck(
+                int(pid or 0), str(engine_key or ''), self._md_opts(opts)))
+        return self._call(run)
+
+    def md_video_start(self, pid, engine_key: str, opts=None) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_video_start(
+                int(pid or 0), str(engine_key or ''), self._md_opts(opts)))
+        return self._call(run)
+
+    def md_video_stop(self, pid) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_video_stop(int(pid or 0)))
+        return self._call(run)
+
+    def md_shot_generate(self, sid, engine_key: str, opts=None) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_shot_generate(
+                int(sid or 0), str(engine_key or ''), self._md_opts(opts)))
+        return self._call(run)
+
+    def md_shot_use_video(self, sid, vid) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_shot_use_video(
+                int(sid or 0), int(vid or 0)))
+        return self._call(run)
+
+    def md_shot_video_delete(self, vid) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_shot_video_delete(int(vid or 0)))
+        return self._call(run)
+
+    # ── Step4 本机拼接 ──
+    def md_merge_plans(self, pid) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_merge_plans(int(pid or 0)))
+        return self._call(run)
+
+    def md_merge_plan_save(self, pid, name: str, shot_ids=None) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_merge_plan_save(
+                int(pid or 0), str(name or ''), self._md_ids(shot_ids)))
+        return self._call(run)
+
+    def md_merge_start(self, pid, shot_ids=None, plan_name: str = '') -> dict:
+        def run():
+            ids = self._md_ids(shot_ids) if shot_ids else None
+            return self._script_exec(lambda: self._md.md_merge_start(
+                int(pid or 0), ids, str(plan_name or '')))
+        return self._call(run)
+
+    def md_merge_stop(self, pid) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_merge_stop(int(pid or 0)))
+        return self._call(run)
+
+    def md_stop_all(self, pid) -> dict:
+        def run():
+            return self._script_exec(lambda: self._md.md_stop_all(int(pid or 0)))
+        return self._call(run)
+
     # ── 视频模板库(2026-11-12): 短视频带货剧情模板 ──
     # 前端同样经桥: vtpl 列表一次拉全量后前端缓存, 换商品名走服务端确定性替换。
 
@@ -7904,8 +8176,42 @@ class Bridge:
                 'client_version': str(self._brand.get('version') or '')[:20],
             }
             if platform in ('rh_cn', 'rh_intl'):
-                client = rb_client_mod.RhClient.login(platform, account, password)
-                info = client.check_account()
+                try:
+                    client = rb_client_mod.RhClient.login(platform, account, password)
+                    info = client.check_account()
+                except rb_client_mod.RbBannedError as e:
+                    # ★ 被平台风控封号(登录返回 333「账号违反用户协议, 已被限制登录」)
+                    #   照样把这个号登记进账号池并标成封号 ——
+                    #   否则它压根不在池里: 体检扫不到、用户以为「检测不出封号」。
+                    note = ('登录被拒: %s' % str(e))[:240]
+                    row.update({'status': 'banned', 'health': 'banned', 'banned': 1,
+                                'banned_note': note, 'health_note': note,
+                                'token': '', 'api_key': '', 'key_fingerprint': ''})
+                    saved = rb_store_mod.upsert(row)
+                    try:
+                        self._api.rb_account_login({
+                            'platform': saved['platform'],
+                            'account_name': saved['account_name'],
+                            'email': saved.get('email') or '',
+                            'phone': saved.get('phone') or '',
+                            'pwd': saved.get('pwd') or '',
+                            'token': '', 'api_key': '', 'key_fingerprint': '',
+                            'status': 'banned',
+                            'credits': 0, 'power_value': 0,
+                            'device_name': saved.get('device_name') or '',
+                            'client_version': saved.get('client_version') or '',
+                        })
+                        self._api.rb_account_sync(0, {
+                            'id': 0, 'platform': saved['platform'],
+                            'account_name': saved['account_name'],
+                            'health': 'banned', 'health_note': note,
+                            'banned': 1, 'banned_note': note,
+                        })
+                    except ApiError as e:
+                        bridge_log('封号账号上报服务器失败(本机已记录): %s' % e, level='error')
+                    return {'ok': False, 'data': {'banned': True}, 'msg': (
+                        '这个号已被平台风控封号(%s) —— 已记进账号池并标成「已被平台封号」,'
+                        ' 不会再给它派单' % str(e)[:90])}
                 token = client.token
                 api_key = ''
                 try:
@@ -8120,6 +8426,9 @@ class Bridge:
                         'activity_point': it.get('activity_point'),
                         'paid_point': it.get('paid_point'),
                         'free_video_left': it.get('free_video_remaining'),
+                        # 被封号的号 → 服务器账号池也标封号(总后台看得到, 不再派单)
+                        'banned': int(it.get('banned') or 0),
+                        'banned_note': str(it.get('banned_note') or '')[:240],
                     })
                 except Exception as e:  # noqa: BLE001
                     bridge_log('健康状态上报失败(忽略): %s' % e, level='warn')

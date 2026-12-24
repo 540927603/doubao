@@ -59,40 +59,46 @@ def _claim_daily_gift(client) -> bool:
         return False
 
 
-def probe(account: dict) -> dict:
-    """探一个 RH 账号: 登录态 + 三个额度桶。
 
-    返回 {ok, health, note, balance, activity, paid, free_video, error}
+def _relogin_check(account: dict) -> dict:
+    """用账号密码重登一次: 区分「登录态过期」与「账号被封」。
+
+    封号的号用旧 token 调接口只会拿到 401/TOKEN_INVALID(看起来像过期),
+    只有**重新登录**才会拿到「账号违反用户协议, 已被限制登录」的真话。
+
+    返回 {banned, token, client, note}
     """
-    from .rb_client import RhClient, RbError
+    from .rb_client import RhClient, RbBannedError
 
     platform = str(account.get('platform') or 'rh_cn')
-    token = str(account.get('token') or '')
     name = str(account.get('account_name') or '')
-    out = {'ok': False, 'health': HEALTH_UNKNOWN, 'note': '', 'balance': None,
-           'activity': None, 'paid': None, 'free_video': None, 'error': ''}
-    if not token:
-        out['health'] = HEALTH_EXPIRED
-        out['note'] = '没有登录态, 需要重新登录'
+    pwd = str(account.get('pwd') or '')
+    out = {'banned': False, 'token': '', 'client': None, 'note': ''}
+    if platform not in ('rh_cn', 'rh_intl') or not name or not pwd:
         return out
-
-    client = RhClient(platform, token, team_id=str(account.get('team_id') or ''))
-    # ① 登录态
+    # 6 小时内查过一次就不再登录(免得反复登录被平台盯上)
     try:
-        info = client.check_account()
-    except RbError as e:
-        msg = str(e)
-        out['error'] = ('%s: %s' % (name, msg))[:200]
-        out['health'] = HEALTH_EXPIRED if _looks_expired(msg) else HEALTH_ERROR
-        out['note'] = '登录态已过期, 需要重新登录' if out['health'] == HEALTH_EXPIRED else msg[:120]
+        last = int(account.get('ban_checked_at') or 0)
+    except (TypeError, ValueError):
+        last = 0
+    if last and (int(time.time()) - last) < 6 * 3600:
         return out
-    except Exception as e:  # noqa: BLE001
-        out['error'] = str(e)[:200]
-        out['health'] = HEALTH_ERROR
-        out['note'] = str(e)[:120]
+    try:
+        client = RhClient.login(platform, name, pwd, timeout=20)
+    except RbBannedError as e:
+        out['banned'] = True
+        out['note'] = ('重新登录被拒: %s' % str(e))[:180]
         return out
+    except Exception:  # noqa: BLE001
+        return out
+    out['token'] = str(client.token or '')
+    out['client'] = client
+    out['note'] = '重新登录成功'
+    return out
 
-    # ② 额度
+
+def _probe_quota(client, out: dict) -> dict:
+    """登录态确认之后的额度探测(余额 / 赠送桶 / 付费桶)。"""
     balance = activity = paid = None
     free_video = None
     try:
@@ -132,7 +138,7 @@ def probe(account: dict) -> dict:
                 out['note'] = ('赠送桶已空(每日赠送每天 30 分、当天零点过期; '
                                '今天领过了或已用完) —— 换号或明天再来')
             else:
-                out['note'] = '正常(今日每日赠送已领, 赠送桶现有 %.2f 分' % gift
+                out['note'] = ('正常(今日每日赠送已领, 赠送桶现有 %.2f 分)' % gift)
     except (TypeError, ValueError):
         pass
     # ④ 付费桶被占用 → 提示(不是不健康, 但vip通道该停)
@@ -142,6 +148,74 @@ def probe(account: dict) -> dict:
     except (TypeError, ValueError):
         pass
     return out
+
+
+def probe(account: dict) -> dict:
+    """探一个 RH 账号: 登录态 + 三个额度桶。
+
+    返回 {ok, health, note, balance, activity, paid, free_video, error}
+    """
+    from .rb_client import RhClient, RbError, RbBannedError
+
+    platform = str(account.get('platform') or 'rh_cn')
+    token = str(account.get('token') or '')
+    name = str(account.get('account_name') or '')
+    out = {'ok': False, 'health': HEALTH_UNKNOWN, 'note': '', 'balance': None,
+           'activity': None, 'paid': None, 'free_video': None, 'error': ''}
+    if not token:
+        out['health'] = HEALTH_EXPIRED
+        out['note'] = '没有登录态, 需要重新登录'
+        return out
+
+    client = RhClient(platform, token, team_id=str(account.get('team_id') or ''))
+    # ① 登录态
+    try:
+        info = client.check_account()
+    except RbBannedError as e:
+        # ★ 被平台风控封号(登录/接口返回 333「账号违反用户协议, 已被限制登录」)
+        msg = str(e)
+        out['error'] = ('%s: %s' % (name, msg))[:200]
+        out['health'] = HEALTH_BANNED
+        out['banned'] = True
+        out['ban_checked_at'] = int(time.time())
+        out['note'] = ('已被平台封号(风控限制): %s'
+                       % (msg.split(': ', 1)[-1] if ': ' in msg else msg))[:200]
+        return out
+    except RbError as e:
+        msg = str(e)
+        out['error'] = ('%s: %s' % (name, msg))[:200]
+        # classify_from_error: banned(封号) / expired(登录态过期) / limited / error
+        health = classify_from_error(msg)
+        out['health'] = health
+        out['note'] = HEALTH_TEXT.get(health) or msg[:120]
+        if health == HEALTH_EXPIRED:
+            # 登录态失效有两种可能: 只是 token 过期 / 账号被封。
+            #   封号的号用旧 token 只报 401 → 只能用密码重登一次才能问出真话。
+            again = _relogin_check(account)
+            out['ban_checked_at'] = int(time.time())
+            if again.get('banned'):
+                out['health'] = HEALTH_BANNED
+                out['banned'] = True
+                out['note'] = ('已被平台封号(风控限制): %s'
+                               % str(again.get('note') or '')[:160])
+                return out
+            if again.get('token'):
+                # 只是 token 过期 → 顺手续期(体检完这个号就能直接派单)
+                out['health'] = HEALTH_OK
+                out['token'] = again['token']
+                quota = _probe_quota(again.get('client') or client, out)
+                quota['note'] = ('登录态已自动续期(原 token 过期)'
+                                 + ((' · ' + str(quota.get('note'))) if quota.get('note') else ''))
+                return quota
+        return out
+    except Exception as e:  # noqa: BLE001
+        out['error'] = str(e)[:200]
+        out['health'] = HEALTH_ERROR
+        out['note'] = str(e)[:120]
+        return out
+
+    # ② 额度(登录态确认之后)
+    return _probe_quota(client, out)
 
 
 def classify_from_error(text: str) -> str:
@@ -173,6 +247,16 @@ def apply(account: dict, health: str, note: str = '', snapshot: dict = None) -> 
     else:
         row['status'] = 'expired' if row['health'] == HEALTH_EXPIRED else 'idle'
     snap = snapshot or {}
+    # 体检时重登续期 → 新 token 写回账号池(下次派单直接用新的)
+    new_token = str(snap.get('token') or '')
+    if new_token:
+        row['token'] = new_token
+    try:
+        checked = int(snap.get('ban_checked_at') or 0)
+    except (TypeError, ValueError):
+        checked = 0
+    if checked:
+        row['ban_checked_at'] = checked
     if snap.get('activity') is not None:
         row['activity_point'] = snap.get('activity')
     if snap.get('paid') is not None:
@@ -214,5 +298,8 @@ def check_all(accounts=None, on_progress=None) -> list:
             'free_video_remaining': res.get('free_video'),
             'error': res.get('error') or '',
             'need_login': 1 if res['health'] == HEALTH_EXPIRED else 0,
+            # 被封号的号: 体检结果里带上标记 → 桥接层上报服务器(总后台也看得见)
+            'banned': 1 if res['health'] == HEALTH_BANNED else 0,
+            'banned_note': str(res.get('note') or '')[:240] if res['health'] == HEALTH_BANNED else '',
         })
     return out
