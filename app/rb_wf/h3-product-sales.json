@@ -4534,7 +4534,7 @@
         "widget_ue_connectable": {}
       },
       "widgets_values": [
-        "subject_definitions:\n画面里的主角是一位正对镜头讲解的主播, 身份、造型与配色以参考图为准; 商品(如果有参考图, 外观、材质与颜色以参考图为准)。\n\nsummary:\n[reference generation] 一段 15 秒、竖屏的带货短视频: 商品在画面里清晰可见, 主播正对镜头讲解卖点, 口型与说话节奏自然对齐。\n\nretention_analysis:\n<Subject 1>: fully_preserved。保持身份、造型与配色, 允许自然表情、手势与合理的衣料运动。\n\ndetailed_description:\n[Shot 1] 0-5 秒: 商品特写(微距或小景深), 光线干净, 质感清晰, 镜头缓慢推进, 突出材质与做工。\n[Shot 2] 5-11 秒: 切到主播中近景, 主播正对镜头讲卖点, 口型与说话节奏对齐, 手势自然, 商品在画面一角。\n[Shot 3] 11-15 秒: 主播收尾, 商品回到画面中心, 画面平稳收住。\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静, 不要背景音乐盖过人声。\n\nnon_diegetic_music:\n无背景音乐。"
+        "subject_definitions:\n<Subject 1> 是 <Picture 1> 里的出镜主播(脸部、发型、服装、体型、配色都按这张图来, 不要重新设计)。\n<Subject 2> 是 <Picture 2> 里的商品(只按这一张主图的外观、材质、颜色、细节来, 不要重新设计; 画面里出现的商品必须与它同一件, 不换款不改色)。\n\nsummary:\n[reference generation] 带货短视频: <Subject 2> 在画面里清晰可见, <Subject 1> 正对镜头讲卖点, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n<Subject 1>: fully_preserved。保持身份、造型与配色, 允许自然表情、手势与合理的衣料运动。\n<Subject 2>: fully_preserved。商品外观、材质、颜色、比例严格按这张主图, 全片不换款不改色。\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 柔和正面光。(S1) is a 26-year-old female presenter on camera, with an energetic bright voice, a slightly faster promotional pace and a standard Mandarin accent. She says <d>[Chinese] 陶瓷杯, 用了三个月, 真香。</d> 她的声音跨镜继续, 不中断 <scenetrans>\n[Shot 2] At 00:03.300, 切到 <Subject 2> 的特写, 微距小景深, 干净光线突出材质与做工, 镜头缓慢推进; 主播不在画面里。She says in an off-screen voiceover, her lips remain completely closed. <scenetrans> 同一个人接着讲, 声音连续 She continues <d>[Chinese] 釉面细腻不挂渍, 杯口收得小, 放进杯架刚好。</d>\n[Shot 3] At 00:10.500, <Subject 2> 回到画面中心, <Subject 1> 侧身让位给商品, 收尾促单。 She closes <d>[Chinese] 今天只要99元, 想要的点下面链接。</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\n轻快的背景节奏, 音量低于人声。"
       ],
       "widgets_values_named": {
         "value": "subject_definitions:\n<Subject 1> is the platinum-blonde young woman (Sena / A) in <Picture 1>, with long pale platinum-white hair and a metallic-ringed side braid, pale aqua eyes, an oversized cream-white high-collar techwear jacket with a neon-lime vertical chest harness strap, asymmetrical cream skirt-shorts, cream tactical leg-warmers with neon-lime stripes, and chunky sneakers. Use only the upper facial close-up in <Picture 1> as the exclusive source for <Subject 1>'s facial identity; use the full-body views exclusively for proportions and costume without copying their static standing pose.\n<Subject 2> is the crimson-haired young woman (Rio / B) in <Picture 2>, with vibrant wavy coral-crimson long hair, a gold botanical hair clip, amber-gold eyes, an oversized worn brick-red off-shoulder bomber jacket, dark cropped halter top, dark shorts with waist pouch, and chunky red sneakers. Use only the upper facial close-up in <Picture 2> as the exclusive source for <Subject 2>'s facial identity; use the full-body views exclusively for proportions and costume without copying their static standing pose.\n<Subject 3> is the black-haired young woman (Haruka / C) in <Picture 3>, with jet-black hair and bangs, a crimson-cord side braid, serene dark eyes, a short off-white wide-sleeve linen haori over a dark inner vest, crimson wide-leg hakama skirt, and black ankle boots. Use only the upper facial close-up in <Picture 3> as the exclusive source for <Subject 3>'s facial identity; use the full-body views exclusively for proportions and costume without copying their static standing pose.\n<Subject 4> is the silver-haired young woman (Noa / D) in <Picture 4>, with layered shoulder-length silver-white hair, two thin front braids with gold hairpins, cool grey-green eyes, a dark slate-blue sailor-style cropped jacket with a red armband on her left arm, white shirt with burgundy ribbon tie, dark pleated skirt, thigh-high dark stockings, and tall black combat boots. Use only the upper facial close-up in <Picture 4> as the exclusive source for <Subject 4>'s facial identity; use the full-body views exclusively for proportions and costume without copying their static standing pose.\n<Subject 5> is the wolf-eared young woman (Luka / E) in <Picture 5>, with a silver-white short bob, fluffy white wolf ears with metallic ear-cuffs, amber-brown eyes, a fluffy silver-grey tail, distressed red patterned scarf, weathered dark-and-white off-shoulder cropped jacket, utility belt with hanging red ribbons and bulky side pack, single black thigh-high stocking, and red-and-black combat boots. Use only the upper facial close-up in <Picture 5> as the exclusive source for <Subject 5>'s facial identity; use the full-body views exclusively for proportions and costume without copying their static standing pose.\n<Subject 6> is the sunlit coastal fantasy metropolis environment in <Picture 6>, featuring a wide, completely open flat white-marble upper promenade terrace whose unobstructed sunlit stone floor opens directly onto a broad sweeping white limestone staircase descending straight forward toward the lower plaza, a monumental glowing cyan-aqua crystal spire rising from a circular fountain basin in the center of the lower plaza, towering white Gothic-fantasy palace spires with verdigris teal roofs and fluttering blue banners on the left, and a vast shimmering golden-lit ocean under a bright afternoon sun in the upper-right sky.\n\nsummary:\n[reference generation] Opening with the film's sole five-character wide shot on the completely open white-marble upper terrace of <Subject 6>, <Subject 1>, <Subject 4>, <Subject 5>, <Subject 2>, and <Subject 3> arrive overlooking the coastal metropolis. Tired leader <Subject 4> lays down a rule to find an inn first, but wolf-eared <Subject 5> catches a savory spice scent from below, interrupts excitedly in Japanese, and springs directly down the wide open marble staircase while the others react.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1], [Shot 2]): fully_preserved - her platinum hair, cream techwear jacket with neon-lime strap, and calm posture are retained.\n<Subject 2> (appears in [Shot 1], [Shot 2], [Shot 4]): fully_preserved - her wavy crimson hair, brick-red off-shoulder bomber jacket, compact tan canvas shoulder satchel on her right shoulder, and red sneakers are retained.\n<Subject 3> (appears in [Shot 1]): fully_preserved - her black hair, off-white wide-sleeve linen top, and crimson wide-leg hakama are retained.\n<Subject 4> (appears in [Shot 1], [Shot 2], [Shot 4]): fully_preserved - her layered silver hair, slate-blue cropped jacket, left-arm red armband, burgundy tie, and tall black boots are retained.\n<Subject 5> (appears in [Shot 1], [Shot 2], [Shot 3], [Shot 4]): fully_preserved - her silver short bob, fluffy white wolf ears, silver-grey tail, red scarf, weathered jacket, and combat boots are retained.\n<Subject 6> (appears in [Shot 1], [Shot 2], [Shot 3], [Shot 4]): fully_preserved - the completely open flat white-marble upper terrace opening directly onto the broad descending limestone staircase, central glowing cyan crystal fountain spire below, teal-roofed palace spires on the left, and golden sunlit sea on the right are retained.\n\ndetailed_description:\nFully computer-generated 3DCG character animation with the sculpted stylized design and refined finish of FINAL FANTASY VII REMAKE, rendered with soft matte CG skin shader, controlled subsurface scattering, even neutral cheek pigmentation, volumetric layered hair clumps, realistic cloth dynamics, and Midjourney-style directional golden-hour soft lighting with smooth filmic highlight roll-off. Strictly restrained FFVII REMAKE-grade CG facial acting applies throughout, with naturally poised upper eyelids and compact controlled jaw opening. Captured strictly at crisp 1.0x real-time natural speed with brisk, lively physical momentum and snappy conversational timing. The scene is set on the wide, completely open flat white-marble upper terrace landing of <Subject 6>, looking forward toward the city: towering white palace spires with teal roofs, shaded fluted colonnade pillars, and fluttering blue banners rise on the left; the unobstructed flat white marble floor opens directly onto a broad descending limestone staircase leading straight ahead to the central glowing cyan crystal fountain on the lower plaza; and a vast shimmering golden ocean stretches under a bright afternoon sun on the right.\n[Shot 1] Opening with a sweeping elevated wide push-in establishing all five companions across the completely open sunlit white-marble upper terrace of <Subject 6> from left to right: far left leaning casually against a shaded white colonnade pillar stands <Subject 1> with arms lightly folded; center-left on the open flat landing above the top stair stands <Subject 4> with hands on her hips catching her breath; dead center at the open top stair edge leans <Subject 5> eagerly forward with her red scarf fluttering and silver-grey tail swaying; center-right stands <Subject 2> with a compact tan canvas satchel (30cm wide) slung over her right shoulder gazing eagerly over the city; far right beside a tall sun-warmed white marble terrace column stands <Subject 3> facing the golden ocean with her wide linen sleeves billowing in the sea breeze. Ahead below stretches the gleaming lower plaza, monumental glowing cyan crystal spire, and golden sunlit sea. Brisk coastal breeze, distant ocean surf, seagull cries, and faint lower-plaza hubbub fill the sunlit air.\n[Shot 2] At 00:04.200, cutting cleanly to a 45-degree medium shot focused on the center-left terrace group: <Subject 4> (S1) stands in the center-left facing diagonally right-forward toward <Subject 5> and <Subject 2>, with <Subject 1> visible softly out of focus beside the shaded pillar on the far left and <Subject 5> and <Subject 2> standing silently on the right with lips closed throughout. <Subject 4> (S1), speaking in a dry, grounded young female low-mezzo voice (late teens) with a slightly husky matte vocal texture, steady mid-chest resonance, subtle weary breathiness, pragmatic steady cadence, compact restrained jaw motion, and clear conversational volume, exhales lightly and raises one admonishing finger as she says, &lt;d&gt;[Japanese] やっと着いた。いいか、まず宿だ。勝手な行動は&lt;/d&gt; Her upper eyelids remain naturally poised and tired.\n[Shot 3] At 00:09.200, cutting abruptly to a tight 45-degree close-up of <Subject 5> (S2) in the left third facing screen-right toward the descending staircase and sunlit ocean horizon, with the teal-roofed palace spires softly visible behind her on the left. As a gust of sea wind lifts her red scarf, both of <Subject 5>'s fluffy white wolf ears snap upright and tilt sharply forward, her nose twitching once as her amber eyes brighten with a lively half-smile. <Subject 5> (S2), speaking immediately in a nimble, youthful high-pitched young female soprano voice (mid-to-late teens) with a crisp bright playful texture, light head-forward resonance, light airy spark, bouncy quick staccato cadence, and bright animated projection, interrupts excitedly, &lt;d&gt;[Japanese] んっ、焼いたスパイスの匂い！&lt;/d&gt; Crisp cloth rustle accompanies her swift pivot toward the open stairs.\n[Shot 4] At 00:11.800, staying on the same forward-facing side of the 180-degree axis, cutting to a dynamic medium-wide diagonal shot positioned slightly behind the open top landing looking right-forward straight down the broad unobstructed marble staircase toward the lower glowing cyan crystal plaza and sunlit ocean on the right. Left-center on the open flat marble landing: <Subject 4> drops her hand to her side and straightens abruptly with lips closed and brow knitting 2mm in stunned exasperation; right foreground beside her on the open landing, <Subject 2> (with the tan canvas satchel on her right shoulder and lips closed) grins eagerly watching downward. Ahead in the center-right midground: <Subject 5> springs directly off the open top marble step and sprints energetically downward along the wide sunlit stairs toward the lower plaza, her red ribbons and fluffy silver-grey tail streaming behind her.\n\noverall_soundscape:\nBrisk coastal sea breeze sweeping across open sunlit marble stonework, distant rhythmic ocean waves, scattered seagull calls high overhead, faint lively plaza murmur rising from below, fluttering fabric of banners and scarves, and rapid crisp leather combat-boot footsteps echoing down the wide limestone steps.\n\nnon_diegetic_music:\nNone."
@@ -7166,14 +7166,129 @@
   "t15_meta": {
     "kind": "product_sales",
     "media_mode_fix": true,
-    "prompt_template": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 一段 {dur} 秒、{ratio} 的带货短视频: 商品在画面里清晰可见, 主播正对镜头讲解卖点, 口型与配音严格同步。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 0-{c1} 秒: 商品特写(微距或小景深), 光线干净, 质感清晰, 镜头缓慢推进, 突出材质与做工。\n[Shot 2] {c1}-{c2} 秒: 切到主播中近景, 主播正对镜头讲卖点, 口型与配音对齐, 手势自然, 商品在画面一角。\n[Shot 3] {c2}-{dur} 秒: 主播收尾, 商品回到画面中心, 画面平稳收住。\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静, 不要背景音乐盖过人声。\n\nnon_diegetic_music:\n无背景音乐。",
+    "script_fields": [
+      {
+        "key": "name",
+        "label": "商品名",
+        "ph": "例: 陶瓷杯",
+        "required": true
+      },
+      {
+        "key": "hook",
+        "label": "开场钩子",
+        "ph": "一句话钩住人(可留空)",
+        "required": false
+      },
+      {
+        "key": "points",
+        "label": "卖点",
+        "ph": "一条一行, 最多 3 条; 每条会被排成一句台词",
+        "required": true,
+        "multiline": true
+      },
+      {
+        "key": "price",
+        "label": "价格",
+        "ph": "例: 99元",
+        "required": false
+      },
+      {
+        "key": "offer",
+        "label": "优惠",
+        "ph": "例: 前100名减20",
+        "required": false
+      },
+      {
+        "key": "cta",
+        "label": "行动号召",
+        "ph": "例: 想要的点下面链接",
+        "required": false
+      },
+      {
+        "key": "tone",
+        "label": "人设语气",
+        "ph": "选一个语气(决定音色与语速)",
+        "required": false,
+        "options": [
+          "干练直接",
+          "亲和专业",
+          "活泼亲切",
+          "稳重专业"
+        ]
+      }
+    ],
+    "script_rules": {
+      "chars_per_sec": 4.5,
+      "duration_options": [
+        5,
+        10,
+        15
+      ],
+      "lines": [
+        {
+          "key": "line1",
+          "label": "第 1 句 · 钩子",
+          "share": 0.22,
+          "tpl": "{name}, {hook}"
+        },
+        {
+          "key": "line2",
+          "label": "第 2 句 · 卖点",
+          "share": 0.48,
+          "tpl": "{point1}, {point2}"
+        },
+        {
+          "key": "line3",
+          "label": "第 3 句 · 促单",
+          "share": 0.3,
+          "tpl": "{price_line}, {cta}"
+        }
+      ],
+      "fallback": {
+        "name": "这件好物",
+        "hook": "用了三个月, 真香",
+        "point1": "材质和做工都很扎实",
+        "point2": "日常用起来很省心",
+        "price_line": "",
+        "cta": "想要的点下面链接"
+      },
+      "price_tpl": "今天只要{price}",
+      "tone_map": {
+        "干练直接": "an energetic bright voice, a slightly faster promotional pace",
+        "亲和专业": "a warm clear mid-pitch voice, a steady unhurried pace",
+        "活泼亲切": "a lively playful young female soprano voice, an animated upbeat pace",
+        "稳重专业": "a low calm mid-pitch voice, an unhurried measured pace"
+      }
+    },
+    "voice": "(S1) is a 26-year-old female presenter on camera, with an energetic bright voice, a slightly faster promotional pace and a standard Mandarin accent",
+    "shot_plan": [
+      {
+        "n": 1,
+        "role": "钩子",
+        "shot": "中近景平视, 主机位, 主播正脸",
+        "line": "line1"
+      },
+      {
+        "n": 2,
+        "role": "卖点",
+        "shot": "商品特写, 微距小景深, 镜头缓慢推进",
+        "line": "line2"
+      },
+      {
+        "n": 3,
+        "role": "促单",
+        "shot": "商品回到画面中心, 主播侧身让位",
+        "line": "line3"
+      }
+    ],
+    "prompt_template": "subject_definitions:\n{subjects}\n\nsummary:\n[reference generation] 带货短视频: <Subject 2> 在画面里清晰可见, <Subject 1> 正对镜头讲卖点, 嘴里念的就是下面三句台词, 口型与说话节奏自然对齐。\n\nretention_analysis:\n{retention}\n\ndetailed_description:\n[Shot 1] 中近景平视, 主机位, <Subject 1> 正对镜头开口, 柔和正面光。{voice}. She says <d>[Chinese] {line1}</d> 她的声音跨镜继续, 不中断 <scenetrans>\n[Shot 2] At 00:{t1}, 切到 <Subject 2> 的特写, 微距小景深, 干净光线突出材质与做工, 镜头缓慢推进; 主播不在画面里。She says in an off-screen voiceover, her lips remain completely closed. <scenetrans> 同一个人接着讲, 声音连续 She continues <d>[Chinese] {line2}</d>\n[Shot 3] At 00:{t2}, <Subject 2> 回到画面中心, <Subject 1> 侧身让位给商品, 收尾促单。 She closes <d>[Chinese] {line3}</d>\n\noverall_soundscape:\n以人声口播为主, 语音清晰靠前; 环境安静。\n\nnon_diegetic_music:\n轻快的背景节奏, 音量低于人声。",
     "subject_lines": [
       "<Subject {n}> 是 <Picture {n}> 里的出镜主播(脸部、发型、服装、体型、配色都按这张图来, 不要重新设计)。",
-      "<Subject {n}> 是 <Picture {n}> 里的商品(外观、材质、颜色、细节都按这张图来, 不要重新设计)。"
+      "<Subject {n}> 是 <Picture {n}> 里的商品(只按这一张主图的外观、材质、颜色、细节来, 不要重新设计; 画面里出现的商品必须与它同一件, 不换款不改色)。"
     ],
     "retention_lines": [
       "<Subject {n}>: fully_preserved。保持身份、造型与配色, 允许自然表情、手势与合理的衣料运动。",
-      "<Subject {n}>: fully_preserved。商品外观、材质、颜色、比例严格按参考图, 不换款不改色。"
+      "<Subject {n}>: fully_preserved。商品外观、材质、颜色、比例严格按这张主图, 全片不换款不改色。"
     ],
     "audio_line_subject": "<Audio 1> 是这段带货口播的配音(口型与说话节奏必须跟它对齐)。",
     "audio_line_retention": "<Audio 1>: 带货口播配音, 语速与停顿按它来。嘴部动作必须与 <Audio 1> 的发音同步。",
@@ -7181,6 +7296,22 @@
     "limit_videos": 0,
     "limit_audios": 1,
     "default_ratio": "9:16 (Portrait Widescreen)",
-    "material_hint": "第 1 张参考图 = 主播形象, 第 2 张 = 商品图(可只传主播图, 商品由模型生成); 传一段带货口播配音后模型按它对口型。"
+    "material_hint": "第 1 张 = 主播形象, 第 2 张 = **商品单张主图**(别用九宫格详情图, 多格图模型会挑花)。**不用传配音**——视频会自己生成人声, 模型按下面三句台词开口; 只有想指定自己的音色时才传一段 MP3/WAV。",
+    "subtitle_style": {
+      "enabled": true,
+      "source": "script_lines",
+      "max_chars_per_line": 14,
+      "max_lines": 2,
+      "font": "微软雅黑",
+      "font_size": 56,
+      "position": "bottom",
+      "margin_ratio": 0.12,
+      "note": "字幕文本与时间都取自台词本身(确定性生成); whisper 只用于客户改稿后的兜底重排与验收比对"
+    },
+    "goods_rule": "商品图必须是单张主图; 画面里的商品与这张图同一件",
+    "price_badge": true,
+    "cta_tail": {
+      "seconds": 1.2
+    }
   }
 }

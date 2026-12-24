@@ -8138,6 +8138,47 @@
                 <span class="vhint">{{ (rbPreset() || {}).desc || '' }}</span>
               </div>
 
+              <!-- 第四十七批(2026-12-24): 结构化脚本 → 台词(精准口播 / 带货) -->
+              <!-- 视频自带 TTS, 燃料是提示词里的 <d> 台词 —— 没有台词, 模型就自己随便说。 -->
+              <div class="vpanel" style="margin-top:12px" v-if="rbFormHasScript()">
+                <div class="vpanel-t"><x-ico n="zap" :s="14"></x-ico>口播脚本 · 填这几项, 台词自动排好</div>
+                <div style="margin-top:10px">
+                  <div v-for="fd in rbFormScriptFields()" :key="fd.key" style="margin-bottom:10px">
+                    <div class="lb hud">{{ fd.label }}<span v-if="fd.required" style="color:#f66"> *</span></div>
+                    <x-select v-if="fd.options" :model-value="(rb.form.script || {})[fd.key] || ''"
+                              :options="fd.options.map(o => ({value: o, label: o}))"
+                              @update:model-value="rbScriptSet(fd.key, $event)"></x-select>
+                    <textarea v-else-if="fd.multiline" class="inp" style="width:100%;min-height:66px"
+                              :placeholder="fd.ph || ''" :value="(rb.form.script || {})[fd.key] || ''"
+                              @input="rbScriptSet(fd.key, $event.target.value)"></textarea>
+                    <input v-else type="text" class="inp" style="width:100%"
+                           :placeholder="fd.ph || ''" :value="(rb.form.script || {})[fd.key] || ''"
+                           @input="rbScriptSet(fd.key, $event.target.value)">
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                  <button class="btn sm" @click="rbFormTemplate">
+                    <x-ico n="zap" :s="13"></x-ico>生成台词并套用模板
+                  </button>
+                  <button class="btn sm" @click="rbScriptTrim" v-if="rbScriptOver()">按预算收紧</button>
+                  <span class="vhint">{{ rbScriptCutsText() }}</span>
+                </div>
+                <div v-if="(rb.form.lines || []).length" style="margin-top:10px">
+                  <div v-for="l in rb.form.lines" :key="l.key"
+                       style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                      <b style="font-size:12px">{{ l.label }}</b>
+                      <span class="chip" :class="l.over ? 'warn' : 'ok'"><span class="d"></span>{{ l.chars }} / {{ l.budget }} 字</span>
+                      <span class="vhint" v-if="l.over">超预算 —— 这句念不完, 成片会赶</span>
+                    </div>
+                    <div style="margin-top:4px">{{ l.text }}</div>
+                  </div>
+                </div>
+                <div class="vhint" style="margin-top:8px">
+                  台词会写进提示词的 &lt;d&gt; 标签里, 视频模型按它开口配音 —— 念的就是你写的这几句。
+                </div>
+              </div>
+
               <textarea id="rbPromptTa" class="inp" style="width:100%;min-height:110px;margin-top:12px"
                         v-if="rbFormHasPrompt()"
                         data-asset-rb="1"
@@ -8148,7 +8189,7 @@
                   <x-ico n="zap" :s="13"></x-ico>{{ (rb.form.smarting || rb.form.smartTask) ? '豆包写提示词中…' : '智能写提示词' }}
                 </button>
                 <button class="btn sm" @click="rbFormTemplate" v-if="rbFormHasPrompt()">
-                  <x-ico n="film" :s="13"></x-ico>套用六段式模板
+                  <x-ico n="film" :s="13"></x-ico>{{ rbFormTemplateBtnText() }}
                 </button>
                 <!-- 2026-12-19: 从视频专区-H3 搬来的提示词工具(素材编号统一 H3 标准写法) -->
                 <button class="btn sm" @click="rbPromptFix" v-if="rbFormHasPrompt()">本地拆六段式</button>

@@ -404,6 +404,10 @@ const app = createApp({
                     // 1080P/2K/4K 是视频回来后在本机 ffmpeg 超分
                     resolution: '720P',
                     duration: 15, prompt: '', refImages: [], refVideos: [], refAudios: [],
+                    // 2026-12-24(第四十七批): 结构化脚本 → 台词(精准口播 / 带货)
+                    //   script = 客户填的结构化字段; lines = 本地规则拼出来的三句台词
+                    //   scriptDirty = 客户改过脚本, 提示词里的台词已经过期
+                    script: {}, lines: [], scriptDirty: false,
                     // 2026-12-18: RB 账号选择('' = 自动挑健康空闲号)
                     account: '',
                     busy: false, smarting: false, smartTask: 0,
@@ -2647,6 +2651,9 @@ const app = createApp({
     function rbFormDurations() {
       const p = rbPreset();
       if (!p || (p.kind || 'video') === 'image') return [];
+      // 第四十七批: 台词化档位只有 5/10/15 三档(厂商 20/30 秒是固定两段结构, 不用)
+      const opts = rbFormScriptRules().duration_options || [];
+      if (opts.length) return opts.map(Number).filter(n => n > 0);
       const min = Math.max(1, Number(p.min_duration || 1));
       const max = Math.max(min, Number(p.max_duration || min));
       const out = [];
@@ -3382,6 +3389,189 @@ const app = createApp({
       f.ratioUserSet = true;
     }
 
+    // ── 第四十七批(2026-12-24): 结构化脚本 → 台词(精准口播 / 带货) ──
+    // 视频自带 TTS, 燃料是提示词里的 <d> 台词 —— 没有台词, 模型就自己随便说。
+    // 稿子按档位 t15_meta.script_rules 在**本地**拼(不调豆包、不花钱、秒出、可预期)。
+    function rbFormScriptFields() {
+      const p = rbPreset() || {};
+      return p.script_fields || [];
+    }
+    function rbFormHasScript() { return rbFormScriptFields().length > 0; }
+    function rbFormScriptRules() {
+      const p = rbPreset() || {};
+      return p.script_rules || {};
+    }
+    function rbScriptTextLines(text) {
+      return String(text || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    }
+    function rbScriptVals() {
+      const f = state.rb.form;
+      return Object.assign({}, f.script || {});
+    }
+    // 语气 → 音色: 把档位 voice 里默认音色那一整段换成选中的
+    //   (年龄/性别/是否在画面里不动 —— 换了会变人, 就不是同一条视频了)
+    function rbScriptVoice() {
+      const p = rbPreset() || {};
+      const rules = rbFormScriptRules();
+      const voice = String(p.voice || '');
+      if (!voice) return '';
+      const map = rules.tone_map || {};
+      const keys = Object.keys(map);
+      if (!keys.length) return voice;
+      const tone = String(rbScriptVals().tone || '');
+      const want = tone ? String(map[tone] || '') : '';
+      const def = String(map[keys[0]] || '');
+      if (!want || !def || want === def) return voice;
+      return voice.split(def).join(want);
+    }
+    // 时长档: 台词化档位只有 5/10/15 三档(厂商 20/30 秒是固定两段结构, 不用)
+    function rbFormDurations() {
+      const p = rbPreset();
+      if (!p || (p.kind || 'video') === 'image') return [];
+      const opts = rbFormScriptRules().duration_options || [];
+      if (opts.length) return opts.map(Number).filter(n => n > 0);
+      const min = Math.max(1, Number(p.min_duration || 1));
+      const max = Math.max(min, Number(p.max_duration || min));
+      const out = [];
+      for (let s = min; s <= max; s++) out.push(s);
+      return out;
+    }
+    // 每句台词的字数预算(总预算 = 时长 × chars_per_sec, 按 share 分)
+    function rbScriptBudget() {
+      const rules = rbFormScriptRules();
+      const cps = Number(rules.chars_per_sec || 4.5);
+      const dur = Number(state.rb.form.duration) || 15;
+      const total = Math.round(cps * dur);
+      return (rules.lines || []).map(l => Math.max(1, Math.round(total * Number(l.share || 0))));
+    }
+    // 必填项还差什么
+    function rbScriptMissing() {
+      const vals = state.rb.form.script || {};
+      const miss = [];
+      rbFormScriptFields().forEach(fd => {
+        if (!fd.required) return;
+        if (!String(vals[fd.key] || '').trim()) miss.push(fd.label || fd.key);
+      });
+      return miss;
+    }
+    // 本地规则拼稿子: 结构化字段 → 三句台词
+    function rbScriptBuild() {
+      const rules = rbFormScriptRules();
+      const defs = rules.lines || [];
+      if (!defs.length) return [];
+      const miss = rbScriptMissing();
+      if (miss.length) {
+        toast('还差「' + miss.join('」「') + '」, 填完再生成台词', 'warn');
+        return null;
+      }
+      const vals = rbScriptVals();
+      const fb = rules.fallback || {};
+      const budget = rbScriptBudget();
+      const pts = rbScriptTextLines(vals.points);
+      const point = (i) => (pts[i] || fb['point' + (i + 1)] || '');
+      // 取值优先级: 客户填的 > 规则算出来的 > fallback
+      const ctx = Object.assign({}, fb);
+      Object.keys(vals).forEach(k => {
+        const v = String(vals[k] === undefined || vals[k] === null ? '' : vals[k]).trim();
+        if (v) ctx[k] = v;
+      });
+      // 价格句: 有价格才插价格, 优惠跟在后面
+      if (ctx.price) ctx.price_line = String(rules.price_tpl || '').replace(/\{price\}/g, ctx.price);
+      else ctx.price_line = fb.price_line || '';
+      if (ctx.offer) ctx.price_line = (ctx.price_line ? ctx.price_line + ', ' : '') + ctx.offer;
+      const out = [];
+      defs.forEach((ld, i) => {
+        let s = String(ld.tpl || '');
+        s = s.replace(/\{point(\d+)\}/g, (m, n) => point(Number(n) - 1));
+        s = s.replace(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g,
+                     (m, k) => (ctx[k] === undefined ? '' : String(ctx[k])));
+        s = s.replace(/\s+/g, ' ').trim();
+        s = s.replace(/^[\s,，、;；]+/, '').replace(/[\s,，、;；]+$/g, '');
+        if (!s) s = fb['point' + (i + 1)] || '';
+        // 一句台词一个句末标点
+        if (!/[。！？!?]$/.test(s)) s += '。';
+        const b = budget[i] || 0;
+        out.push({
+          key: ld.key || ('line' + (i + 1)),
+          label: ld.label || ('第 ' + (i + 1) + ' 句'),
+          text: s,
+          budget: b,
+          chars: s.length,
+          over: b > 0 && s.length > b,
+        });
+      });
+      state.rb.form.lines = out;
+      state.rb.form.scriptDirty = true;
+      return out;
+    }
+    // 按预算收紧超字的台词(在最近的标点处断)
+    function rbScriptTrim() {
+      const lines = state.rb.form.lines || [];
+      let n = 0;
+      lines.forEach(l => {
+        if (!l.over || l.budget <= 0) return;
+        const b = l.budget;
+        let s = l.text.slice(0, b);
+        const cut = Math.max(s.lastIndexOf(','), s.lastIndexOf('，'), s.lastIndexOf(' '));
+        if (cut >= Math.floor(b * 0.5)) s = s.slice(0, cut);
+        s = s.replace(/[\s,，、;；]+$/g, '');
+        // 还要补句末标点 → 先给它留一个字, 免得补完又超预算
+        if (!/[。！？!?]$/.test(s) && s.length >= b) s = s.slice(0, b - 1);
+        if (!/[。！？!?]$/.test(s)) s += '。';
+        l.text = s;
+        l.chars = s.length;
+        l.over = l.chars > l.budget;
+        n++;
+      });
+      if (n) state.rb.form.scriptDirty = true;
+      return n;
+    }
+    // 切点: 按 share 累计(严格递增, 落在总时长内)
+    function rbScriptCuts() {
+      const rules = rbFormScriptRules();
+      const dur = Number(state.rb.form.duration) || 15;
+      const defs = rules.lines || [];
+      const out = [];
+      let acc = 0;
+      for (let i = 0; i < defs.length - 1; i++) {
+        acc += Number(defs[i].share || 0);
+        let ms = Math.round(acc * dur * 1000);
+        if (ms <= 0) ms = 1;
+        if (ms >= dur * 1000) ms = dur * 1000 - 1;
+        out.push(ms);
+      }
+      return out;
+    }
+    // 毫秒 → "05.100"(模板里写成 At 00:{t1})
+    function rbScriptTimeStr(ms) {
+      const v = Math.max(0, Math.round(Number(ms) || 0));
+      return String(Math.floor(v / 1000)).padStart(2, '0') + '.'
+        + String(v % 1000).padStart(3, '0');
+    }
+    function rbScriptCutsText() {
+      const cuts = rbScriptCuts();
+      if (!cuts.length) return '';
+      return '切点 ' + cuts.map(c => '00:' + rbScriptTimeStr(c)).join(' · ');
+    }
+    // 客户改脚本字段
+    function rbScriptSet(key, val) {
+      const f = state.rb.form;
+      f.script = f.script || {};
+      f.script[key] = val;
+      f.scriptDirty = true;
+    }
+    // 台词有没有超预算
+    function rbScriptOver() {
+      return (state.rb.form.lines || []).some(l => l.over);
+    }
+    // 提示词里有没有台词(没有 → 模型会自己随便说)
+    function rbScriptPromptHasLines() {
+      return /<d>\[/.test(String(state.rb.form.prompt || ''));
+    }
+    // 模板按钮文案(台词化档位写「生成台词并套用模板」)
+    function rbFormTemplateBtnText() {
+      return rbFormHasScript() ? '生成台词并套用模板' : '套用六段式模板';
+    }
     function rbFormTemplate() {
       const f = state.rb.form;
       const p = rbPreset() || {};
@@ -3428,14 +3618,27 @@ const app = createApp({
       const cut2 = Math.max(cut1 + 1, Math.round(dur * 2 / 3));
       const ratioTxt = (f.ratio || '').indexOf('9:16') === 0 ? '竖屏' : '横屏';
       // 档位自带模板 → 按模板拼(占位符 {subjects} {retention} {dur} {ratio} {c1} {c2})
+      // 档位自带模板 → 按模板拼(占位符统一走一张表替换)
       if (p.prompt_template) {
-        f.prompt = String(p.prompt_template)
-          .replace(/\{subjects\}/g, subjects.join('\n'))
-          .replace(/\{retention\}/g, retention.join('\n'))
-          .replace(/\{dur\}/g, String(dur))
-          .replace(/\{ratio\}/g, ratioTxt)
-          .replace(/\{c1\}/g, String(cut1))
-          .replace(/\{c2\}/g, String(cut2));
+        const map = {};
+        map.subjects = subjects.join('\n');
+        map.retention = retention.join('\n');
+        map.dur = String(dur);
+        map.ratio = ratioTxt;
+        map.c1 = String(cut1);
+        map.c2 = String(cut2);
+        // 第四十七批: 台词化档位 —— 先本地拼稿子, 再把台词/音色/切点填进模板
+        if (rbFormHasScript()) {
+          const lines = rbScriptBuild();
+          if (!lines) return;            // 必填项没填 → 已经提示过了, 别覆盖已有提示词
+          map.voice = rbScriptVoice();
+          lines.forEach(l => { map[l.key] = l.text; });
+          rbScriptCuts().forEach((ms, i) => { map['t' + (i + 1)] = rbScriptTimeStr(ms); });
+        }
+        f.prompt = String(p.prompt_template).replace(
+          /\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g,
+          (m, k) => (map[k] === undefined ? '' : String(map[k])));
+        state.rb.form.scriptDirty = false;
         return;
       }
       f.prompt = [
@@ -3704,6 +3907,15 @@ const app = createApp({
       if (p.default_ratio && !f.ratioUserSet) {
         f.ratio = p.default_ratio;
       }
+      // 第四十七批: 语气默认取 tone_map 第一个(那就是档位自己的默认音色)
+      if (rbFormHasScript()) {
+        const tmap = rbFormScriptRules().tone_map || {};
+        const tkeys = Object.keys(tmap);
+        if (tkeys.length) {
+          f.script = f.script || {};
+          if (!String(f.script.tone || '')) f.script.tone = tkeys[0];
+        }
+      }
       // 画质固定: 生成分辨率统一 1.0 MP(2026-12-19 用户定的口径), 页面不给客户选
       f.quality = p.default_quality || '1.0 MP';
       const ds = rbFormDurations();
@@ -3724,6 +3936,9 @@ const app = createApp({
       f.refImages = [];
       f.refVideos = [];
       f.refAudios = [];
+      // 第四十七批: 台词也算「这次的内容」—— 清掉, 下次提交必须重新生成台词
+      f.lines = [];
+      f.scriptDirty = true;
     }
     // RB 任务「编辑重试」(2026-12-19): 把这条任务的提示词 + 参考素材回填到表单,
     // 客户改完再点「发起生成」发一条新的(原任务保留)
@@ -3782,6 +3997,21 @@ const app = createApp({
       const f = state.rb.form;
       // 提示词: 图片超清(SeedVR2)没有提示词槽 → 不逼用户写
       if (rbFormHasPrompt() && !String(f.prompt || '').trim()) return toast('请先写提示词', 'warn');
+      // 第四十七批: 台词化档位 —— 稿子没拼 / 台词过期 / 台词超预算, 都不许提交
+      //   (台词是模型自带 TTS 的燃料; 念不完 = 念一半被截断 = 白烧额度)
+      if (rbFormHasScript()) {
+        const miss = rbScriptMissing();
+        if (miss.length) return toast('还差「' + miss.join('」「') + '」, 填完再提交', 'warn');
+        const sl = f.lines || [];
+        if (!sl.length) return toast('还没生成台词, 点「生成台词并套用模板」', 'warn');
+        if (f.scriptDirty) return toast('脚本改过了, 点「生成台词并套用模板」把提示词更新一下', 'warn');
+        if (!rbScriptPromptHasLines()) return toast('提示词里没有台词, 点「生成台词并套用模板」', 'warn');
+        const over = sl.filter(l => l.over);
+        if (over.length) {
+          const no = over.map(l => (String(l.label).match(/(\d+)/) || ['', '?'])[1]).join('、');
+          return toast('第 ' + no + ' 句超了字数预算(念不完就白烧额度), 点「按预算收紧」或改短', 'warn');
+        }
+      }
       // 素材引用编号必须存在(标准写法 <Picture 1>/<Video 1>/<Audio 1>;
       // 客户手敲的 @图片N 那套也一起校 —— 别让这种错白跑一次 RH)
       const badRef = rbPromptRefCheck();
@@ -15552,6 +15782,10 @@ const app = createApp({
              rbClaimAllGifts, rbProjects, rbSelectProject, rbNewProject, rbRemoveProject,
              rbQualities, rbTaskPreset, rbFormPickImages, rbFormPickVideos, rbFormPickAudios,
              rbFormMaxImages, rbFormMaxVideos, rbFormMaxAudios, rbFormHasPrompt, rbFormMaterialHint,
+             // 2026-12-24(第四十七批): 台词化脚本(口播 / 带货)—— 模板要用, 必须从 setup() 暴露
+             rbFormScriptFields, rbFormHasScript, rbFormScriptRules, rbScriptSet, rbScriptBuild,
+             rbScriptTrim, rbScriptVoice, rbScriptBudget, rbScriptCuts, rbScriptTimeStr,
+             rbScriptCutsText, rbScriptMissing, rbScriptOver, rbScriptPromptHasLines, rbFormTemplateBtnText,
              assetCtxRb, rbFormRemoveAsset,
              rbPageKind, isRbFormPage, isRbVideoPage, rbFormPresets, rbFormPresetSync, rbFormTasks,
              rbFormPlatform, rbFormFree, rbTaskPlatform,

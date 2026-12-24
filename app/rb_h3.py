@@ -371,6 +371,17 @@ def presets():
             'default_ratio': conf.get('default_ratio') or meta.get('default_ratio') or '',
             'material_hint': meta.get('material_hint') or '',
             'prompt_default': _graph_prompt_default(graph, slots),
+            # 第四十七批: 台词化工作流(数字口播 / 视频带货)
+            #   结构化脚本字段 + 本地规则(稿子怎么拼) + 声音身份 + 镜头计划 + 字幕样式
+            #   全部来自图自己的 t15_meta(单一来源), 老档位这些字段为空 → 行为不变
+            'script_fields': list(meta.get('script_fields') or []),
+            'script_rules': dict(meta.get('script_rules') or {}),
+            'voice': meta.get('voice') or '',
+            'shot_plan': list(meta.get('shot_plan') or []),
+            'subtitle_style': dict(meta.get('subtitle_style') or {}),
+            'price_badge': bool(meta.get('price_badge')),
+            'cta_tail': dict(meta.get('cta_tail') or {}),
+            'goods_rule': meta.get('goods_rule') or '',
         })
     return out
 
