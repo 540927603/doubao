@@ -6746,6 +6746,7 @@
                 <div class="vf" style="flex:0 0 auto; display:flex; align-items:flex-end; gap:8px">
                   <button class="btn" :disabled="dsd.pointsBusy || !dsd.images.length" @click="dsdRecognize" title="正在识别卖点中, 或者还没上传素材图">
                     <span v-if="dsd.pointsBusy" class="spin"></span><x-ico v-else n="zap" :s="15"></x-ico>{{ dsd.pointsBusy ? '识别中…' : '预览卖点' }}
+                    <span class="btn-fee fee-free lg">免费</span>
                   </button>
                 </div>
               </div>
@@ -9224,7 +9225,7 @@
               <div class="vrow" style="align-items:center">
                 <input class="inp" style="flex:1;min-width:220px" v-model="nv.kw"
                        placeholder="例如: 斗破苍穹 / 天蚕土豆" @keyup.enter="nvSearch">
-                <button class="btn primary" :disabled="nv.searching || !nv.kw.trim()" @click="nvSearch" title="按书名搜索可用书源(搜索不扣算力)">
+                <button class="btn primary" :disabled="nv.searching || !nv.kw.trim()" @click="nvSearch" title="按书名搜索可用书源(搜索完全免费)">
                   <x-ico n="refresh" :s="14"></x-ico>{{ nv.searching ? '搜索中…' : '搜索' }}
                 </button>
               </div>
