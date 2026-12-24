@@ -68,7 +68,7 @@ def _relogin_check(account: dict) -> dict:
 
     返回 {banned, token, client, note}
     """
-    from .rb_client import RhClient, RbBannedError
+    from .rb_client import RhClient, RbError, RbBannedError
 
     platform = str(account.get('platform') or 'rh_cn')
     name = str(account.get('account_name') or '')
@@ -99,20 +99,35 @@ def _relogin_check(account: dict) -> dict:
 
 def _probe_quota(client, out: dict) -> dict:
     """登录态确认之后的额度探测(余额 / 赠送桶 / 付费桶)。"""
+    # 2026-12-25: RbError 必须在这里导入 —— 下面三处 except 会用到它,
+    #   以前只在 probe() 里局部导入, 这个函数跑到就是 NameError。
+    from .rb_client import RbError
     balance = activity = paid = None
     free_video = None
+    probe_failed = False
     try:
         pts = client.point_summary()
         balance = pts.get('balance_point')
         activity = pts.get('activity_point')
         paid = pts.get('paid_point')
     except RbError as e:
+        probe_failed = True
         out['error'] = str(e)[:160]
     try:
         welfare = client.welfare()
         free_video = (welfare.get('free_video') or {}).get('remaining')
     except RbError:
         pass
+
+    if probe_failed:
+        # 额度接口本身挂了 → 这是接口/网络问题, 不是账号没分。
+        #   以前这里会接着往下判「赠送桶空了」→ 把好号误标成 limited(号被白白闲置)。
+        out.update({'ok': True, 'balance': balance, 'activity': activity,
+                    'paid': paid, 'free_video': free_video,
+                    'health': HEALTH_OK,
+                    'note': '额度接口查询失败(%s) —— 账号本身正常, 赠送桶状态未知, 稍后重试'
+                            % out['error']})
+        return out
 
     out.update({'ok': True, 'balance': balance, 'activity': activity,
                 'paid': paid, 'free_video': free_video,
