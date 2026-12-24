@@ -3424,18 +3424,6 @@ const app = createApp({
       if (!want || !def || want === def) return voice;
       return voice.split(def).join(want);
     }
-    // 时长档: 台词化档位只有 5、10、15 三档(厂商 20/30 秒是固定两段结构, 不用)
-    function rbFormDurations() {
-      const p = rbPreset();
-      if (!p || (p.kind || 'video') === 'image') return [];
-      const opts = rbFormScriptRules().duration_options || [];
-      if (opts.length) return opts.map(Number).filter(n => n > 0);
-      const min = Math.max(1, Number(p.min_duration || 1));
-      const max = Math.max(min, Number(p.max_duration || min));
-      const out = [];
-      for (let s = min; s <= max; s++) out.push(s);
-      return out;
-    }
     // 每句台词的字数预算(总预算 = 时长 × chars_per_sec, 按 share 分)
     function rbScriptBudget() {
       const rules = rbFormScriptRules();
