@@ -625,10 +625,10 @@ def reject_background_video_followup(task_id: int) -> dict:
 # 补齐最后 12 个(1.2.6 的 main/comfyui/batch/story 私有函数, 同名实现)
 # ══════════════════════════════════════════════════════════════════════════
 def complete_local_canvas_upscale(task_id: int, path: str = '') -> dict:
-    """completeLocalCanvasUpscale —— 本地超分完成记账。"""
+    """completeLocalCanvasUpscale —— 本地增强完成记账。"""
     db.ex('UPDATE fsg_tasks SET download_path=?, status=2, completed_at=? WHERE id=?',
           (path, int(time.time()), task_id))
-    R.mark_stage(task_id, C.STAGE_RESULT_READY, '本地超分完成')
+    R.mark_stage(task_id, C.STAGE_RESULT_READY, '本地增强完成')
     return {'task_id': task_id, 'done': True, 'path': path}
 
 

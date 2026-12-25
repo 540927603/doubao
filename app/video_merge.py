@@ -439,7 +439,7 @@ def upscale_file(src: str, tier: str, progress_fn=None) -> dict:
         tw, th = th, tw
     if probe['w'] >= tw and probe['h'] >= th:
         return {'ok': True, 'upscaled': False, 'path': src,
-                'msg': '源片 %dx%d 已达 %s 档, 无需超分' % (probe['w'], probe['h'], tier)}
+                'msg': '源片 %dx%d 已达 %s 档, 无需增强' % (probe['w'], probe['h'], tier)}
     return _run_scale(src, probe, tw, th, progress_fn)
 
 
@@ -467,7 +467,7 @@ def upscale_file_short_side(src: str, short: int = 1080, progress_fn=None) -> di
     w, h = int(probe['w']), int(probe['h'])
     if min(w, h) >= short:
         return {'ok': True, 'upscaled': False, 'path': src,
-                'msg': '源片 %dx%d 短边已达 %d, 无需超分' % (w, h, short)}
+                'msg': '源片 %dx%d 短边已达 %d, 无需增强' % (w, h, short)}
     # 等比放大到短边 short, 宽高取偶数(编码器要求)
     f = float(short) / float(min(w, h))
     tw = max(2, int(round(w * f / 2)) * 2)

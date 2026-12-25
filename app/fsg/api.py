@@ -1783,10 +1783,10 @@ def _op_canvas_upscale_saved(p):
                 r = subprocess.run([cand, '--input', src, '--output', out],
                                    capture_output=True, timeout=3600)
             except Exception as e:
-                return _err('超分失败: %s' % e)
+                return _err('增强失败: %s' % e)
             if r.returncode == 0 and os.path.isfile(out):
                 return _ok({'output': out, 'engine': 'CanvasUpscale'})
-            return _err('超分失败: %s'
+            return _err('增强失败: %s'
                         % r.stderr.decode('utf-8', 'replace')[-200:])
     # ② 回落 ffmpeg
     exe = PP.find_ffmpeg()
@@ -1799,9 +1799,9 @@ def _op_canvas_upscale_saved(p):
                             '-c:a', 'copy', '-movflags', '+faststart', dst],
                            capture_output=True, timeout=3600)
     except Exception as e:
-        return _err('超分失败: %s' % e)
+        return _err('增强失败: %s' % e)
     if r.returncode != 0:
-        return _err('超分失败: %s' % r.stderr.decode('utf-8', 'replace')[-200:])
+        return _err('增强失败: %s' % r.stderr.decode('utf-8', 'replace')[-200:])
     return _ok({'output': dst})
 
 

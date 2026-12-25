@@ -1066,16 +1066,16 @@ class QueueManager:
                 r = video_merge.upscale_file(
                     fp, tier,
                     progress_fn=(lambda p, _i=i: self._set(
-                        tid, progress='超分 %s: %.0f%% (%d/%d)'
+                        tid, progress='增强 %s: %.0f%% (%d/%d)'
                         % (label, p, _i + 1, len(files)))))
             if r.get('ok') and r.get('upscaled'):
                 n_up += 1
                 # 2026-12-09: 视频专区/排队多用「增强」措辞(与界面一致), 不出现「超分」
                 self._log('任务 #%s 已%s到 %s: %s'
-                          % (tid, '增强' if ttype != 'video' else '超分', label, r.get('msg')))
+                          % (tid, '增强', label, r.get('msg')))
             elif not r.get('ok'):
                 self._log('任务 #%s %s降级(保留原片): %s'
-                          % (tid, '增强' if ttype != 'video' else '超分', r.get('msg')))
+                          % (tid, '增强', r.get('msg')))
         if n_up:
             result['upscaled'] = True
             result['resolution'] = tier

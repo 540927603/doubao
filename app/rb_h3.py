@@ -124,7 +124,7 @@ PRESETS = {
         'file': 'default_workflow.json',
         'default_ratio': '16:9 (Widescreen)',
         'desc': 'H3 双时钟一采/二采 · 4–15 秒 · 成片 720P 档',
-        'quality_note': '生成固定 1.0 MP(约 1376×768, 720P 档); 这一档工作流里自带的潜空间超分已关掉(scale 1.0), 保证四个档位输出尺寸一致。',
+        'quality_note': '生成固定 1.0 MP(约 1376×768, 720P 档); 这一档工作流里自带的潜空间增强已关掉(scale 1.0), 保证四个档位输出尺寸一致。',
         'min_duration': 4,
         'max_duration': 15,          # 厂商 slider: 4~15 秒 step 1
         'default_duration': 15,
@@ -290,7 +290,7 @@ PRESETS = {
         'label': 'minimax-h3 图片超清',
         'short': '图片超清',
         'scene': '把图放大变清晰(SeedVR2), 不需要提示词, 也不需要画幅, 给 1 张图就行。',
-        'tech': '13 节点 · SeedVR2 超分 · 只接 1 张图 · 没有提示词 / 没有画幅 / 没有时长和画质档 · 输出按工作流设定的放大倍数',
+        'tech': '13 节点 · SeedVR2 增强 · 只接 1 张图 · 没有提示词 / 没有画幅 / 没有时长和画质档 · 输出按工作流设定的放大倍数',
         'file': 'image-upscale.json',
         'desc': '图片超清(SeedVR2, 无提示词)',
         'kind': 'image',

@@ -1685,7 +1685,7 @@
                     {value:'off',label:'不处理'}]"></x-select>
                 </div>
                 <div class="vf wide" style="align-self:flex-end">
-                  <div class="vhint" style="margin:0">选 1080P 以上时: 豆包直出后本机自动超分到目标档位, 耗时与文件体积相应增加, 高档位消耗任务秒数更多</div>
+                  <div class="vhint" style="margin:0">选 1080P 以上时: 豆包直出后本机自动增强到目标档位, 耗时与文件体积相应增加, 高档位消耗任务秒数更多</div>
                 </div>
               </div>
 
@@ -1931,7 +1931,7 @@
                   <div class="vpanel mt12">
                     <div class="vpanel-t"><x-ico n="captions" :s="14"></x-ico>生成设置
                       <span class="right"><button title="上一个操作还在进行中, 等它完成再点" class="btn sm primary" :disabled="scr.genBusy" @click="scrSaveGen">{{ scr.genBusy ? '保存中…' : '保存设置' }}</button></span></div>
-                    <div class="vhint" v-if="scr.genForm && scr.genForm.engine==='dbguest'">豆包VIP通道: 不占豆包账号额度 · 固定 720P(不超分) · 每集 15 秒 · 提交间隔 ≥5 秒且逐集串行, 批量提交 30 集约需 8~10 分钟 · 失败不自动重试(需手动重发该集) · 定妆照会先转铅笔素描再上传。</div>
+                    <div class="vhint" v-if="scr.genForm && scr.genForm.engine==='dbguest'">豆包VIP通道: 不占豆包账号额度 · 固定 720P(不额外增强) · 每集 15 秒 · 提交间隔 ≥5 秒且逐集串行, 批量提交 30 集约需 8~10 分钟 · 失败不自动重试(需手动重发该集) · 定妆照会先转铅笔素描再上传。</div>
                     <div class="v-attr-row mt12">
                       <div class="vf"><span class="lb hud">生成引擎</span>
                         <x-select v-model="scr.genForm.engine" :options="[
@@ -1954,7 +1954,7 @@
                     <div class="v-attr-row mt12" v-show="scr.genForm && scr.genForm.engine==='rb'">
                       <div class="vf"><span class="lb hud">RB 档位</span>
                         <x-select v-model="scr.genForm.rb_preset" :options="scrRbPresetOptions"></x-select></div>
-                      <div class="vf wide"><div class="vhint" style="margin:0">RB 国内版: 走 RB 退积分模式(挂哨兵让 RH 判失败 → 积分原样退回, 0 消耗), 不占服务器算力 · 每集 15 秒 · 本集要有定妆照(至少 1 张参考图, 没有会直接报错不白跑) · 1080P 以上成片回来后在本机超分 · 按账号每日次数上限扣, 30 集请分批生成。</div></div>
+                      <div class="vf wide"><div class="vhint" style="margin:0">RB 国内版: 走 RB 退积分模式(挂哨兵让 RH 判失败 → 积分原样退回, 0 消耗), 不占服务器算力 · 每集 15 秒 · 本集要有定妆照(至少 1 张参考图, 没有会直接报错不白跑) · 1080P 以上成片回来后在本机增强 · 按账号每日次数上限扣, 30 集请分批生成。</div></div>
                     </div>
                     <div class="v-attr-row mt12">
                       <div class="vf"><span class="lb hud">清晰度</span>
@@ -1964,7 +1964,7 @@
                           {value:'2k',label:'2K 超清'},
                           {value:'4k',label:'4K 极清'}]"></x-select></div>
                       <div class="vf wide" style="align-self:flex-end">
-                        <div class="vhint" style="margin:0">1080P 以上每集直出后本机自动超分到目标档位, 高档位消耗任务秒数更多</div>
+                        <div class="vhint" style="margin:0">1080P 以上每集直出后本机自动增强到目标档位, 高档位消耗任务秒数更多</div>
                       </div>
                     </div>
                     <div class="v-attr-row mt12" v-show="scr.genForm.sound==='1'">
@@ -9767,7 +9767,7 @@
       <x-seg v-model="engSelRes" :options="[
         {value:'720p',label:'720P'},{value:'1080p',label:'1080P'},
         {value:'2k',label:'2K'},{value:'4k',label:'4K'}]"></x-seg>
-      <div class="vhint" style="margin:0">仅豆包引擎生效(H3 按次计费无档位); 默认带视频页当前档位, 1080P 以上生成完本机自动超分, 档位越高耗时与秒数成本越高</div>
+      <div class="vhint" style="margin:0">仅豆包引擎生效(H3 按次计费无档位); 默认带视频页当前档位, 1080P 以上生成完本机自动增强, 档位越高耗时与秒数成本越高</div>
     </div>
     <!-- 豆包账号模式(2026-11-26): 批量入口显式选多号轮换/单号排队, H3 不占账号自动隐藏 -->
     <div class="engsel-res" v-if="engSelCtx && engSelCtx.accountModes">

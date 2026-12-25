@@ -55,8 +55,8 @@ STAGE_TEXT = {
     'download_failed': '结果下载失败',
     'await_verification': '等待人工验证',
     'canvas_reserved': '画布额度已预留',
-    'canvas_upscaling_wait': '等待超分',
-    'canvas_local_upscaling': '正在本地超分',
+    'canvas_upscaling_wait': '等待增强',
+    'canvas_local_upscaling': '正在本地增强',
 }
 # 前端只认这几个 state, 其余(comfy 的 bound/preparing 等)折算过去
 KNOWN_STATES = ('submitting', 'running', 'waiting_account', 'saving',
@@ -575,7 +575,7 @@ def enhance(body: dict) -> dict:
           'VALUES(?,?,?,?,?,?,?,?)',
           (run_id, node_id, 'comfyui',
            json.dumps({'source': path}, ensure_ascii=False), tid,
-           'running', '正在本地超分', now))
+           'running', '正在本地增强', now))
     _watch_enhance(run_id, tid, path)
     return {'ok': True, 'message': '高清增强已排队', 'id': run_id}
 
@@ -592,7 +592,7 @@ def _watch_enhance(run_id: str, task_id: int, src: str) -> None:
         except Exception as e:
             r = {'ok': False, 'error': str(e)}
         if not r.get('ok'):
-            msg = str(r.get('error') or '超分失败')
+            msg = str(r.get('error') or '增强失败')
             db.ex('UPDATE fsg_canvas_runs SET state=?, message=? WHERE id=?',
                   ('failed', msg, run_id))
             db.ex('UPDATE fsg_tasks SET status=3, error_msg=? WHERE id=?', (msg, task_id))

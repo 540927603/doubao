@@ -5751,7 +5751,7 @@ const app = createApp({
         {label: '启动画布服务', op: 'cv.serve_start', args: () => ({}), ok: '画布服务已启动'},
         {label: '停止画布服务', op: 'cv.serve_stop', args: () => ({}), ok: '已停止'},
         {label: '提交画布任务', op: 'canvas.exec', args: () => ({account_id: state.fsg.form.account_id, workspace_id: state.fsg.form.workspace_id, prompt: state.fsg.form.prompt, ratio: state.fsg.form.ratio, duration: Number(state.fsg.form.duration) || 5}), ok: '已提交'},
-        {label: '本地 4K 超分', op: 'canvas.upscale_saved', args: () => ({path: state.fsg.selPath}), ok: '超分完成'},
+        {label: '本地 4K 增强', op: 'canvas.upscale_saved', args: () => ({path: state.fsg.selPath}), ok: '增强完成'},
       ],
       fsg_script_chat: [
         {label: '新建剧本会话', op: 'script.new', args: () => ({base_url: state.fsg.form.base_url}), after: 'fsgLoadScript'},
