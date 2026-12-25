@@ -621,13 +621,13 @@ class Runner:
             return self._run_ai_dh(task, on_progress)
         if type_ == 'ai_music':
             return self._run_ai_music(task, on_progress)
-        # 2026-11-23: Minimax-H3 视频同服务器中转链路(15 秒成片, 不占豆包账号)
+        # 2026-11-23: 云端Minimax-H3同服务器中转链路(15 秒成片, 不占豆包账号)
         if type_ == 'ai_h3':
             return self._run_ai_h3(task, on_progress)
         # 2026-11-27: 云端Seedance 2.0 fast 同 H3 中转链路(5/10/15 秒可选, 不占豆包账号)
         if type_ == 'ai_h3s':
             return self._run_ai_h3s(task, on_progress)
-        # 2026-11-30: 云端Seedance 2.5 同 H3 中转链路(4~15 秒可选, 按秒计费, 不占豆包账号)
+        # 2026-11-30: 云端Seedance 2.5 同 H3 中转链路(4~30 秒可选, 按秒计费, 不占豆包账号)
         if type_ == 'ai_h3s25':
             return self._run_ai_h3s25(task, on_progress)
         # 2026-12-20: 云端Seedance 2.6 / HappyWan / PixVerse V7 同 H3 中转链路(按秒计费)
@@ -926,11 +926,11 @@ class Runner:
                 log_fn('统计上报失败(忽略): %s' % e)
         return result
 
-    # ── Minimax-H3 视频(2026-11-23, 服务器中转链路, 不碰浏览器, 15 秒成片) ──
+    # ── 云端Minimax-H3(2026-11-23, 服务器中转链路, 不碰浏览器, 15 秒成片) ──
     def _run_ai_h3(self, task: dict, on_progress) -> dict:
         _t0 = time.time()
         prompt = (task.get('prompt') or '').strip()
-        _label = 'Minimax-H3视频'
+        _label = '云端Minimax-H3'
         log_fn('任务 #%s 开始: type=%s prompt=%d字 (%s · 服务器中转, 不占豆包账号)'
                % (task['id'], task.get('type') or 'ai_h3', len(prompt), _label))
         try:
@@ -1187,7 +1187,7 @@ class Runner:
                 log_fn('统计上报失败(忽略): %s' % e)
         return result
 
-    # ── 云端Seedance 2.5(2026-11-30, 与 H3 同中转链路, 4~15 秒可选, 按秒计费) ──
+    # ── 云端Seedance 2.5(2026-11-30, 与 H3 同中转链路, 4~30 秒可选, 按秒计费) ──
     def _run_ai_h3s25(self, task: dict, on_progress) -> dict:
         return self._run_ai_lj(task, on_progress, ai_h3s25_mod)
 

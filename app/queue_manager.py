@@ -29,7 +29,7 @@ _TIER_SHORT = {'720p': 720, '1080p': 1080, '2k': 1440, '4k': 2160}
 #   云端族的 1080P 档 = "云端出来什么就是什么" —— 原样交付, 本机**不做任何处理**;
 #   只有选 2K/4K 才在本机放大到目标清晰度后交付。
 #   放大按**短边**等比(云端有 16:9/9:16/1:1 三种画幅, 套固定分辨率盒会把竖屏/方形拉变形)。
-_CLOUD_RES_TYPES = ('ai_h3s', 'ai_h3s25', 'ai_h3s26', 'ai_happywan', 'ai_pixverse')
+_CLOUD_RES_TYPES = ('ai_h3', 'ai_h3s', 'ai_h3s25', 'ai_h3s26', 'ai_happywan', 'ai_pixverse')
 _UPSCALE_TYPES = ('video', 'ai_agnes', 'ai_xcdh', 'ai_rb') + _CLOUD_RES_TYPES
 _SHORT_SIDE_TYPES = ('ai_agnes', 'ai_xcdh', 'ai_rb') + _CLOUD_RES_TYPES
 # 2026-11-02: ai_image(AI绘图)/ai_dh(AI数字人)走服务器中转接口,

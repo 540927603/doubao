@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Minimax-H3 视频(15 秒, 云端视频中转)执行器(2026-11-23)。
+"""云端Minimax-H3(15 秒, 云端视频中转)执行器(2026-11-23)。
 
 与 AI 音乐/数字人同款思路: 不占豆包账号、不碰浏览器, 直接调服务器
 /api/ai/h3_* 接口(总后台「AI 配置管理」的独立 key, 经云端视频中转转发)。固定 15 秒成片, 按次预扣算力(0.8 算力/次)。
@@ -251,8 +251,8 @@ def run(task: dict, api, on_progress, save_params=None) -> dict:
     save_params = fn(task_id, patch) 中间态落库(queue_manager.update_params), 可为 None。
     """
     if api is None:
-        raise RuntimeError('Minimax-H3 通道未初始化(请重启客户端)')
-    label = 'Minimax-H3'
+        raise RuntimeError('云端Minimax-H3 通道未初始化(请重启客户端)')
+    label = '云端Minimax-H3'
     params = task.get('params') or {}
     if isinstance(params, str):
         try:
@@ -386,4 +386,4 @@ def run(task: dict, api, on_progress, save_params=None) -> dict:
     local = download_result(url, dest_dir, on_progress)
     return {'ok': True, 'type': 'ai_h3', 'files': [local], 'files_wm': [],
             'videos': [url], 'ratio': ratio, 'log_id': log_id,
-            'lastText': 'Minimax-H3 视频 · %s · 15秒' % ratio}
+            'lastText': '云端Minimax-H3 · %s · 15秒' % ratio}

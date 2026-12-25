@@ -100,7 +100,7 @@ const NAV_LABELS = {
   workbench: '短剧/漫剧工作台',
   dsd: '带货短剧', tds: '探店短剧',
   vtpl: '视频模板', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐',
-  ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5',
+  ai_h3: '云端Minimax-H3', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5',
   // 2026-12-20(云端视频中转新增 3 个视频模型): 同中转同协议, 一律按秒计费
   ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7',
   // 2026-12-06(无限量视频/图片专区): 中转通道
@@ -140,7 +140,7 @@ const NAV_LABELS = {
  */
 const LJ_ENG = {
   h3s25:    { key: 'h3s25',    type: 'ai_h3s25',    label: '云端Seedance 2.5', price: 0.16,
-               defDur: 15, minDur: 4,  maxDur: 15, maxImg: 10, maxVid: 5,  maxAud: 5 },
+               defDur: 15, minDur: 4,  maxDur: 30, maxImg: 10, maxVid: 5,  maxAud: 5 },
   h3s26:    { key: 'h3s26',    type: 'ai_h3s26',    label: '云端Seedance 2.6', price: 0.20,
                defDur: 15, minDur: 4,  maxDur: 30, maxImg: 10, maxVid: 5,  maxAud: 5 },
   happywan: { key: 'happywan', type: 'ai_happywan', label: '云端HappyWan',    price: 0.24,
@@ -558,11 +558,11 @@ const app = createApp({
           // { key: 'ai_dh', ico: 'avatar', label: 'AI数字人' },
           // 2026-11-03(AI音乐): Suno V6 纯文本提交, 一次出 2 首自动下载到本机
           { key: 'ai_music', ico: 'music', label: 'AI音乐' },
-          // 2026-11-23(Minimax-H3视频): 云端视频中转 , 15 秒成片, 不占豆包账号
-          { key: 'ai_h3', ico: 'film', label: 'Minimax-H3视频' },
+          // 2026-11-23(云端Minimax-H3): 云端视频中转 , 15 秒成片, 不占豆包账号
+          { key: 'ai_h3', ico: 'film', label: '云端Minimax-H3' },
           // 2026-11-27(云端Seedance 2.0 fast): 同云端视频中转 seedance2.0 族特惠版, 成片 15 秒, 不占豆包账号
           { key: 'ai_h3s', ico: 'film', label: '云端Seedance 2.0 fast' },
-          // 2026-11-30(云端Seedance 2.5): 同云端视频中转 seedance2.5 族特惠版(按秒计费), 时长 4~15 秒
+          // 2026-11-30(云端Seedance 2.5): 同云端视频中转 seedance2.5 族特惠版(按秒计费), 时长 4~30 秒
           { key: 'ai_h3s25', ico: 'film', label: '云端Seedance 2.5' },
           // 2026-12-20(云端视频中转新增 3 个视频模型): 一律按秒计费, 页面不出现分辨率档位
           { key: 'ai_h3s26', ico: 'film', label: '云端Seedance 2.6' },
@@ -609,7 +609,7 @@ const app = createApp({
         histLoading: false,
         err: '',
       },
-      pageNames: { vrev: '视频反推剧本', home: '工作台', accs: '豆包账号', novel_dl: '小说内容下载', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: 'Minimax-H3视频', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: 'H3 视频专区', ai_xcdh_img: 'H3 图片专区', grp_xcdh: '云端无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '③ 单集工作台', sb_series: '① 一部剧总控台', manga: '② 写小说/剧本', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB 工作流专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片',
+      pageNames: { vrev: '视频反推剧本', home: '工作台', accs: '豆包账号', novel_dl: '小说内容下载', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: '云端Minimax-H3', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: 'H3 视频专区', ai_xcdh_img: 'H3 图片专区', grp_xcdh: '云端无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '③ 单集工作台', sb_series: '① 一部剧总控台', manga: '② 写小说/剧本', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB 工作流专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片',
                        drama: '短剧二创', manga_lib: '④ 角色场景道具', workbench: '短剧/漫剧工作台',
                        grp_drama: '短剧/漫剧制作', grp_dsd: '带货/探店短剧',
                        grp_create: '豆包创作专区', grp_tools: '视频工具',
@@ -1119,15 +1119,15 @@ const app = createApp({
         // 2026-11-03(AI音乐): Suno V6 纯文本提交, 风格描述与歌词至少填一个
         ai_music: { noun: 'AI音乐', hint: '风格描述 + 可选歌词 → Suno V6 一次生成 2 首, 自动下载到本机, 无需豆包账号',
                     ph: '输入音乐风格描述(留空则必须填歌词), 如: 流行电子风, 节奏轻快, 适合短视频卡点…' },
-        // 2026-11-23(Minimax-H3视频): 云端视频中转, 15 秒成片; 全能参考(图≤8/视频≤3/音频≤3)
-        ai_h3: { noun: 'Minimax-H3视频', hint: '画面描述(可选参考图/视频/音频) → Minimax-H3 一次出 15 秒成片, 自动下载到本机, 无需豆包账号',
+        // 2026-11-23(云端Minimax-H3): 云端视频中转, 15 秒成片; 全能参考(图≤8/视频≤3/音频≤3)
+        ai_h3: { noun: '云端Minimax-H3', hint: '画面描述(可选参考图/视频/音频) → Minimax-H3 一次出 15 秒成片, 自动下载到本机, 无需豆包账号',
                  ph: '输入视频画面描述, 如: 一辆红色跑车在海边公路飞驰, 落日余晖, 电影质感…' },
         // 2026-11-27(云端Seedance 2.0 fast): 同云端视频中转 seedance2.0 族特惠版, 图≤9, 成片 15 秒
         ai_h3s: { noun: '云端Seedance 2.0 fast', hint: '画面描述(可选参考图≤9) → Seedance 2.0 fast 一次出片(15 秒), 自动下载到本机, 无需豆包账号',
                   ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
-        // 2026-11-30(云端Seedance 2.5): 按秒计费(0.16 算力/秒), 时长 4~15 秒可选
+        // 2026-11-30(云端Seedance 2.5): 按秒计费(0.16 算力/秒), 时长 4~30 秒可选
         // 2026-12-20: 参考素材上限按上游目录放宽到 图≤10 / 视频≤5 / 音频≤5
-        ai_h3s25: { noun: '云端Seedance 2.5', hint: '画面描述(可选参考图≤10/视频≤5/音频≤5; 图 PNG/JPG/WEBP≤10MB, 视频 MP4/MOV/WEBM≤25MB, 音频 MP3/WAV≤15MB) → Seedance 2.5 一次出片(4~15 秒), 自动下载到本机, 无需豆包账号',
+        ai_h3s25: { noun: '云端Seedance 2.5', hint: '画面描述(可选参考图≤10/视频≤5/音频≤5; 图 PNG/JPG/WEBP≤10MB, 视频 MP4/MOV/WEBM≤25MB, 音频 MP3/WAV≤15MB) → Seedance 2.5 一次出片(4~30 秒), 自动下载到本机, 无需豆包账号',
                     ph: '输入视频画面描述, 如: 一只橘猫在铺满落叶的院子里追蝴蝶, 阳光斑驳, 治愈系…' },
         // 2026-12-20(云端视频中转新增): 云端Seedance 2.6 / HappyWan / PixVerse V7
         ai_h3s26: { noun: '云端Seedance 2.6', hint: '画面描述(可选参考图≤10/视频≤5/音频≤5) → Seedance 2.6 一次出片(4~30 秒), 自动下载到本机, 无需豆包账号',
@@ -1193,13 +1193,13 @@ const app = createApp({
         // 2026-11-03(AI音乐): prompt=风格描述 / lyrics=完整歌词(至少一个);
         // mv=模型版本, instr=song歌曲|instrumental纯音乐, gender=演唱者(纯音乐时忽略)
         ai_music: { prompt: '', lyrics: '', mv: 'v6', instr: 'song', gender: 'auto' },
-        // 2026-11-23(Minimax-H3视频): ratio=画面比例, refImages≤8(本地绝对路径, 引擎逐张上传)
+        // 2026-11-23(云端Minimax-H3): ratio=画面比例, refImages≤8(本地绝对路径, 引擎逐张上传)
         // 2026-11-25(Minimax-H3 全能参考): refVideos≤3 / refAudios≤3(本地绝对路径, 引擎逐个上传);
         // 只有 H3 表单自己持有这两个字段 —— 画布/逐镜跳转等入口不赋值, 不影响其它模版链路
-        ai_h3: { prompt: '', ratio: '16:9', refImages: [], refVideos: [], refAudios: [] },
+        ai_h3: { prompt: '', ratio: '16:9', resolution: '1080p', refImages: [], refVideos: [], refAudios: [] },
         // 2026-11-27(云端Seedance 2.0 fast): ratio 含 1:1, duration 固定 15 秒, refImages≤9(只收图)
         ai_h3s: { prompt: '', ratio: '16:9', duration: 15, resolution: '1080p', refImages: [] },
-        // 2026-11-30(云端Seedance 2.5): ratio 含 1:1, duration 4~15 秒, 参考图≤9 + 参考视频/音频≤3
+        // 2026-11-30(云端Seedance 2.5): ratio 含 1:1, duration 4~30 秒, 参考图≤9 + 参考视频/音频≤3
         ai_h3s25: { prompt: '', ratio: '16:9', duration: 15, resolution: '1080p', refImages: [], refVideos: [], refAudios: [] },
         // 2026-12-20(云端视频中转新增 3 个视频模型): 同样是 ratio + duration + 参考素材
         // (PixVerse V7 上游不收参考视频 → 表单里没有 refVideos)
@@ -5044,10 +5044,13 @@ const app = createApp({
         return n ? (tag + ' · 产物×' + n) : tag;
       }
       if (row.type === 'ai_h3') {
-        // 2026-11-23(Minimax-H3视频): "Minimax-H3 视频 · 16:9 · 15秒 · 产物×1"
+        // 2026-12-25(第五十四批): 云端Minimax-H3 —— "云端Minimax-H3 · 16:9 · 15秒 · 产物×1"
         const n = (j.files || []).length;
-        const tag = j.lastText || 'Minimax-H3 视频';
-        return n ? (tag + ' · 产物×' + n) : tag;
+        const tag = j.lastText || '云端Minimax-H3';
+        let out = n ? (tag + ' · 产物×' + n) : tag;
+        // 2026-12-25(第五十四批): 云端专区本机增强成功才写 result.resolution
+        out = cloudResBadge(out, j);
+        return out;
       }
       if (row.type === 'ai_h3s') {
         // 2026-11-27(云端Seedance 2.0 fast): lastText 引擎已拼 "云端Seedance 2.0 fast · 16:9 · 5秒"
@@ -7754,9 +7757,9 @@ const app = createApp({
         f.refImages = kept.map(it => ({ path: it.local, name: '画布参考_' + it.name + '.png', url: '' }));
         for (let i = 0; i < f.refImages.length; i++) loadThumbAt(f.refImages, i);
         goPage('ai_h3');
-        cvApplyHandoff(shotLabel, f.refImages.length, 'Minimax-H3视频');
+        cvApplyHandoff(shotLabel, f.refImages.length, '云端Minimax-H3');
         if (items.length > 8) toast('参考图超出 8 张上限, 只带了前 8 张(提示词里的 @图片N 已重排)', 'warn');
-        toast('已带' + shotLabel + '提示词和 ' + f.refImages.length + ' 张参考图跳转 Minimax-H3视频, 确认后提交', 'success');
+        toast('已带' + shotLabel + '提示词和 ' + f.refImages.length + ' 张参考图跳转 云端Minimax-H3, 确认后提交', 'success');
         return true;
       }
       if (engine === 'h3s') {
@@ -7854,7 +7857,7 @@ const app = createApp({
         const secs = ljc ? ljDur(engine) : 15;
         const unit = ljc ? powerPrice(ljc.type) : (isS ? powerPrice('ai_h3s') : powerPrice('ai_h3'));
         const cost = (ljc ? (n * unit * secs) : (n * unit)).toFixed(2).replace(/\.00$/, '');
-        const engName = ljc ? ljc.label : (isS ? '云端Seedance 2.0 fast' : 'Minimax-H3');
+        const engName = ljc ? ljc.label : (isS ? '云端Seedance 2.0 fast' : '云端Minimax-H3');
         const billText = ljc ? ('按秒计费 ' + unit + ' 算力/秒 × ' + secs + ' 秒')
                              : ('按次计费 ' + unit + ' 算力/镜');
         const yes = await askConfirm({ title: '逐镜批量出片(' + engName + ')', okText: '出片 ' + n + ' 镜',
@@ -8099,7 +8102,7 @@ const app = createApp({
         },
         goH3: () => {
           engSelFillH3({ prompt });
-          if (tips.length) toast('已填入 Minimax-H3视频(模板「' + v.cur.title + '」)。建议参考图: ' + tips.join('、'), 'info');
+          if (tips.length) toast('已填入 云端Minimax-H3(模板「' + v.cur.title + '」)。建议参考图: ' + tips.join('、'), 'info');
         },
         // 2026-12-20: 云端模型族(2.0 fast / 2.5 / 2.6 / HappyWan / PixVerse V7)同样可选
         goH3s: () => vtGoCloud('h3s', v.cur.title || '', prompt, tips),
@@ -8148,7 +8151,7 @@ const app = createApp({
       ai_image: ['prompt', 'mode', 'ratio', 'refImages'],
       ai_dh: ['prompt', 'image', 'sound'],
       ai_music: ['prompt', 'lyrics', 'mv', 'instr', 'gender'],
-      ai_h3: ['prompt', 'ratio', 'refImages', 'refVideos', 'refAudios'],
+      ai_h3: ['prompt', 'ratio', 'resolution', 'refImages', 'refVideos', 'refAudios'],
       ai_h3s: ['prompt', 'ratio', 'duration', 'resolution', 'refImages'],
       ai_h3s25: ['prompt', 'ratio', 'duration', 'resolution', 'refImages', 'refVideos', 'refAudios'],
       ai_h3s26: ['prompt', 'ratio', 'duration', 'resolution', 'refImages', 'refVideos', 'refAudios'],
@@ -8261,6 +8264,8 @@ const app = createApp({
       }
       if (t === 'ai_h3') {
         s.prompt = raw; s.ratio = p.ratio || '16:9';
+        // 2026-12-25(第五十四批): 云端Minimax-H3 接上本机清晰度档位(老记录回填, 脏值回落 1080p)
+        s.resolution = ['1080p', '2k', '4k'].includes(p.resolution) ? p.resolution : '1080p';
         s.refImages = (p.ref_images || []).map(x => ({ path: x, name: '' }));
         s.refVideos = (p.ref_videos || []).map(x => ({ path: x, name: '' }));
         s.refAudios = (p.ref_audios || []).map(x => ({ path: x, name: '' }));
@@ -8507,7 +8512,7 @@ const app = createApp({
       toast('已取消编辑重试, 表单内容保留, 直接点「提交」按新任务发起', 'info');
     }
     // ── 引擎选择弹窗(2026-11-23): 所有「带内容发起视频」入口统一先选引擎 ──
-    // doubao=豆包视频(占豆包账号额度) / h3=Minimax-H3视频(算力计费, 不占账号)。
+    // doubao=豆包视频(占豆包账号额度) / h3=云端Minimax-H3(算力计费, 不占账号)。
     // 各入口把「目标页填充动作」闭包进 ctx.go(豆包)/走 engSelFillH3(H3),
     // 弹窗自己不感知来源 —— 新入口只需 engSelOpen({prompt, go, close})。
     function engSelOpen(ctx) {
@@ -8536,7 +8541,7 @@ const app = createApp({
       s = s.replace(re, (m, n) => (parseInt(n, 10) <= keepCount ? m : ''));
       return s.replace(/;{2,}/g, ';').replace(/;\s*。/g, '。').replace(/【参考素材】\s*。/g, '');
     }
-    // H3 填充: 提示词 + 参考图(≤8) + 可带比例(分镜/项目传入), 跳 Minimax-H3视频页
+    // H3 填充: 提示词 + 参考图(≤8) + 可带比例(分镜/项目传入), 跳 云端Minimax-H3页
     function engSelFillH3(ctx) {
       const f = state.typeForms.ai_h3;
       const imgs = (ctx.images || []).filter(x => x.path || x.local).slice(0, 8);
@@ -8600,7 +8605,7 @@ const app = createApp({
       if (engine === 'h3') {
         if (ctx.goH3) { ctx.goH3(); return; }        // 分镜等强关联入口: 直接入队
         engSelFillH3(ctx);
-        toast('已填入 Minimax-H3视频页, 确认后提交', 'success');
+        toast('已填入 云端Minimax-H3页, 确认后提交', 'success');
         return;
       }
       if (engine === 'h3s') {
@@ -10860,7 +10865,7 @@ const app = createApp({
       const todo = scrTodoCount.value;
       if (!todo) return toast('没有待生成/失败的集, 全部都在队列或已完成', 'warn');
       const sEng = String((state.scr.genForm && state.scr.genForm.engine) || 'doubao');
-      const sEngTxt = sEng === 'h3' ? 'Minimax-H3 视频(按次计费 ' + powerPrice('ai_h3') + ' 算力/集, 不占账号额度)'
+      const sEngTxt = sEng === 'h3' ? '云端Minimax-H3(按次计费 ' + powerPrice('ai_h3') + ' 算力/集, 不占账号额度)'
                       : sEng === 'h3s' ? '云端Seedance 2.0 fast(按次计费 ' + powerPrice('ai_h3s') + ' 算力/集, 不占账号额度)'
                       : LJ_ENG[sEng] ? (LJ_ENG[sEng].label + ' 视频(按秒计费 ' + powerPrice(LJ_ENG[sEng].type) + ' 算力/秒, 不占账号额度)')
                       : '豆包视频(每集占 1 次账号额度)';
@@ -13541,7 +13546,7 @@ const app = createApp({
           // 与批量发起同口径: H3 0.8 / Seedance2.0 1.6 算力/次 / 云端模型族按秒计费
           const isS = engine === 'h3s';
           const unit = ljc ? powerPrice(ljc.type) : (isS ? powerPrice('ai_h3s') : powerPrice('ai_h3'));
-          const nm = ljc ? ljc.label : (isS ? '云端Seedance 2.0 fast' : 'Minimax-H3');
+          const nm = ljc ? ljc.label : (isS ? '云端Seedance 2.0 fast' : '云端Minimax-H3');
           const secs = ljc ? ljDur(engine) : 15;
           const billText = ljc ? ('按秒计费 ' + unit + ' 算力/秒 × ' + secs + ' 秒')
                                : ('按次计费 ' + unit + ' 算力/次');
@@ -13585,7 +13590,7 @@ const app = createApp({
       const n = sb.shots.filter(s => s.status === 'draft' || s.status === 'failed').length;
       const ljc = LJ_ENG[engine] || null;
       const engName = ljc ? (ljc.label + '(按秒计费)')
-                     : engine === 'h3' ? 'Minimax-H3(按次计费)'
+                     : engine === 'h3' ? '云端Minimax-H3(按次计费)'
                      : engine === 'h3s' ? '云端Seedance 2.0 fast(按次计费)' : '豆包';
       const resName = { '720p': '720P', '1080p': '1080P', '2k': '2K', '4k': '4K' }[resolution] || '720P';
       if (SB_VID_INFLIGHT.has('__batch__')) return toast('批量出片已在进行中, 请勿重复点击', 'warn');
@@ -13727,7 +13732,7 @@ const app = createApp({
     function sbOrchEngLabel() {          // 进度条上的引擎·档位标注(H3 无档位不显)
       const o = state.sb.orch || {};
       if (!o.engine) return '';
-      if (o.engine === 'h3') return 'Minimax-H3';
+      if (o.engine === 'h3') return '云端Minimax-H3';
       if (o.engine === 'h3s') return '云端Seedance 2.0 fast';
       if (o.engine === 'h3s25') return '云端Seedance 2.5';
       if (LJ_ENG[o.engine]) return LJ_ENG[o.engine].label;
@@ -15831,7 +15836,7 @@ const app = createApp({
       if (engine === 'h3' || engine === 'h3s' || ljc) {
         const isS = engine === 'h3s';
         const unit = ljc ? powerPrice(ljc.type) : (isS ? powerPrice('ai_h3s') : powerPrice('ai_h3'));
-        const nm = ljc ? ljc.label : (isS ? '云端Seedance2.0' : 'Minimax-H3');
+        const nm = ljc ? ljc.label : (isS ? '云端Seedance2.0' : '云端Minimax-H3');
         const dur = ljc ? ljDur(engine)
                     : isS ? (Number((state.typeForms.ai_h3s || {}).duration) || 15) : 15;
         const cost = (ljc ? (n * unit * dur) : (n * unit)).toFixed(2).replace(/\.00$/, '');
@@ -15952,8 +15957,10 @@ const app = createApp({
           return toast('音乐风格描述与歌词至少填一个', 'warn');
         }
       } else if (t === 'ai_h3') {
-        // 2026-11-23(Minimax-H3视频): 提示词必填; 全能参考可选(图≤8/视频≤3/音频≤3, 上传/计费都在服务端)
+        // 2026-11-23(云端Minimax-H3): 提示词必填; 全能参考可选(图≤8/视频≤3/音频≤3, 上传/计费都在服务端)
         if (!f.prompt.trim()) return toast('请输入视频画面描述', 'warn');
+        // 2026-12-25(第五十四批): 云端Minimax-H3 清晰度档位 —— 脏值一律回落 1080p, 绝不让非法档位进队列
+        if (!['1080p', '2k', '4k'].includes(f.resolution)) f.resolution = '1080p';
         if (f.refImages.length > 8) return toast('参考图最多 8 张, 当前 ' + f.refImages.length + ' 张', 'warn');
         // 2026-11-25 全能参考: 音频不能单独提交(上游官方规则), 必须搭配 ≥1 张图或 ≥1 段视频
         if (f.refVideos.length > 3) return toast('参考视频最多 3 段, 当前 ' + f.refVideos.length + ' 段', 'warn');
@@ -16175,6 +16182,8 @@ const app = createApp({
         // Minimax-H3(2026-11-23): ratio=画面比例; 全能参考带本地绝对路径(2026-11-25 加视频/音频),
         // 引擎逐个 ai/h3_ref_upload 换服务端临时文件名(2 小时有效)再提交;
         params = { ratio: f.ratio || '16:9',
+                   // 2026-12-25(第五十四批): 清晰度档位只进本机队列(上游档位服务端固定, 不往上传)
+                   resolution: f.resolution || '1080p',
                    ref_images: f.refImages.map(x => x.path),
                    ref_videos: f.refVideos.map(x => x.path),
                    ref_audios: f.refAudios.map(x => x.path) };

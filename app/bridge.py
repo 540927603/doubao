@@ -165,7 +165,7 @@ NAV_LABEL_DEFAULTS = {
     # 2026-12-25(第五十二批): 小说内容下载(独立顶级菜单, 不跟 manga 页混)
     'novel_dl': '小说内容下载',
     'ai_image': 'AI绘图', 'ai_dh': 'AI数字人', 'ai_music': 'AI音乐',
-    'ai_h3': 'Minimax-H3视频', 'ai_h3s': '云端Seedance 2.0 fast',
+    'ai_h3': '云端Minimax-H3', 'ai_h3s': '云端Seedance 2.0 fast',
     'ai_h3s25': '云端Seedance 2.5',
     # 2026-12-20: 云端视频中转新增 3 个视频模型
     'ai_h3s26': '云端Seedance 2.6', 'ai_happywan': '云端HappyWan', 'ai_pixverse': '云端PixVerse V7',
@@ -811,7 +811,7 @@ class Bridge:
             # 2026-11-02(AI绘图/AI数字人): 云端类型中文标签, toast 与前端事件共用
             ttype = {'image': '图片', 'video': '视频', 'ai_image': 'AI绘图',
                      'ai_dh': 'AI数字人', 'ai_music': 'AI音乐',
-                     'ai_h3': 'Minimax-H3视频', 'ai_h3s': '云端Seedance 2.0 fast',
+                     'ai_h3': '云端Minimax-H3', 'ai_h3s': '云端Seedance 2.0 fast',
                      'ai_h3s25': '云端Seedance 2.5',
                      'ai_h3s26': '云端Seedance 2.6',
                      'ai_happywan': '云端HappyWan',
@@ -1214,8 +1214,8 @@ class Bridge:
                 warm = accounts[:PREWARM_MAX_ACCOUNTS]
                 total = len(warm)
                 if len(warm) < len(accounts):
-                    bridge_log('启动预热: 共 %d 个账号, 只预热最近使用的 %d 个(其余按需现开)',
-                               len(accounts), total)
+                    bridge_log('启动预热: 共 %d 个账号, 只预热最近使用的 %d 个(其余按需现开)'
+                               % (len(accounts), total))
 
                 def _open_one(a):
                     try:

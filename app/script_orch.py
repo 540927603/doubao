@@ -1450,7 +1450,7 @@ class ScriptOrch:
         #   doubao=豆包视频(占账号额度, 带配音/字幕/清晰度指令)
         #   h3=Minimax-H3(0.8 算力/集, 固定 15s, 只收图≤8)
         #   h3s=云端Seedance 2.0 fast(1.6 算力/集, 5/10/15s, 只收图≤9)
-        #   h3s25=云端Seedance 2.5(0.36 算力/秒 × 秒数, 4~15s, 图≤9/视频≤3/音频≤3)
+        #   h3s25=云端Seedance 2.5(0.16 算力/秒 × 秒数, 4~30s, 图≤9/视频≤3/音频≤3)
         engine = str(gen.get('engine') or 'doubao').strip().lower()
         # 2026-12-20: 追加 h3s26/happywan/pixverse(云端视频中转新增的 3 个云端模型)
         if engine not in ('h3', 'h3s', 'h3s25', 'h3s26', 'happywan', 'pixverse', 'dbguest', 'rb'):

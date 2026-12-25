@@ -146,9 +146,22 @@ def log_fn(tag: str):
     grep ' ERROR ' 直接定位失败点, 不再淹没在常规流水里。"""
     logger = None
 
-    def _log(msg, level='info'):
+    def _log(msg, level='info', *fmt_args):
+        # 2026-12-25(第五十四批): 兼容 printf 式调用 —— 有客户版本把格式参数当位置参数
+        #   传给了日志闭包, 直接 TypeError(log0() takes from 1 to 2 positional arguments
+        #   but 3 were given)打断启动预热线程 → 弹「程序启动失败」。这里把多余的位置参数
+        #   按 % 格式化进正文; 格式化不匹配也只降级成拼接, 绝不抛异常打断业务。
+        #   约定: 第 2 个位置参数是 info/warning/error 时按 level 处理(老写法不变);
+        #   否则视为 printf 式的第一个格式参数(第 2 个位置参数起算)。
         nonlocal logger
         try:
+            if fmt_args or level not in ('info', 'warning', 'error'):
+                _args = (level,) + fmt_args
+                level = 'info'
+                try:
+                    msg = msg % _args
+                except Exception:  # noqa: BLE001 格式不匹配就拼接, 不抛
+                    msg = '%s %s' % (msg, ' '.join(str(a) for a in _args))
             _size_guard()
             if logger is None:
                 logger = _get_logger()

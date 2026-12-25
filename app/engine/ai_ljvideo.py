@@ -35,7 +35,7 @@ POLL_MAX_WAIT_S = _h3.POLL_MAX_WAIT_S
 
 # ── 模型族配置(与服务端 t15_ai_lj_cfg / 前端 LJ_ENG 表同口径) ──
 CONFIGS = {
-    # 云端Seedance 2.5: 特惠版 seedance-2.5-flash(十万流量包), 按秒计费, 4~15 秒
+    # 云端Seedance 2.5: 特惠版 seedance-2.5-flash(十万流量包), 按秒计费, 4~30 秒
     'h3s25': {
         'key': 'h3s25',
         'label': '云端Seedance 2.5',
@@ -45,7 +45,7 @@ CONFIGS = {
         'biz': 'sd25',
         'ck': '_h3s25',
         'ratios': ('16:9', '9:16', '1:1'),
-        'durations': tuple(range(4, 16)),
+        'durations': tuple(range(4, 31)),
         'def_duration': 15,
         'max_img': 10,
         'max_vid': 5,

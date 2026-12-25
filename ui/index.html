@@ -1937,7 +1937,7 @@
                         <x-select v-model="scr.genForm.engine" :options="[
                           {value:'doubao',label:'豆包视频(占账号额度)'},
                           {value:'dbguest',label:'豆包VIP通道(不占账号额度 · 720P)'},
-                          {value:'h3',label:'Minimax-H3(' + powerPrice('ai_h3') + ' 算力/集)'},
+                          {value:'h3',label:'云端Minimax-H3(' + powerPrice('ai_h3') + ' 算力/集)'},
                           {value:'h3s',label:'云端Seedance 2.0 fast(' + powerPrice('ai_h3s') + ' 算力/集)'},
                           {value:'h3s25',label:'云端Seedance 2.5(' + powerPrice('ai_h3s25') + ' 算力/秒)'},
                           {value:'h3s26',label:'云端Seedance 2.6(' + powerPrice('ai_h3s26') + ' 算力/秒)'},
@@ -2182,7 +2182,7 @@
               <div class="vhint mt8">风格描述与歌词至少填一个 · 纯音乐模式无需歌词(演唱者自动忽略) · 按次计费, 一次生成 2 首供挑选, 出曲后自动全部下载到本机下载目录(上游音频临时链有时效, 请及时挑选保存)。</div>
             </template>
 
-            <!-- Minimax-H3视频配置(2026-11-23): 云端视频中转, 画面描述+可选参考图 → 15 秒成片
+            <!-- 云端Minimax-H3配置(2026-11-23): 云端视频中转, 画面描述+可选参考图 → 15 秒成片
                  走 ai_h3 队列服务器中转(不占豆包账号), 按次计费在服务端 -->
             <template v-if="page==='ai_h3'">
               <div class="vrow mt12">
@@ -2193,7 +2193,13 @@
                 <div class="vf"><span class="lb hud">成片时长</span>
                   <span class="chip">15 秒</span>
                 </div>
+                <div class="vf"><span class="lb hud">清晰度</span>
+                  <x-select v-model="typeForms.ai_h3.resolution" :options="[
+                    {value:'1080p',label:'1080P 原生'},{value:'2k',label:'2K 增强'},
+                    {value:'4k',label:'4K 增强'}"></x-select>
+                </div>
               </div>
+              <div class="vhint mt8">清晰度: 选 1080P 原生 = 云端出片直接交付(不额外处理); 选 2K / 4K 增强 = 成片在本机放大到目标清晰度后再交付(耗时与体积相应增加)。</div>
               <div class="vpanel">
                 <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 8 张)</div>
                 <div class="ref-col">
@@ -2305,10 +2311,7 @@
                     {value:'16:9',label:'16:9 横屏'},{value:'9:16',label:'9:16 竖屏'},{value:'1:1',label:'1:1 方形'}]"></x-select>
                 </div>
                 <div class="vf"><span class="lb hud">成片时长</span>
-                  <x-select v-model="typeForms.ai_h3s25.duration" :options="[
-                    {value:4,label:'4 秒'},{value:5,label:'5 秒'},{value:6,label:'6 秒'},{value:7,label:'7 秒'},
-                    {value:8,label:'8 秒'},{value:9,label:'9 秒'},{value:10,label:'10 秒'},{value:11,label:'11 秒'},
-                    {value:12,label:'12 秒'},{value:13,label:'13 秒'},{value:14,label:'14 秒'},{value:15,label:'15 秒'}]"></x-select>
+                  <x-select v-model="typeForms.ai_h3s25.duration" :options="ljDurOpts('h3s25')"></x-select>
                 </div>
                 <div class="vf"><span class="lb hud">清晰度</span>
                   <x-select v-model="typeForms.ai_h3s25.resolution" :options="[
@@ -3999,7 +4002,7 @@
                      次要动作(AI 分镜/模板库/画面风格/我的画布/新建/撤销/重做)收进「⋯ 更多」。 -->
                 <button title="画布上还没有节点, 先加内容" class="btn primary" :disabled="!cv.nodes.length" @click="cvPreview"><x-ico n="eye" :s="15"></x-ico>预览并发起</button>
                 <button class="btn ok" :disabled="!cv.nodes.length || cv.batchBusy || cv.pubBusy" @click="cvBatchPublish"
-                        title="每镜一条独立任务, 选豆包或 Minimax-H3, 队列串行生成, 出片自动下载到本机">
+                        title="每镜一条独立任务, 选豆包或 云端Minimax-H3, 队列串行生成, 出片自动下载到本机">
                   <span v-if="cv.batchBusy" class="spin"></span><x-ico n="zap" :s="15"></x-ico>逐镜批量出片
                 </button>
                 <button class="btn" @click="cvAddNode()"><x-ico n="plus" :s="15"></x-ico>新镜头</button>
@@ -4335,7 +4338,7 @@
                     · {{ cvListTime(rec.update_time) }}</div>
                 </div>
                 <span class="spacer"></span>
-                <button class="lnk ok" @click="cvListApplyVideo(rec)" title="提示词和参考图带到豆包视频或 Minimax-H3视频">应用到视频(选引擎)</button>
+                <button class="lnk ok" @click="cvListApplyVideo(rec)" title="提示词和参考图带到豆包视频或 云端Minimax-H3">应用到视频(选引擎)</button>
                 <button class="lnk" @click="cvListOpenItem(rec)">打开</button>
                 <button class="lnk danger" @click="cvListDelItem(rec)">删除</button>
               </div>
@@ -4804,7 +4807,7 @@
                       <x-ico n="scissors" :s="14"></x-ico>免费拆镜<span class="btn-fee fee-free">免费</span></button>
                     <button title="编排正在跑, 等它跑完" class="btn" :disabled="sb.orch.running" @click="sbAiOpen('generate')"><x-ico n="sparkles" :s="14"></x-ico>AI 分镜<span class="btn-fee fee-pow lg">{{ sbAiFee() }}</span></button>
                     <button class="btn primary" :disabled="!sb.shots.length || sb.orch.running" @click="sbShotsVideoAll"
-                            title="把所有待生成分镜逐镜入队: 选豆包(可多号轮换或单号排队)或 Minimax-H3(按次计费)">
+                            title="把所有待生成分镜逐镜入队: 选豆包(可多号轮换或单号排队)或 云端Minimax-H3(按次计费)">
                       <x-ico n="film" :s="14"></x-ico>逐镜批量出片<span class="btn-fee fee-dou lg">{{ sbShotsTodoCount() }} 镜 · 按引擎计费</span></button>
                     <button title="还没有分镜, 先把分镜做出来" class="btn ok" :disabled="!sb.shots.length || sb.orch.running" @click="sbJyOpen">
                       <x-ico n="download" :s="14"></x-ico>导出剪映草稿<span class="btn-fee fee-free">免费</span></button>
@@ -5787,7 +5790,7 @@
                   </button>
                   <button class="engsel-opt h3" :class="{on: sb.orchCfg.engine==='h3'}" @click="sb.orchCfg.engine='h3'">
                     <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
-                    <span class="eo-bd"><span class="eo-t">Minimax-H3</span>
+                    <span class="eo-bd"><span class="eo-t">云端Minimax-H3</span>
                       <span class="eo-d">按次计费 {{ powerPriceText('ai_h3') }} · 15 秒成片</span></span>
                   </button>
                   <button class="engsel-opt h3" :class="{on: sb.orchCfg.engine==='h3s'}" @click="sb.orchCfg.engine='h3s'">
@@ -9669,7 +9672,7 @@
                style="width:100%;margin:0 0 6px" @error="$event.target.style.display='none'"></audio>
       </template>
       <template v-if="prodRow.type==='ai_h3' && (resultOf(prodRow).videos || []).length">
-        <!-- Minimax-H3视频(2026-11-23): 视频预览(上游临时直链有时效; 失效时自动隐藏) -->
+        <!-- 云端Minimax-H3(2026-11-23): 视频预览(上游临时直链有时效; 失效时自动隐藏) -->
         <video class="dh-preview" :src="resultOf(prodRow).videos[0]" controls preload="metadata"
                referrerpolicy="no-referrer" @error="$event.target.style.display='none'"></video>
       </template>
@@ -9795,7 +9798,7 @@
       <button class="engsel-opt h3" @click="engSelPick('h3')">
         <span class="eo-ic h3"><x-ico n="film" :s="22"></x-ico></span>
         <span class="eo-bd">
-          <span class="eo-t">Minimax-H3视频</span>
+          <span class="eo-t">云端Minimax-H3</span>
           <span class="eo-d">服务器中转 · 按次计费 {{ powerPriceText('ai_h3') }} · 15 秒成片 · 无需豆包账号</span>
           <span class="eo-fee" v-if="engSelCost('h3')">{{ engSelCost('h3') }}</span>
         </span>
