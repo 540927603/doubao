@@ -254,8 +254,24 @@ try {
             }
         }
         if (-not $removed) {
+            # rename-aside fallback (2026-12-21): delete needs every file below
+            # unlocked, but renaming the directory itself is a kernel metadata
+            # op that usually succeeds even while child files are still open.
+            # Park the locked dir out of the way so the fresh extract lands
+            # cleanly; the parked dir matches the stale sweep filter and is
+            # cleaned up by later runs.
+            try {
+                $parked = '{0}.old-{1}' -f $revDir, $PID
+                Move-Item -LiteralPath $revDir -Destination $parked -Force -ErrorAction Stop
+                $removed = $true
+                Write-Log ('revDir locked -> renamed aside ok: {0}' -f $parked)
+            } catch {
+                Write-Log ('revDir rename-aside failed: {0}' -f $_.Exception.Message)
+            }
+        }
+        if (-not $removed) {
             # kernel dir still locked -> do not overwrite, report explicitly
-            Write-Log ('RESULT: FAIL revDir locked after kill+retries: {0}' -f $revDir)
+            Write-Log ('RESULT: FAIL revDir locked after kill+retries+rename: {0}' -f $revDir)
             exit 2
         }
     }

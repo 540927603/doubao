@@ -22,7 +22,7 @@ from . import paths
 from . import rb_h3
 from .md_store import (MangaStudioStore, split_chapters, compose_raw_text,
                        split_asset_segments, parse_script_file)
-from .md_prompts import (ENGINES, ENGINE_MAP, SHOT_DURATION,
+from .md_prompts import (ENGINES, ENGINE_MAP, SHOT_DURATION, max_img_tag,
                          compile_shot_prompt, build_asset_image_prompt,
                          build_doubao_asset_instruction,
                          build_doubao_sb_instruction,
@@ -175,12 +175,20 @@ class MdOrch:
             for e in ENGINES]}
 
     def _running_kinds(self, pid: int) -> list:
+        # 2026-12-25(第五十五批): 以前只报 assets / storyboard —— 第③④步在跑的时候
+        # 界面照样显示"空闲", 客户以为没开始。这里把 img / video / merge 都报出来。
         kinds = []
         with self._runs_lock:
-            if int(pid or 0) in self._asset_runs:
-                kinds.append('assets')
+            st = self._asset_runs.get(int(pid or 0))
+            if st:
+                # 同一个槽里既跑"归纳"也跑"出图" —— 靠 mode 区分
+                kinds.append('img' if str(st.get('mode') or '').startswith('img_') else 'assets')
             if int(pid or 0) in self._sb_runs:
                 kinds.append('storyboard')
+            if int(pid or 0) in self._video_runs:
+                kinds.append('video')
+            if int(pid or 0) in self._merge_threads:
+                kinds.append('merge')
         return kinds
 
     def md_project_create(self, title: str, text: str = '', novel_id: int = 0,
@@ -251,6 +259,9 @@ class MdOrch:
                 'batches': self.store.list_batches(int(pid)),
                 'shots': self.store.list_shots(int(pid)),
                 'assets': self.store.list_assets(int(pid)),
+                # 2026-12-25(第五十五批): 把运行态一起带回来 —— 界面的步骤条/状态
+                # 只靠 md_overview 的列表快照, 列表不刷新就一直停在"空闲"。
+                'running': self._running_kinds(int(pid)),
                 'merge_history': self.store.list_merge_history(int(pid))}
 
     def md_project_update(self, pid: int, **kw) -> dict:
@@ -283,6 +294,10 @@ class MdOrch:
 
     # ══════════ Step1 全剧资产 ══════════
     # 2026-12-25(第五十批): 资产同步到全局素材库(md_assets → lib_assets, work_kind='manga')
+    def md_assets_lib_synced(self, pid: int) -> dict:
+        # 这个项目已同步进全局角色库多少条(界面显示用)
+        return {'pid': int(pid or 0), 'synced': self._lib_sync.count_synced(int(pid or 0))}
+
     def md_assets_lib_sync(self, pid: int) -> dict:
         """把工作台资产的设定/参考图同步进全局素材库(跨项目可复用)。"""
         pid = int(pid or 0)
@@ -302,6 +317,83 @@ class MdOrch:
         except Exception as e:  # noqa: BLE001 同步失败不影响主线
             self._log('项目 #%d 资产同步素材库失败: %s' % (int(pid or 0), e))
 
+    def _doubao_gate(self) -> None:
+        """豆包通道闸: 本机没绑定豆包号就直接拦下。
+
+        2026-12-25(第五十六批, 用户原话"我明明绑定了, 却提示我没有绑定豆包账号"):
+        老版把**任何异常**都当成"没有账号" —— 账号查询接口自己报错(引擎没起 /
+        账号文件解密失败)时, 界面照样弹"还没有绑定豆包号", 客户绑了号却登不进去,
+        根本无从查起。现在分三种情况给不同的话, 每一句都能直接指向下一步:
+          ① 接口本身报错       → 如实报接口错误(不是"没绑号")
+          ② 账号文件在但读不出 → 提示重新导入 Cookie(多半是设备指纹变了)
+          ③ 真一个号都没有     → 才是"还没有绑定豆包号"
+        """
+        try:
+            r = self._bridge.doubao_accounts()
+        except Exception as e:  # noqa: BLE001
+            raise ValueError('查询本机豆包号失败: %s(请重启客户端后再试)' % str(e)[:120])
+        if not isinstance(r, dict):
+            raise ValueError('查询本机豆包号失败: 客户端返回异常(请重启客户端后再试)')
+        if not r.get('ok'):
+            raise ValueError('查询本机豆包号失败: %s' % str(r.get('msg') or '客户端异常')[:160])
+        data = r.get('data') or {}
+        accts = data.get('accounts') or []
+        if accts:
+            return
+        try:
+            broken = int(data.get('unreadable') or 0)
+        except Exception:  # noqa: BLE001
+            broken = 0
+        if broken > 0:
+            raise ValueError('本机有 %d 个豆包号的登录态读不出来(设备指纹可能变了), '
+                             '请到「豆包账号」重新导入 Cookie 登录' % broken)
+        raise ValueError('还没有绑定豆包号, 请先到「豆包账号」添加账号并登录, 再发起豆包通道的任务')
+
+    def _sync_novel_source(self, pid: int) -> int:
+        """绑定小说的项目: 把小说**最新**章节正文同步回项目(返回同步章数)。
+
+        数据源口径(2026-12-25 第五十六批 理清, 客户原话"短剧/漫剧工作台如果绑定了
+        对应的小说, 里面的正文就很重要了是不是? 因为要用里面的所有正文去分析全部
+        的资产"):
+          · source_type='novel' → 小说**全部**章节正文(有几章就分析几章, 不截断)
+          · source_type='script' → 客户自己的剧本原文(整体按段落切批分析)
+        项目创建时是**快照**, 小说后续又续写/重生成章节时快照就是旧的, 归纳出来的
+        资产会漏掉新章节。每次归纳前重读一遍, 保证用的是最新全部正文。
+        """
+        pid = int(pid or 0)
+        p = self.store.get_project(pid)
+        if not p:
+            return 0
+        nid = int(p.get('source_novel_id') or 0)
+        if str(p.get('source_type') or '') != 'novel' or nid <= 0:
+            return 0
+        try:
+            chs = self._bridge._novel.store.list_chapters(nid)
+        except Exception as e:  # noqa: BLE001 读不到就用项目里的旧快照
+            self._log('项目 #%d 同步小说正文失败(用现有快照): %s' % (pid, e))
+            return 0
+        chapters = []
+        for ch in chs or []:
+            content = str(ch.get('content') or '').strip()
+            if not content:
+                continue
+            chapters.append({'title': str(ch.get('title') or ('第%s章' % ch.get('no'))),
+                             'content': content, 'no': ch.get('no')})
+        if not chapters:
+            return 0
+        raw = compose_raw_text(chapters)
+        if raw == str(p.get('raw_text') or ''):
+            return len(chapters)
+        try:
+            self.store.replace_chapters(pid, chapters)
+            self.store.update_project(pid, raw_text=raw)
+        except Exception as e:  # noqa: BLE001 同步失败不阻断归纳
+            self._log('项目 #%d 写回小说正文失败(用现有快照): %s' % (pid, e))
+            return 0
+        self._log('项目 #%d 已同步小说 #%d 最新正文: %d 章 / %d 字'
+                  % (pid, nid, len(chapters), len(raw)))
+        return len(chapters)
+
     def md_assets_start(self, pid: int, mode: str = 'cloud', opts: dict = None) -> dict:
         """全剧资产归纳: cloud=服务端 md/assets 按段归纳; doubao=本机豆包 chat 归纳。"""
         pid = int(pid or 0)
@@ -309,6 +401,11 @@ class MdOrch:
         if not p:
             raise ValueError('项目不存在')
         mode = 'doubao' if str(mode) == 'doubao' else 'cloud'
+        opts = dict(opts or {})
+        # 2026-12-25(第五十六批): 豆包会话可以指定用哪个豆包号; 空 = 自动挑空闲的号
+        account_key = str(opts.get('account_key') or '')
+        if mode == 'doubao':
+            self._doubao_gate()          # 2026-12-25(第五十五批): 发起前先查豆包号
         with self._runs_lock:
             if pid in self._asset_runs:
                 raise ValueError('资产归纳已在进行中, 请先停止或等待完成')
@@ -317,6 +414,13 @@ class MdOrch:
             st['charged'] = 0.0
             st['failed'] = 0
             st['token'] = 'mda%d_%d' % (pid, int(time.time() * 1000) % 100000)
+            st['account_key'] = account_key
+            st['seg_retry'] = 0     # 2026-12-25(第五十七批): 段解析为空时同段重试一次
+        # ★ 2026-12-25(第五十六批): 绑定小说的项目, 归纳前先拉一次小说最新正文 ——
+        #   资产归纳的对象 = 整部书的**全部章节正文**; 小说后来又续写/重生成过章节时,
+        #   项目里那份快照就是旧的, 归纳出来的资产会漏。每次归纳都重读一遍。
+        self._sync_novel_source(pid)
+        p = self.store.get_project(pid) or p
         segs = split_asset_segments(str(p.get('raw_text') or ''))
         if not segs:
             with self._runs_lock:
@@ -350,7 +454,10 @@ class MdOrch:
                 if st['stop'].is_set():
                     self._emit(pid, 'assets_stopped', {'seg_idx': i, 'total': len(segs)})
                     return
-                payload = {'text': seg, 'known_json': json.dumps(known, ensure_ascii=False)}
+                # 云端 AI 也只认正文: 之前把分片字典整个当 text 发过去,
+                # 服务端 Qwen 同样只看到 "{'char_start': 0, ...}" 的壳。
+                payload = {'text': str(seg.get('text') or ''),
+                           'known_json': json.dumps(known, ensure_ascii=False)}
                 ret = self._bridge._api.md_assets(payload)
                 data = ret or {}
                 charged = float(data.get('charged') or 0)
@@ -367,7 +474,8 @@ class MdOrch:
                         return
             self._emit(pid, 'assets_done', {
                 'charged': round(st['charged'], 4),
-                'assets': len(self.store.list_assets(pid))})
+                'assets': len(self.store.list_assets(pid)),
+                'failed': int(st.get('failed') or 0)})
             self._log('项目 #%d 资产归纳完成(%d 段, 扣算力 %.2f)' % (pid, len(segs), st['charged']))
             self._sync_lib_assets(pid)     # 2026-12-25: 归纳完自动沉淀进全局素材库
         except Exception as e:  # noqa: BLE001 段失败中断链路(服务端已退款的段不计费)
@@ -407,18 +515,31 @@ class MdOrch:
         idx = int(st.get('seg_idx') or 0)
         if st['stop'].is_set() or idx >= len(segs):
             if idx >= len(segs):
-                self._emit(pid, 'assets_done', {'assets': len(self.store.list_assets(pid))})
+                self._emit(pid, 'assets_done',
+                           {'assets': len(self.store.list_assets(pid)),
+                            'failed': int(st.get('failed') or 0)})
                 self._sync_lib_assets(pid)     # 2026-12-25: 归纳完自动沉淀进全局素材库
             with self._runs_lock:
                 self._asset_runs.pop(pid, None)
             return
         known = self.store.list_assets(pid)
         instruction = build_doubao_asset_instruction(
-            segs[idx], known, str(self.store.get_project(pid).get('ratio') or '9:16'))
+            segs[idx], known, str(self.store.get_project(pid).get('ratio') or '9:16'),
+            seg_no=idx + 1, seg_total=len(segs))
+        if int(st.get('seg_retry') or 0) > 0:
+            # 同段第 2 次: 把"只输出 JSON"钉死, 别再写剧本正文
+            instruction += ('\n【重要】上一次你的回复不是合法 JSON(或没有归纳出任何资产)。'
+                            '这次只输出一个合法 JSON 对象, 不要任何解释、不要写剧本正文、不要续写。')
+        # expect_json=1: 这条任务的产出必须是 JSON —— 引擎拿到完整 JSON 就直接收工,
+        # 绝不再发「继续」(用户实测 1.0.368: 豆包回完 JSON 仍被连发 3 次"继续",
+        # 模型转头去写剧本正文, JSON 被污染, 页面一直卡在"归纳中")。
         params = {'md_role': 'md_assets_chat', 'md_pid': pid, 'md_seg_idx': idx,
                   'md_token': st['token'], 'md_attempt': 0, 'agent_continue': 3,
+                  'expect_json': 1,
                   'timeout_s': 600, 'dest_dir': self._assets_dir(pid)}
-        tid = self._queue.add_task('chat', instruction, '', params)
+        # 选了具体豆包号就用它; 没选(空) = 交给队列自动挑空闲的号
+        tid = self._queue.add_task('chat', instruction,
+                                   str(st.get('account_key') or ''), params)
         st['seg_idx'] = idx + 1
         st['cur_task'] = tid
         self._emit(pid, 'assets_progress', {'seg_idx': idx + 1, 'total': len(segs)})
@@ -434,15 +555,40 @@ class MdOrch:
             except Exception:  # noqa: BLE001
                 result = {}
             text = str(result.get('text') or result.get('lastText') or '')
-            data = parse_assets_json(text)
+            try:
+                data = parse_assets_json(text)
+            except Exception as e:  # noqa: BLE001 解析异常也算"没解析出来"
+                data = {}
+                parse_err = str(e)[:160]
+            else:
+                parse_err = ''
             if data.get('roles') or data.get('scenes') or data.get('props'):
+                st['seg_retry'] = 0
                 self._apply_cloud_assets(pid, data, source='doubao')
                 self._emit(pid, 'assets_progress', {
                     'seg_idx': int(task['params'].get('md_seg_idx') or 0) + 1,
                     'total': len(st.get('segs') or []),
                     'assets': len(self.store.list_assets(pid))})
+            elif int(st.get('seg_retry') or 0) < 1:
+                # 2026-12-25(第五十七批): 豆包跑偏(只回正文/半截 JSON)时,
+                # 同段重发一次并钉死"只输出 JSON" —— 不用"继续"去硬续(会把 JSON 污染成正文)
+                st['seg_retry'] = 1
+                st['seg_idx'] = int(task['params'].get('md_seg_idx') or 0)
+                self._log('项目 #%d 第 %d 段归纳解析为空, 同段重试一次(只输出 JSON)%s'
+                          % (pid, st['seg_idx'] + 1,
+                             (': ' + parse_err) if parse_err else ''))
+                self._emit(pid, 'assets_progress', {
+                    'seg_idx': st['seg_idx'] + 1,
+                    'total': len(st.get('segs') or []),
+                    'assets': len(self.store.list_assets(pid)),
+                    'retry': 1})
+                with self._runs_lock:
+                    st.pop('cur_task', 0)
+                self._assets_chat_dispatch(pid, st)
+                return
             else:
                 st['failed'] += 1
+                st['seg_retry'] = 0
                 self._emit(pid, 'assets_error', {'msg': '第%d段归纳解析为空' % (
                     int(task['params'].get('md_seg_idx') or 0) + 1)})
         else:
@@ -452,6 +598,74 @@ class MdOrch:
         with self._runs_lock:
             cur = st.pop('cur_task', 0) or 0
         self._assets_chat_dispatch(pid, st)
+
+    def md_assets_manual(self, pid: int, items) -> dict:
+        # 手动归纳: 客户自己报角色/场景/道具名字 -> 直接落库。
+        # 不调 AI、不扣算力、不用豆包号 —— 客户手上已经有角色名单时走这条。
+        # items = [{kind:'role|scene|prop', name:'名字', appearance:'设定(可空)', need_image:0/1}]
+        pid = int(pid or 0)
+        if not self.store.get_project(pid):
+            raise ValueError('项目不存在')
+        added = []
+        for it in (items or []):
+            if not isinstance(it, dict):
+                continue
+            kind = str(it.get('kind') or 'role')
+            if kind not in ('role', 'scene', 'prop'):
+                kind = 'role'
+            name = str(it.get('name') or '').strip()
+            if not name:
+                continue
+            appearance = str(it.get('appearance') or '').strip()
+            aid = self.store.upsert_asset(pid, kind, name, appearance=appearance,
+                                         source='manual', preserve_manual=True)
+            if not aid:
+                continue
+            need = 1 if kind == 'role' else 0
+            if it.get('need_image') is not None:
+                need = 1 if int(it.get('need_image') or 0) else 0
+            self.store.update_asset(aid, need_image=need)
+            added.append({'id': aid, 'kind': kind, 'name': name, 'need_image': need})
+        if added:
+            self._sync_lib_assets(pid)      # 手动归纳的也沉淀进全局角色库
+            self._emit(pid, 'assets_manual', {'added': len(added)})
+        return {'pid': pid, 'added': len(added), 'assets': added}
+
+    def md_asset_img_one(self, pid: int, aid: int, engine: str = 'doubao') -> dict:
+        # 单条资产出图(资产卡片上的「生成」按钮): 走同一条链式管线, 只跑这一条。
+        pid = int(pid or 0)
+        aid = int(aid or 0)
+        asset = self.store.get_asset(aid)
+        if not asset or int(asset.get('project_id') or 0) != pid:
+            raise ValueError('资产不存在')
+        engine = 'doubao' if str(engine) == 'doubao' else 'cloud'
+        if engine == 'doubao':
+            self._doubao_gate()
+        with self._runs_lock:
+            if pid in self._asset_runs:
+                raise ValueError('资产任务已在进行中, 请先停止再发起')
+            st = self._run_state(self._asset_runs, pid, 'img_' + engine)
+            st['stop'].clear()
+            st['token'] = 'mdo%d_%d' % (pid, int(time.time() * 1000) % 100000)
+            st['only_aid'] = aid
+        n = self._dispatch_asset_img(pid, st, engine, {})
+        if not n:
+            with self._runs_lock:
+                self._asset_runs.pop(pid, None)
+            return {'pid': pid, 'queued': 0, 'asset_id': aid,
+                    'msg': '该资产已经有参考图, 不用再生成'}
+        self._emit(pid, 'asset_img_started', {'engine': engine, 'queued': 1,
+                                             'only_asset': aid})
+        return {'pid': pid, 'queued': 1, 'asset_id': aid, 'engine': engine}
+
+    def md_asset_delete(self, pid: int, aid: int) -> dict:
+        # 删掉一条资产(客户报错了名字 / 这个角色不要了)。
+        aid = int(aid or 0)
+        asset = self.store.get_asset(aid)
+        if not asset or int(asset.get('project_id') or 0) != int(pid or 0):
+            raise ValueError('资产不存在')
+        self.store.delete_asset(aid)
+        return {'asset_id': aid, 'deleted': True}
 
     def md_assets_stop(self, pid: int) -> dict:
         pid = int(pid or 0)
@@ -477,6 +691,8 @@ class MdOrch:
         if not self.store.get_project(pid):
             raise ValueError('项目不存在')
         engine = 'doubao' if str(engine) == 'doubao' else 'cloud'
+        if engine == 'doubao':
+            self._doubao_gate()          # 2026-12-25(第五十五批): 豆包图片也要先有号
         opts = dict(opts or {})
         with self._runs_lock:
             if pid in self._asset_runs:
@@ -492,10 +708,24 @@ class MdOrch:
         self._emit(pid, 'asset_img_started', {'engine': engine, 'queued': n})
         return {'pid': pid, 'queued': n, 'engine': engine}
 
-    def _pick_asset_img_job(self, pid: int) -> dict:
+    def _pick_asset_img_job(self, pid: int, only_aid: int = 0) -> dict:
         """扫库挑下一个出图对象: 无主图资产优先, 其次无图变体。返回
-        {'asset':...,'variant':...} 或空。"""
+        {'asset':...,'variant':...} 或空。
+
+        only_aid>0 = 单条模式(资产卡片上的「生成」按钮): 只出这一条的主图,
+        不碰变体、不碰别的资产 —— 走的是同一条链式管线, 只是把候选集缩到一条。
+        """
         assets = self.store.list_assets(pid)
+        if int(only_aid or 0) > 0:
+            for a in assets:
+                if int(a.get('id') or 0) != int(only_aid):
+                    continue
+                if str(a.get('image_path') or ''):
+                    return {}                 # 已有图, 不用再出
+                if str(a.get('status') or '') == 'generating' or int(a.get('task_id') or 0):
+                    continue
+                return {'asset': a, 'variant': None}
+            return {}
         for a in assets:
             if not a.get('need_image'):
                 continue
@@ -514,7 +744,7 @@ class MdOrch:
 
     def _dispatch_asset_img(self, pid: int, st: dict, engine: str, opts: dict) -> int:
         """派下一张资产图; 返回入队张数(0=全完成)。"""
-        job = self._pick_asset_img_job(pid)
+        job = self._pick_asset_img_job(pid, st.get('only_aid'))
         if not job:
             return 0
         asset, variant = job['asset'], job['variant']
@@ -597,7 +827,8 @@ class MdOrch:
         n = self._dispatch_asset_img(pid, st, engine, opts)
         if not n:
             self._emit(pid, 'asset_img_done_all', {
-                'failed': st.get('failed', 0)})
+                'failed': st.get('failed', 0),
+                'only_asset': int(st.get('only_aid') or 0)})
             self._log('项目 #%d 资产参考图全部完成(失败 %d)' % (pid, st.get('failed', 0)))
             self._sync_lib_assets(pid)     # 2026-12-25: 参考图出完再同步一次(图入库)
             with self._runs_lock:
@@ -653,6 +884,8 @@ class MdOrch:
         if not self.store.get_project(pid):
             raise ValueError('项目不存在')
         mode = 'doubao' if str(mode) == 'doubao' else 'cloud'
+        opts = dict(opts or {})
+        account_key = str(opts.get('account_key') or '')
         batches = self.store.build_batches(pid)
         pending = [b for b in batches if str(b.get('status') or '') in ('pending', 'failed')]
         if not pending:
@@ -665,6 +898,7 @@ class MdOrch:
             st['charged'] = 0.0
             st['failed'] = 0
             st['token'] = 'mds%d_%d' % (pid, int(time.time() * 1000) % 100000)
+            st['account_key'] = account_key
         if mode == 'cloud':
             deny = self._bridge._membership_gate('md_cloud')
             if deny:
@@ -802,8 +1036,10 @@ class MdOrch:
             total_batches=int(len(self.store.list_batches(pid))))
         params = {'md_role': 'md_sb_chat', 'md_pid': pid, 'md_batch_id': int(batch['id']),
                   'md_token': st['token'], 'md_attempt': 0, 'agent_continue': 3,
+                  'expect_json': 1,
                   'timeout_s': 900, 'dest_dir': self._assets_dir(pid)}
-        tid = self._queue.add_task('chat', instruction, '', params)
+        tid = self._queue.add_task('chat', instruction,
+                                   str(st.get('account_key') or ''), params)
         self.store.update_batch(batch['id'], status='running', channel='doubao', task_id=tid)
         st['cur_task'] = tid
         self._emit(pid, 'sb_progress', {'batch_no': batch.get('batch_no'), 'running': 1})
@@ -991,6 +1227,27 @@ class MdOrch:
                 return s
         return None
 
+    def _shot_compile_opts(self, shot: dict, project: dict, eng: dict,
+                           opts: dict):
+        """这一镜真正能带几张参考图 —— 编译提示词和派发上传必须用同一个数。
+
+        xcdh(无限量视频专区)的档位是上游动态下发的, 每档能带几张图不一样(imgs)。
+        以前: 编译按引擎上限 9 编号, 派发按档位 imgs 截断 → 提示词里的 @图片N 会指向没传的图。
+        现在: 把档位 imgs 提前算出来, 编译和上传都用它。返回 (opts副本, preset 或 None)。
+        """
+        copts = dict(opts or {})
+        preset = None
+        if str(eng.get('key') or '') == 'xcdh':
+            ratio = self._shot_ratio(shot, project or {}, eng)
+            preset = self._pick_xcdh_preset(copts, ratio)
+            try:
+                cap = int(preset.get('imgs') or eng.get('max_images') or 0)
+            except Exception:  # noqa: BLE001
+                cap = int(eng.get('max_images') or 0)
+            if cap > 0:
+                copts['max_images'] = cap
+        return copts, preset
+
     def _dispatch_next_shot(self, pid: int, st: dict, eng: dict, opts: dict) -> bool:
         """派下一镜; 无可派返回 False, 会员闸拒绝抛 ValueError。"""
         shot = self._next_shot_for_engine(pid)
@@ -998,7 +1255,8 @@ class MdOrch:
             return False
         project = self.store.get_project(pid)
         assets = self.store.list_assets(pid)
-        compiled = compile_shot_prompt(shot, project, assets, eng['key'], opts,
+        copts, preset = self._shot_compile_opts(shot, project, eng, opts)
+        compiled = compile_shot_prompt(shot, project, assets, eng['key'], copts,
                                        self._voice_samples_map(pid),
                                        project.get('subtitle_enabled', 1))
         if not compiled.get('ok'):
@@ -1010,13 +1268,14 @@ class MdOrch:
         deny = self._bridge._membership_gate(eng['queue_type'])
         if deny:
             raise ValueError(deny)
-        vid, tid = self._submit_shot_video(pid, st, shot, eng, opts, compiled)
+        vid, tid = self._submit_shot_video(pid, st, shot, eng, copts, compiled,
+                                           preset=preset)
         self._log('项目 #%d 镜 %s → %s 任务 #%d' % (
             pid, shot.get('shot_no'), eng['key'], tid))
         return True
 
     def _submit_shot_video(self, pid: int, st: dict, shot: dict, eng: dict,
-                           opts: dict, compiled: dict):
+                           opts: dict, compiled: dict, preset: dict = None):
         """12 引擎任务参数映射 + 入队; 返回 (vid, task_id)。"""
         ratio = self._shot_ratio(shot, self.store.get_project(pid), eng)
         refs = [str(x) for x in (compiled.get('ref_images') or []) if str(x or '').strip()]
@@ -1058,9 +1317,10 @@ class MdOrch:
                 params['rb_account'] = str(opts['rb_account'])
             params['rb_params'] = rb_params
         elif key == 'xcdh':
-            preset = self._pick_xcdh_preset(opts, ratio)
+            preset = preset or self._pick_xcdh_preset(opts, ratio)
+            cap = int(preset.get('imgs') or eng['max_images'])
             params.update({'preset': str(preset.get('preset')),
-                           'ref_images': refs[:int(preset.get('imgs') or eng['max_images'])]})
+                           'ref_images': refs[:cap]})
             if int(preset.get('refa') or 0) > 0 and auds:
                 params['ref_audios'] = auds[:int(preset.get('refa'))]
             params.pop('duration', None)
@@ -1072,6 +1332,14 @@ class MdOrch:
             params.pop('duration', None)
         else:
             raise ValueError('引擎 %s 未实现任务参数映射' % key)
+        # ── 兜底闸: 提示词里的图片编号必须都真的有图传过去 ──
+        #   宁可这一镜被拦下, 也不能让模型拿着 @图片5 去指第 3 张图(编号错位 = 角色变脸/场景对不上)。
+        #   正常路径上面对齐了, 这里只是最后一道保险(以后再加引擎也不会漏)。
+        up_refs = params.get('ref_images') or []
+        mx = max_img_tag(compiled.get('prompt') or '')
+        if mx > len(up_refs):
+            raise ValueError('参考图编号对不上(提示词最大 @图片%d, 实际只传 %d 张), 已拦下这一镜'
+                             % (mx, len(up_refs)))
         tid = self._queue.add_task(qtype, compiled['prompt'],
                                    str(opts.get('account_key') or ''),
                                    params)
@@ -1203,6 +1471,103 @@ class MdOrch:
         self._log('项目 #%d 逐镜生成已停止(取消 %d 个在跑任务)' % (pid, canceled))
         return {'pid': pid, 'stopped': True, 'canceled': canceled}
 
+    # ── 第③步: 单镜提示词预览 / 逐镜开关(2026-12-25 第五十七批) ──
+    def md_shot_prompt(self, pid: int, shot_id: int, engine_key: str = 'doubao') -> dict:
+        """单镜提示词预览(只读 · 不派任务 · 不扣费)。
+
+        界面用它显示"这一镜到底挂了哪些资产、@图片N 怎么编的、名字有没有对不上"。
+        预览与正式派发走**同一套** select_refs/compile_shot_prompt ——
+        看到的 @编号顺序 = 实际发给上游的顺序(图片按同一顺序上传)。
+        """
+        pid = int(pid or 0)
+        shot = self.store.get_shot(int(shot_id or 0))
+        if not shot or int(shot.get('project_id') or 0) != pid:
+            raise ValueError('镜头不存在')
+        eng = ENGINE_MAP.get(str(engine_key or '')) or ENGINE_MAP.get('doubao')
+        project = self.store.get_project(pid)
+        assets = self.store.list_assets(pid)
+        voice = self._voice_samples_map(pid)
+        sub_on = project.get('subtitle_enabled', 1)
+        # 2026-12-25(第五十七批): 编号必须跟**正式派发**一模一样。
+        #   以前预览按"规划编号"排(把还没出图的资产也算进去), 正式派发却会把缺图的剔除再重排 ——
+        #   客户在弹窗里看到的 @图片2 和真正上传的第 2 张不是一回事。分镜是拿来出片的, 口径必须一致。
+        #   现在: 编号/提示词一律取正式派发那套(for_preview=False); 缺图资产单独列出来, 不占 @编号。
+        strict = compile_shot_prompt(shot, project, assets, eng['key'], {}, voice,
+                                     sub_on, for_preview=False)
+        preview = compile_shot_prompt(shot, project, assets, eng['key'], {}, voice,
+                                      sub_on, for_preview=True)
+        refs = []
+        strict_keys = set()
+        for i2, r in enumerate(strict.get('refs') or [], 1):
+            kk = (r.get('kind') or '', r.get('name') or '', r.get('variant_name') or '')
+            strict_keys.add(kk)
+            refs.append({
+                'tag': r.get('tag') or ('@图片%d' % i2),
+                'kind': r.get('kind') or '', 'name': r.get('name') or '',
+                'variant_name': r.get('variant_name') or '',
+                'outfit_desc': r.get('outfit_desc') or '',
+                'exists': bool(r.get('exists')),
+                'is_speaker': bool(r.get('is_speaker')),
+                'is_main': bool(r.get('is_main')),
+                'note': r.get('note') or '',
+            })
+        # 规划里有、正式派发里没有的 = 参考图还没生成(缺图会被剔除) —— 单列, 不参与 @编号
+        for r in preview.get('refs') or []:
+            kk = (r.get('kind') or '', r.get('name') or '', r.get('variant_name') or '')
+            if kk in strict_keys or r.get('exists'):
+                continue
+            refs.append({
+                'tag': '—(缺图)', 'kind': r.get('kind') or '',
+                'name': r.get('name') or '', 'variant_name': r.get('variant_name') or '',
+                'outfit_desc': r.get('outfit_desc') or '',
+                'exists': False, 'is_speaker': bool(r.get('is_speaker')),
+                'is_main': bool(r.get('is_main')),
+                'note': '参考图还没生成, 这一镜不会上传它',
+            })
+        return {
+            'shot_id': int(shot['id']), 'shot_no': shot.get('shot_no'),
+            'title': shot.get('title') or '', 'summary': shot.get('summary') or '',
+            'engine': eng['key'], 'engine_label': eng['label'],
+            'ok': bool(strict.get('ok')), 'msg': str(strict.get('msg') or ''),
+            'prompt': strict.get('prompt') or '',
+            'prompt_len': int(strict.get('prompt_len') or 0),
+            'ref_labels': strict.get('ref_labels') or [],
+            'refs': refs,
+            'missing': strict.get('missing') or [],
+            'missing_main': strict.get('missing_main') or [],
+            'missing_other': strict.get('missing_other') or [],
+            'unmatched': strict.get('unmatched') or [],
+            'unmatched_main': strict.get('unmatched_main') or [],
+            'unmatched_other': strict.get('unmatched_other') or [],
+            'warnings': strict.get('warnings') or [],
+            'cropped': strict.get('cropped') or [],
+            'ignore_missing': int(shot.get('ignore_missing') or 0),
+            'speakers': shot.get('speakers') or [], 'cast': shot.get('cast') or [],
+            'scene_name': shot.get('scene_name') or '',
+            'props': shot.get('props') or [],
+        }
+
+    def md_shot_set_ignore_missing(self, shot_id: int, on: bool = True) -> dict:
+        """单镜「忽略缺失参考图」开关(缺图硬拦时的唯一放行口)。"""
+        sid = int(shot_id or 0)
+        shot = self.store.get_shot(sid)
+        if not shot:
+            raise ValueError('镜头不存在')
+        self.store.update_shot(sid, ignore_missing=1 if on else 0)
+        self._log('镜 #%d %s忽略缺失参考图' % (int(shot.get('shot_no') or 0),
+                                          '已设' if on else '已取消'))
+        return {'shot_id': sid, 'ignore_missing': 1 if on else 0}
+
+    def md_shots_set_ignore_missing(self, pid: int, on: bool = True) -> dict:
+        """整片所有镜头统一设/取消「忽略缺失参考图」。"""
+        pid = int(pid or 0)
+        n = 0
+        for s in self.store.list_shots(pid):
+            self.store.update_shot(int(s['id']), ignore_missing=1 if on else 0)
+            n += 1
+        self._log('项目 #%d %d 镜统一%s忽略缺失参考图' % (pid, n, '设' if on else '取消'))
+        return {'pid': pid, 'count': n, 'ignore_missing': 1 if on else 0}
+
     def md_shot_generate(self, sid: int, engine_key: str, opts: dict = None) -> dict:
         """单镜(重新)生成: 不建链式 run, 终态只落库。"""
         shot = self.store.get_shot(int(sid or 0))
@@ -1218,8 +1583,9 @@ class MdOrch:
             raise ValueError('本镜视频已在生成中')
         self._engine_gate(pid, eng, opts)
         project = self.store.get_project(pid)
+        copts, preset = self._shot_compile_opts(shot, project, eng, opts)
         compiled = compile_shot_prompt(shot, project, self.store.list_assets(pid),
-                                       eng['key'], opts, self._voice_samples_map(pid),
+                                       eng['key'], copts, self._voice_samples_map(pid),
                                        project.get('subtitle_enabled', 1))
         if not compiled.get('ok'):
             raise ValueError(str(compiled.get('msg') or '素材缺失, 无法生成本镜'))
@@ -1228,7 +1594,8 @@ class MdOrch:
             raise ValueError(deny)
         mini = {'stop': threading.Event(), 'token': 'mds1_%d' % (int(time.time() * 1000) % 100000),
                 'failed': 0}
-        vid, tid = self._submit_shot_video(pid, mini, shot, eng, opts, compiled)
+        vid, tid = self._submit_shot_video(pid, mini, shot, eng, copts, compiled,
+                                           preset=preset)
         self._log('项目 #%d 单镜 %s 重生成 → %s 任务 #%d' % (pid, shot.get('shot_no'),
                                                             eng['key'], tid))
         return {'shot_id': int(sid), 'vid': vid, 'task_id': tid}

@@ -57,6 +57,14 @@ CHROMIUM_URLS = [
 ]
 CHROMIUM_ZIP = os.path.join(HERE, 'installer', 'chromium', 'chromium-win64.zip')
 
+# ── 内置 WebView2 引导器(2026-12-21 安装期离线装 WebView2, 白屏根治) ──
+# 官方 Evergreen 引导器仅 ~2MB, fwlink 常年稳定; 打包机预下载 → installer/webview2/
+# → payload/webview2/ → setup.iss [Files] 条件注入。安装期用它离线静默安装
+# (客户端首启 webview2.py 仍会兜底补装, 双保险)。
+WEBVIEW2_URL = 'https://go.microsoft.com/fwlink/?linkid=2124703'
+WEBVIEW2_BOOTSTRAP = os.path.join(
+    HERE, 'installer', 'webview2', 'MicrosoftEdgeWebview2Setup.exe')
+
 # ── 内置 ffmpeg(2026-11-14 本地视频拼接): npmmirror 国内源优先的 win64 静态二进制 ──
 # ffmpeg-static b6.1.1 = ffmpeg 6.1.1(gyan 构建, --enable-libx264 已实测在二进制内),
 # 拼接引擎的两档(无损 concat / 转码对齐 libx264+aac)所需的全部能力都在。
@@ -261,6 +269,42 @@ def ensure_chromium_zip() -> str:
             print('  下载失败: %s' % e, flush=True)
     raise SystemExit('Chromium 内置包下载失败(全部源), 最后错误: %s\n'
                      '可手动放置 %s 后重试' % (last_err, CHROMIUM_ZIP))
+
+
+def ensure_webview2_bootstrapper() -> str:
+    """确保 WebView2 官方引导器在位(installer/webview2/MicrosoftEdgeWebview2Setup.exe)。
+
+    缺失/残件时从官方 fwlink 下载(~2MB); 校验 PE 头与体积区间后落位。"""
+    if (os.path.isfile(WEBVIEW2_BOOTSTRAP)
+            and 500 * 1024 <= os.path.getsize(WEBVIEW2_BOOTSTRAP) <= 20 * 1024 * 1024):
+        print('WebView2 引导器已在位: %s (%.0f KB)'
+              % (WEBVIEW2_BOOTSTRAP, os.path.getsize(WEBVIEW2_BOOTSTRAP) / 1024))
+        return WEBVIEW2_BOOTSTRAP
+    os.makedirs(os.path.dirname(WEBVIEW2_BOOTSTRAP), exist_ok=True)
+    import urllib.request
+    tmp = WEBVIEW2_BOOTSTRAP + '.part'
+    print('下载 WebView2 引导器: %s' % WEBVIEW2_URL, flush=True)
+    req = urllib.request.Request(WEBVIEW2_URL, headers={'User-Agent': 't15-builder/1.0'})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as resp, open(tmp, 'wb') as fp:
+            fp.write(resp.read())
+    except Exception as e:  # noqa: BLE001
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except OSError:
+            pass
+        raise SystemExit('WebView2 引导器下载失败: %s\n'
+                         '可手动放置 %s 后重试' % (e, WEBVIEW2_BOOTSTRAP))
+    size = os.path.getsize(tmp)
+    with open(tmp, 'rb') as fp:
+        head = fp.read(2)
+    if head != b'MZ' or not (500 * 1024 <= size <= 20 * 1024 * 1024):
+        os.remove(tmp)
+        raise SystemExit('WebView2 引导器下载内容异常(size=%d, head=%r)' % (size, head))
+    os.replace(tmp, WEBVIEW2_BOOTSTRAP)
+    print('WebView2 引导器就绪: %s (%.0f KB)' % (WEBVIEW2_BOOTSTRAP, size / 1024))
+    return WEBVIEW2_BOOTSTRAP
 
 
 def verify_chromium_zip(path: str) -> bool:
@@ -825,6 +869,11 @@ def assemble_installer_payload():
     ensure_chromium_zip()
     os.makedirs(os.path.join(dst, 'chromium'), exist_ok=True)
     shutil.copy2(CHROMIUM_ZIP, os.path.join(dst, 'chromium', 'chromium-win64.zip'))
+    # 内置 WebView2 引导器(~2MB)打进安装包 → 安装阶段离线静默安装渲染层
+    ensure_webview2_bootstrapper()
+    os.makedirs(os.path.join(dst, 'webview2'), exist_ok=True)
+    shutil.copy2(WEBVIEW2_BOOTSTRAP,
+                 os.path.join(dst, 'webview2', 'MicrosoftEdgeWebview2Setup.exe'))
     # 文件清单(2026-11-25): 装机后客户端静默核对存在性+大小, 只写日志(排障用)
     write_files_manifest(dst)
     print('installer_payload 就绪: %s (含内置 Chromium)' % dst)
@@ -1094,12 +1143,12 @@ def ensure_version_file(version: str) -> str:
         "        StringFileInfo([\n"
         "            StringTable('080404b0', [\n"
         "                StringStruct('CompanyName', 'doubaoClient'),\n"
-        "                StringStruct('FileDescription', '豆包工作台'),\n"
+        "                StringStruct('FileDescription', 'AI工作台'),\n"
         "                StringStruct('FileVersion', '%s'),\n"
         "                StringStruct('InternalName', 'doubaoClient'),\n"
         "                StringStruct('LegalCopyright', 'Copyright (C) 2026'),\n"
         "                StringStruct('OriginalFilename', 'doubaoClient.exe'),\n"
-        "                StringStruct('ProductName', '豆包工作台'),\n"
+        "                StringStruct('ProductName', 'AI工作台'),\n"
         "                StringStruct('ProductVersion', '%s'),\n"
         "            ])\n"
         "        ]),\n"

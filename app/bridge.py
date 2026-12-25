@@ -153,9 +153,10 @@ NAV_LABEL_DEFAULTS = {
     'remake': '爆品复刻', 'svparse': '短视频解析', 'canvas': '分镜画布',
     # 2026-12-23(第四十一批): 与服务端 NAV_TREE / 客户端 NAV_LABELS / state.nav 同步
     #   ——「一部剧」立成唯一主线, 组内按流程编号排序
-    'sb': '③ 单集工作台',
-    'sb_series': '① 一部剧总控台',
-    'manga': '② 写小说/剧本', 'manga_lib': '④ 角色场景道具',
+    # 2026-12-25(第五十六批): 「短剧/漫剧制作」组解散, 只留一级项 manga;
+    #   ①一部剧总控台 / ③单集工作台 / ④角色场景道具 暂时下线(页面代码保留),
+    #   键从白名单移除 = 代理后台改不到这几个名字(它们已不在侧栏里)。
+    'manga': '写小说/剧本',
     # 2026-12-25(第五十批): 漫剧工作台从「短剧/漫剧制作」完全拆出, 提为独立顶级菜单 ——
     #   白名单漏键 = 代理后台改这个名字会被 _sanitize_nav_labels 丢掉 → "改了名 exe 没生效"
     #   名字 8 字(≤ _sanitize_nav_labels 的 10 字上限, 不会被静默截断)
@@ -195,7 +196,6 @@ NAV_LABEL_DEFAULTS = {
     # 前端永远收不到 → "改了名字 exe 没生效"。
     'grp_dsd': '带货/探店短剧',
     # 2026-12-22(第十批 菜单归拢): 「短剧/漫剧制作」分组(组内: 短剧/漫剧 / 剧本分镜 / 剧本资产库)
-    'grp_drama': '短剧/漫剧制作',
     'grp_fsg': '飞书账号',
     'fsg_dashboard': '工作台',
     'fsg_accounts': '账号管理',
@@ -236,7 +236,7 @@ def _sanitize_nav_labels(raw) -> dict:
 # 白名单 = 左侧栏菜单键(一级+二级, 51 项), 与服务端 Clientcfg::navSidebarKeys() 一一对应。
 # 页头名(fsg_* 等 20 项)不在侧栏, 不能隐藏。
 NAV_SIDEBAR_KEYS = frozenset({
-    'home', 'profile', 'accs', 'manga', 'manga_lib',
+    'home', 'profile', 'accs', 'manga',
     'grp_xcdh', 'ai_xcdh', 'ai_agnes', 'ai_xcdh_img',
     'grp_fsg', 'fsg_canvas',
     'grp_rb', 'rb_cn', 'rb_video', 'rb_image',
@@ -245,7 +245,7 @@ NAV_SIDEBAR_KEYS = frozenset({
     # 2026-12-25(第五十二批): 小说内容下载(顶级菜单项, 代理后台可隐藏)
     'novel_dl',
     'grp_create', 'chat', 'copywriter', 'novel', 'legal', 'image', 'video', 'bv',
-    'grp_drama', 'canvas', 'sb', 'sb_series',
+    'canvas',
     # 2026-12-25(第五十批): 短剧/漫剧工作台独立顶级菜单(与服务端 navSidebarKeys 一一对应)
     'workbench',
     'grp_tools', 'merge', 'drama', 'subtitle', 'slice', 'tools',
@@ -271,13 +271,32 @@ def _nav_order_legacy_fix(raw):
         return raw
     tops = [k.strip() for k in top if isinstance(k, str) and k.strip()]
     if 'grp_drama' in tops:
-        return raw                      # 已经是新结构, 不动
+        # 2026-12-25(第五十六批): grp_drama 组已解散(只剩一级项 manga)。
+        #   代理后台存过的老排序里组位 → 换成 manga, 位置沿用, 别让老客户侧栏乱序。
+        new_top = []
+        for k in tops:
+            if k == 'grp_drama':
+                if 'manga' not in new_top:
+                    new_top.append('manga')
+                continue
+            new_top.append(k)
+        out = dict(raw)
+        out['top'] = new_top
+        groups = raw.get('groups')
+        if isinstance(groups, dict):
+            ng = {}
+            for gk, lst in groups.items():
+                if gk == 'grp_drama':
+                    continue            # 组没了, 组内子项也不再是子项
+                ng[gk] = [x.strip() for x in lst if isinstance(x, str) and x.strip()]
+            out['groups'] = ng
+        return out
     new_top = []
     for k in tops:
         if k == 'manga':
-            new_top.append('grp_drama')  # 老一级项 → 新分组(位置沿用)
+            new_top.append('manga')     # 老一级项 → 现在仍是一级项(位置沿用)
         elif k == 'manga_lib':
-            continue                    # 老一级项 → 新分组内的子项
+            continue                    # 老一级项 → 已下线
         elif k == 'grp_sb':
             new_top.append('canvas')     # 老分组 → 新一级项(位置沿用)
         else:
@@ -291,8 +310,6 @@ def _nav_order_legacy_fix(raw):
             if gk == 'grp_sb':
                 continue                # 老分组的子项(canvas 已在顶层, sb 并进 grp_drama)
             new_groups[gk] = [x.strip() for x in lst if isinstance(x, str) and x.strip()]
-    # 组内子项固定按工作流顺序(manga → sb → manga_lib)
-    new_groups['grp_drama'] = ['manga', 'sb', 'manga_lib']
     out = dict(raw)
     out['top'] = new_top
     out['groups'] = new_groups
@@ -1533,6 +1550,17 @@ class Bridge:
             except Exception:  # noqa: BLE001 状态拿不到就按默认(屏幕外)展示
                 states = {}
             accounts = doubao_auth.list_accounts()
+            # 2026-12-25(第五十六批): 账号文件在、但读不出来(设备指纹变了 → 解密失败)
+            #   的个数一并报上去 —— 界面据此提示"重新导入 Cookie", 而不是笼统说
+            #   "没有绑定豆包号"(用户原话"我明明绑定了, 却说我没绑")。
+            unreadable = 0
+            try:
+                adir = doubao_auth.accounts_dir()
+                if os.path.isdir(adir):
+                    n_all = len([f for f in os.listdir(adir) if f.endswith('.json')])
+                    unreadable = max(0, n_all - len(accounts))
+            except Exception:  # noqa: BLE001 数不出来不影响列表
+                unreadable = 0
             for a in accounts:
                 st = states.get(a['key']) or {}
                 a['on_screen'] = bool(st.get('on_screen'))
@@ -1545,7 +1573,8 @@ class Bridge:
                     a['health'] = account_health.state(a['key'])
                 except Exception:  # noqa: BLE001 健康快照缺失不影响列表
                     pass
-            return {'ok': True, 'data': {'accounts': accounts}}
+            return {'ok': True, 'data': {'accounts': accounts,
+                                         'unreadable': unreadable}}
         return self._call(run)
 
     def doubao_qr_login(self, visible: bool = False) -> dict:
@@ -8093,7 +8122,7 @@ class Bridge:
         return ''
 
     def nv_start_blueprint(self, novel_id, chapter_count=12, force=False,
-                           account_key: str = '') -> dict:
+                           account_key: str = '', auto_body: bool = True) -> dict:
         def run():
             deny = self._script_gate()
             if deny:
@@ -8103,8 +8132,10 @@ class Bridge:
                 return {'ok': False, 'msg': deny}
             r = self._novel.start_blueprint(int(novel_id or 0),
                                             int(chapter_count or 12),
-                                            bool(force), str(account_key or ''))
-            return dict(r, msg='大纲生成已入队, 在豆包里排队执行中')
+                                            bool(force), str(account_key or ''),
+                                            bool(auto_body))
+            return dict(r, msg='大纲生成已入队, 在豆包里排队执行中'
+                             + ('(完成后自动逐章写正文)' if auto_body else ''))
         return self._call(run)
 
     def nv_reparse_blueprint(self, novel_id) -> dict:
@@ -8739,11 +8770,59 @@ class Bridge:
                 int(aid or 0), bool(need)))
         return self._call(run)
 
+    def md_assets_lib_synced(self, pid) -> dict:
+        # 已同步进全局角色库的条数(界面显示用)
+        def run():
+            return self._script_exec(lambda: self._md.md_assets_lib_synced(int(pid or 0)))
+        return self._call(run)
+
+    def md_assets_manual(self, pid, items) -> dict:
+        # 手动归纳资产(客户自己报角色/场景/道具名字, 不调 AI、不扣算力)。
+        def run():
+            return self._script_exec(lambda: self._md.md_assets_manual(
+                int(pid or 0), list(items or [])))
+        return self._call(run)
+
+    def md_asset_img_one(self, pid, aid, engine: str = 'doubao') -> dict:
+        # 单条资产出图(资产卡片上的「生成」按钮)。
+        def run():
+            return self._script_exec(lambda: self._md.md_asset_img_one(
+                int(pid or 0), int(aid or 0), str(engine or 'doubao')))
+        return self._call(run)
+
+    def md_asset_delete(self, pid, aid) -> dict:
+        # 删除一条资产。
+        def run():
+            return self._script_exec(lambda: self._md.md_asset_delete(
+                int(pid or 0), int(aid or 0)))
+        return self._call(run)
+
     # ── Step2 固定15秒分镜 ──
     def md_storyboard_start(self, pid, mode: str = 'cloud', opts=None) -> dict:
         def run():
             return self._script_exec(lambda: self._md.md_storyboard_start(
                 int(pid or 0), str(mode or 'cloud'), self._md_opts(opts)))
+        return self._call(run)
+
+    def md_shot_prompt(self, pid, shot_id, engine_key: str = 'doubao') -> dict:
+        """单镜提示词预览(只读 · 不扣费): @图片N 对照表 + 未匹配/缺图警告。"""
+        def run():
+            return self._script_exec(lambda: self._md.md_shot_prompt(
+                int(pid or 0), int(shot_id or 0), str(engine_key or 'doubao')))
+        return self._call(run)
+
+    def md_shot_set_ignore_missing(self, shot_id, on: bool = True) -> dict:
+        """单镜「忽略缺失参考图」开关。"""
+        def run():
+            return self._script_exec(lambda: self._md.md_shot_set_ignore_missing(
+                int(shot_id or 0), bool(on)))
+        return self._call(run)
+
+    def md_shots_set_ignore_missing(self, pid, on: bool = True) -> dict:
+        """整片所有镜头统一设/取消「忽略缺失参考图」。"""
+        def run():
+            return self._script_exec(lambda: self._md.md_shots_set_ignore_missing(
+                int(pid or 0), bool(on)))
         return self._call(run)
 
     def md_storyboard_stop(self, pid) -> dict:

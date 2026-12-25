@@ -212,7 +212,8 @@ class NovelOrch:
 
     # ══════════ 大纲蓝图 ══════════
     def start_blueprint(self, novel_id: int, chapter_count: int = 12,
-                        force: bool = False, account_key: str = '') -> dict:
+                        force: bool = False, account_key: str = '',
+                        auto_body: bool = True) -> dict:
         nv = self.store.get_novel(novel_id)
         if not nv:
             raise ValueError('小说不存在')
@@ -222,6 +223,12 @@ class NovelOrch:
                    ('protagonist', 'worldview', 'conflict', 'title')):
             raise ValueError('请先填写小说设定(书名/主角/世界观/核心冲突至少一项)')
         count = max(2, min(int(chapter_count or 12), MAX_CHAPTERS))
+        # 2026-12-25(第五十六批): "大纲完成后自动把正文一个个生成好"开关落库 ——
+        #   客户只要点一次「生成大纲」, 正文也自动一章一章写出来(排队, 采完一个接一个)。
+        opts = self.store.options(novel_id)
+        opts['auto_body'] = 1 if auto_body else 0
+        opts['auto_body_acc'] = str(account_key or '')
+        self.store.update_novel(novel_id, options_json=opts)
         instruction = build_blueprint_instruction(nv, count)
         params = {'novel_id': novel_id, 'novel_role': 'blueprint',
                   'agent_continue': BLUEPRINT_RESUME_MAX,
@@ -253,6 +260,9 @@ class NovelOrch:
                 n = self.store.replace_chapters(nid, chapters)
                 self._log('小说 #%d 大纲完成: %d 章(正文保留续写)' % (nid, n))
                 self._emit(nid, 'blueprint_done', {'chapters': n})
+                # ★ 2026-12-25(第五十六批): 大纲出完自动接"逐章生成正文" ——
+                #   一个一个排队(采完一章接下一章), 失败即停, 客户全程有进度框看着。
+                self._auto_body(nid, str(task.get('account_key') or ''))
             else:
                 self.store.update_novel(
                     nid, blueprint=text[:MAX_BLUEPRINT_LEN], status='ready',
@@ -267,6 +277,25 @@ class NovelOrch:
         else:   # canceled → 回草稿可重生成
             self.store.update_novel(nid, status='draft', error='大纲生成已取消')
             self._emit(nid, 'updated')
+
+    def _auto_body(self, novel_id: int, account_key: str = ''):
+        """大纲完成 → 自动逐章生成正文(串行, 一章一章来; 失败即停)。
+
+        开关存在小说 options 里(auto_body), 客户在界面上可以随时关掉。
+        """
+        opts = self.store.options(novel_id)
+        if not opts.get('auto_body'):
+            return
+        acc = str(account_key or opts.get('auto_body_acc') or '')
+        try:
+            self.start_all_chapters(novel_id, acc)
+            self._log('小说 #%d 大纲完成, 自动开始逐章生成正文' % novel_id)
+            self._emit(novel_id, 'auto_body_started')
+        except ValueError as e:
+            # 没有待生成章节 / 已有章节在生成中 —— 不算错, 只是不用再起
+            self._log('小说 #%d 自动逐章正文未启动: %s' % (novel_id, e))
+        except Exception as e:  # noqa: BLE001 编排异常不外溢
+            self._log('小说 #%d 自动逐章正文启动失败: %s' % (novel_id, e))
 
     def reparse_blueprint(self, novel_id: int) -> dict:
         """用户手编蓝图后重新解析(不改状态, 只重建章节表)。"""

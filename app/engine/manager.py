@@ -259,6 +259,9 @@ class AccountWorker(threading.Thread):
         self._ext_names = ext_names     # 品牌配置的扩展白名单(None=全部内置扩展)
         self._account_count = account_count   # 本机账号总数(内存护栏按此收紧)
         self._scratch_ctx = None        # 常驻 scratch context(豆包首页 + 扫码登录复用)
+        # 2026-12-25(第五十六批): scratch 本次用的 profile 目录。登录窗口是"一次性"的:
+        #   每次「浏览器登录」换一个全新目录 → 用完即删, 天然无痕隔离(两个号不共用浏览器)。
+        self._scratch_profile = ''
         self._scratch_on_screen = False  # scratch 窗口是否在屏幕上(监控按钮状态)
         self._scratch_fullscreen = False  # scratch 窗口是否全屏(2026-10-29 问题3)
         self._on_screen = False         # 账号窗口是否在屏幕上
@@ -557,8 +560,12 @@ class AccountWorker(threading.Thread):
     # ── 常驻 scratch context(2026-10-27): 豆包首页常开 + 扫码登录复用 ──
     # 用户诉求: 没登录豆包时, 监控弹窗里也应该看到内置浏览器开着豆包页面;
     # 扫码登录复用同一 context → 重试秒开 + 扫码后同一页面落 cookie(检测不变)。
-    def ensure_scratch(self):
-        """确保常驻 scratch context 可用, 返回 (context, page)。只在属主线程执行。"""
+    def ensure_scratch(self, profile_tag: str = '_scratch'):
+        """确保常驻 scratch context 可用, 返回 (context, page)。只在属主线程执行。
+
+        profile_tag: profile 目录名。默认 '_scratch' 是常驻监控/扫码用的;
+        「浏览器登录」传一次性标签(每次新目录) → 登录完即删, 两个豆包号绝不共用浏览器。
+        """
         if self._scratch_ctx is not None:
             try:
                 self._scratch_ctx.pages[0].evaluate('1')
@@ -572,7 +579,8 @@ class AccountWorker(threading.Thread):
             self._pw = sync_playwright().start()
             self._chromium_exe = chromium_mod.ensure(log=self._log)
         ext_dirs = ext_mod.find_extensions(self._log)
-        profile = paths.profiles_dir('_scratch')
+        profile = paths.profiles_dir(str(profile_tag or '_scratch'))
+        self._scratch_profile = profile
         _clear_stale_singleton(profile)
         kwargs = {
             'user_data_dir': profile,
@@ -647,6 +655,16 @@ class AccountWorker(threading.Thread):
             r['fullscreen'] = target
         return r
 
+    def close_login_browser(self):
+        '''回收一次性登录浏览器(关窗口 + 删本次 profile), 顺带复位窗口状态。
+
+        2026-12-25(第五十六批): 「浏览器登录」成功/失败/超时都要走到这里 ——
+        只要登录窗口还在, 下一次点「浏览器登录」就可能复用上一个号的浏览器。
+        '''
+        self._close_scratch()
+        self._scratch_on_screen = False
+        self._scratch_fullscreen = False
+
     def close_scratch_idle(self) -> dict:
         """扫码收尾后自动回收 scratch 浏览器(2026-10-29: 用户反馈"登录开一个
         chrome、对话又开一个, 为什么这么多")。
@@ -702,13 +720,15 @@ class AccountWorker(threading.Thread):
         except Exception as e:  # noqa: BLE001
             self._log('关闭 scratch context 异常(忽略): %s' % e)
         self._scratch_ctx = None
+        prof = self._scratch_profile or paths.profiles_dir('_scratch')
+        self._scratch_profile = ''
         if keep_profile:
             # 自动回收路径(2026-10-29): 保留 profile = 保留 HTTP 磁盘缓存,
             # 下次扫码/打开浏览器复用缓存依然秒开; 残留 cookie 由扫码前的
             # deep_clean 统一清掉, 不影响"全新身份"。
             return
         try:
-            _rmtree(paths.profiles_dir('_scratch'))
+            _rmtree(prof)
         except Exception:  # noqa: BLE001
             pass
 
@@ -1025,6 +1045,20 @@ class AccountManager:
                       timeout=timeout)
         return {'key': key, 'name': record.get('name') or key}
 
+    def _close_account_context(self, key: str):
+        '''只关已存在 worker 的 context(没有 worker 就不新建线程)。'''
+        key = str(key or '')
+        if not key:
+            return
+        with self._lock:
+            w = self._workers.get(key)
+        if w is None:
+            return
+        try:
+            self.dispatch(key, lambda wk: wk._teardown_context(), timeout=30)
+        except Exception as e:  # noqa: BLE001 关不掉不拦后续流程
+            self._log('关闭账号 %s context 异常(忽略): %s' % (key, e))
+
     def close(self, key: str):
         try:
             self.dispatch(key, lambda w: w.teardown(), timeout=30)
@@ -1133,7 +1167,16 @@ class AccountManager:
             if w._pw is None:
                 w._pw = sync_playwright().start()
                 w._chromium_exe = chromium_mod.ensure(log=self._log)
-            context, page = w.ensure_scratch()
+            # ★ 2026-12-25(第五十六批, 用户原话"每次点击豆包浏览器应该是开启一个
+            #   无痕浏览器打开, 不然每次点击都是同一个浏览器, 导致登陆不了第二个账号"):
+            #   每次「浏览器登录」都开一个**全新的一次性 profile**(独立目录, 用完即删)
+            #   —— 等价于无痕窗口: 不带任何上一个号的 cookie / localStorage 身份。
+            #   老版复用共享的 '_scratch' profile: 第二个号打开的还是第一个号已登录的
+            #   浏览器, 豆包判定"已登录", 客户登不进第二个号(账号之间彻底串了)。
+            tag = '_login_%d' % int(time.time() * 1000)
+            w.close_login_browser()            # 关掉上一个登录窗口 + 删掉它的 profile
+            context, page = w.ensure_scratch(profile_tag=tag)
+            self._log('浏览器登录: 已开全新隔离浏览器(profile=%s, 全新身份)' % tag)
             pg = w.fresh_scratch_page()
             if pg is not None:
                 page = pg
@@ -1213,8 +1256,17 @@ class AccountManager:
                 time.sleep(2)
             raise RuntimeError('浏览器登录超时(%d 秒), 没检测到登录成功; '
                                '请确认在弹出的窗口里完成了登录' % int(timeout or 300))
-        return self.dispatch(LOGIN_WORKER, job,
-                             timeout=max(180, int(timeout or 300) + 120))
+        try:
+            return self.dispatch(LOGIN_WORKER, job,
+                                 timeout=max(180, int(timeout or 300) + 120))
+        finally:
+            # 失败/超时也必须回收: 登录窗口留着, 下次点「浏览器登录」还会复用它 →
+            # 第二个豆包号登不进去(本次要的就是"每次都是新浏览器")。
+            try:
+                self.dispatch(LOGIN_WORKER, lambda w: w.close_login_browser(),
+                              timeout=30)
+            except Exception as e:  # noqa: BLE001 回收失败不外溢
+                self._log('浏览器登录: 回收一次性浏览器异常(忽略): %s' % str(e)[:80])
 
     def show_login_browser(self, key: str) -> dict:
         """把浏览器登录时留下的那个 Chrome 叫回屏幕(豆包对话要用)。"""
@@ -1321,7 +1373,13 @@ class AccountManager:
                 w._pw = sync_playwright().start()
                 w._chromium_exe = chromium_mod.ensure(log=self._log)
             ext_dirs = ext_mod.find_extensions(self._log)
-            profile = paths.profiles_dir('_imp_tmp_%d' % (int(time.time()) % 100000))
+            # 一次性临时 profile(毫秒级唯一): 导入用的浏览器跟任何账号的浏览器无关,
+            # 导入完整个目录删掉, 不留任何上一个号的 cookie/localStorage。
+            profile = paths.profiles_dir('_imp_tmp_%d' % int(time.time() * 1000))
+            try:
+                _rmtree(profile)          # 上次残留先清干净
+            except Exception:  # noqa: BLE001
+                pass
             kwargs = {
                 'user_data_dir': profile,
                 'args': chromium_mod.launch_args(ext_dirs, visible=visible),
@@ -1341,6 +1399,14 @@ class AccountManager:
                                                fingerprint=fingerprint, name=name)
                 # 导入成功: 账号记录落盘 + 正式 profile 现开一个 context(临时 tmp 目录丢弃)
                 key = doubao_auth.save_account(rec)
+                # ★ 2026-12-25(第五十六批): 导入即重置该账号的浏览器身份 ——
+                #   关掉旧窗口 + 删掉旧 profile, 免得新 cookie 叠在旧身份上
+                #   (localStorage/IndexedDB 里的 device_id 残留会让豆包判"混装")。
+                self._close_account_context(key)
+                try:
+                    _rmtree(paths.profiles_dir(key))
+                except Exception as e:  # noqa: BLE001
+                    self._log('cookie 导入: 清旧 profile 异常(忽略): %s' % str(e)[:80])
                 self.open_account(rec, visible=visible)
                 return {'key': key, 'name': rec.get('name') or '',
                         'avatar': rec.get('avatar') or ''}

@@ -16,12 +16,12 @@ VSVersionInfo(
         StringFileInfo([
             StringTable('080404b0', [
                 StringStruct('CompanyName', 'doubaoClient'),
-                StringStruct('FileDescription', '豆包工作台'),
+                StringStruct('FileDescription', 'AI工作台'),
                 StringStruct('FileVersion', '1.0.0.0'),
                 StringStruct('InternalName', 'doubaoClient'),
                 StringStruct('LegalCopyright', 'Copyright (C) 2026'),
                 StringStruct('OriginalFilename', 'doubaoClient.exe'),
-                StringStruct('ProductName', '豆包工作台'),
+                StringStruct('ProductName', 'AI工作台'),
                 StringStruct('ProductVersion', '1.0.0'),
             ])
         ]),

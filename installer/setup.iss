@@ -111,6 +111,11 @@ Source: "shortcut_fix.ps1"; DestDir: "{tmp}"; Flags: dontcopy
 #if FileExists(APP_PAYLOAD + "\chromium\chromium-win64.zip")
 Source: "{#APP_PAYLOAD}\chromium\chromium-win64.zip"; DestDir: "{tmp}"; Flags: dontcopy
 #endif
+; 内置 WebView2 引导器(build_exe.py 从官方 fwlink 预下载 ~2MB 放进 payload) → 打进
+; 安装包, 安装期离线静默安装; payload 没有该文件(旧打包流程)时本行自动省略, 转联网下载兜底
+#if FileExists(APP_PAYLOAD + "\webview2\MicrosoftEdgeWebview2Setup.exe")
+Source: "{#APP_PAYLOAD}\webview2\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: dontcopy
+#endif
 
 [Icons]
 ; IconFilename 走 GetIconPath: 有品牌 logo 时快捷方式图标直接钉 {app}\brand.ico
@@ -131,7 +136,7 @@ const
   CHROMIUM_REV = '{#CHROMIUM_REV}';
   CHROMIUM_BUNDLED_ZIP = 'chromium-win64.zip';
   WEBVIEW2_REG_GUID = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
-  WEBVIEW2_URL = 'https://go.microsoft.com/fwlink/?linkid=2124701';
+  WEBVIEW2_URL = 'https://go.microsoft.com/fwlink/?linkid=2124703';
   // Chromium 一律内置离线解压(2026-10-22 定案): 安装期不允许任何联网下载路径。
   // 2026-11-06 兼容优化: 内置包缺失(旧主模板)或解压失败时不再弹红色错误弹窗卡人
   //  —— 先自动清理自家内核残留进程原地重试一次, 仍失败则温和提示后继续安装,
@@ -144,7 +149,7 @@ const
   // 品牌自检结论日志(2026-11-10): 安装器 Log() 仅 /LOG 可见, 终端机器出问题无证据;
   // 自检结论落 {app}\brand_selfcheck.log(全 ASCII 行), 卸载时随品牌产物一并补删
   BRAND_SELFCHECK_LOG = 'brand_selfcheck.log';
-  DEFAULT_APP_NAME = '豆包工作台';
+  DEFAULT_APP_NAME = 'AI工作台';
   // PascalScript 原生品牌解析兜底(2026-11-09): 真机 58.240.170.206 实测安全软件拦截
   // brand_reader.ps1(PowerShell 路径), 整条品牌链路静默死亡 → 客户端注册报
   // "安装包缺少代理信息"。本兜底不依赖任何外部进程, 纯 [Code] 完成 trailer 解析,
@@ -1549,30 +1554,69 @@ procedure EnsureWebView2;
 var
   RC: Integer;
   TmpExe: String;
+  HasBuiltIn, Installed: Boolean;
+  I: Integer;
 begin
   if WebView2Installed() then begin
     Log('WebView2 已安装, 跳过');
     Exit;
   end;
-  // 官方 Evergreen 引导器仅 ~2MB, 联网拉取后静默安装
   TmpExe := ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe');
-  if not TryDownloadOne(WEBVIEW2_URL, TmpExe) then begin
-    Log('WebView2 引导器下载失败');
-    if not WizardSilent then
-      MsgBox('WebView2 运行时自动下载失败。' #13#10 +
-             '如果安装后客户端无法打开, 请到以下地址手动安装后重试:' #13#10 +
-             'https://developer.microsoft.com/microsoft-edge/webview2/', mbError, MB_OK);
-    Exit;
+  // 引导器优先用安装包内置(离线必成, 不受网络/安全软件下载拦截影响);
+  // 旧主模板 payload 没有才联网下载官方 Evergreen 引导器(~2MB)兜底。
+  HasBuiltIn := True;
+  try
+    ExtractTemporaryFile('MicrosoftEdgeWebview2Setup.exe');
+  except
+    HasBuiltIn := False;
   end;
-  if not ExecHidden('"' + TmpExe + '"', '/silent /install', '', RC) then
-    RC := -1;
-  if RC <> 0 then
-    Log('WebView2 静默安装退出码: ' + IntToStr(RC));
-  if not WebView2Installed() then begin
-    Log('WebView2 安装后仍未检测到(可能需要重启)');
+  if HasBuiltIn then
+    Log('使用安装包内置 WebView2 引导器')
+  else begin
+    Log('安装包未内置 WebView2 引导器, 联网下载官方引导器兜底');
+    if not TryDownloadOne(WEBVIEW2_URL, TmpExe) then begin
+      Log('WebView2 引导器下载失败');
+      if not WizardSilent then
+        MsgBox('WebView2 运行时自动下载失败。' #13#10 +
+               '如果安装后客户端无法打开, 请到以下地址手动安装后重试:' #13#10 +
+               'https://developer.microsoft.com/microsoft-edge/webview2/', mbError, MB_OK);
+      Exit;
+    end;
+  end;
+  // 2026-12-21 白屏根治: Evergreen 引导器在部分系统上先退出、真实安装后台继续,
+  // 此前 ExecHidden 返回后立即查注册表 → 误报"安装未完成"。改为: 静默安装 +
+  // 装后轮询注册表等生效(90s); 未生效自动重跑一次引导器再轮询(60s)。
+  // 三重兜底(内置离线 + 轮询等生效 + 重跑)后仍缺失, 基本只剩真需重启的极端系统。
+  Installed := False;
+  ExecHidden('"' + TmpExe + '"', '/silent /install', '', RC);
+  Log('WebView2 静默安装第 1 次退出码: ' + IntToStr(RC));
+  for I := 1 to 45 do begin
+    if WebView2Installed() then begin
+      Installed := True;
+      break;
+    end;
+    Sleep(2000);
+  end;
+  if not Installed then begin
+    Log('90s 轮询未生效, 自动重跑引导器一次');
+    ExecHidden('"' + TmpExe + '"', '/silent /install', '', RC);
+    Log('WebView2 静默安装第 2 次退出码: ' + IntToStr(RC));
+    for I := 1 to 30 do begin
+      if WebView2Installed() then begin
+        Installed := True;
+        break;
+      end;
+      Sleep(2000);
+    end;
+  end;
+  if Installed then
+    Log('WebView2 安装完成(注册表轮询确认生效)')
+  else begin
+    Log('WebView2 轮询+重跑后仍未检测到(基本只剩需重启的极端系统)');
+    // 客户端首启还有 webview2.py 自动补装兜底, 提示保持温和、不阻断安装
     if not WizardSilent then
       MsgBox('WebView2 运行时安装未完成(可能需要重启系统生效)。' #13#10 +
-             '客户端若无法打开, 请重启电脑后再试。', mbError, MB_OK);
+             '客户端若无法打开, 请重启电脑后再试。', mbInformation, MB_OK);
   end;
 end;
 
@@ -1673,6 +1717,17 @@ begin
         BundledDone := ExtractChromiumZip(ZipPath, RC);
         if BundledDone then
           Log('重试解压成功(自动兼容修复生效)');
+      end;
+      // 2026-12-21: 被占用(RC=2)是"客户开着浏览器装新版"场景的常态, 单次重试
+      // 碰运气不够 —— 两次重试间把自家内核残留进程清杀 + 缓 2s 让文件锁释放,
+      // 配合 chromium_setup.ps1 的"占用目录改名挪走"兜底, 把 RC=2 消化在安装期内。
+      if (not BundledDone) and (RC = 2) then begin
+        Log('重试后仍报被占用(退出码 2), 二次清杀进程+缓释后再试');
+        KillOurChromium;
+        Sleep(2000);
+        BundledDone := ExtractChromiumZip(ZipPath, RC);
+        if BundledDone then
+          Log('二次重试解压成功(占用兜底生效)');
       end;
       if BundledDone then
         Page.SetProgress(1, 1)

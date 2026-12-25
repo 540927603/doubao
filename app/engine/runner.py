@@ -109,6 +109,27 @@ FORCE_REPLY_TEXT = '你直接生成'
 CONTINUE_TEXT = ('继续，接着上文直接往下写，不要重复已经写过的内容，'
                  '不要总结，不要询问，直接输出后续正文。')
 
+
+# 2026-12-25(第五十七批): 期望 JSON 的任务(md_assets_chat / md_sb_chat)用它判
+# 「豆包这条回复的 JSON 到底完整没有」:
+#   complete = JSON 已闭合(直接收工, 绝不再发「继续」)
+#   partial = 被截断(可以续写让它把 JSON 补完)
+#   none    = 压根没出 JSON(模型跑偏, 续写只会写出正文, 必须停)
+def json_out_state(text: str) -> str:
+    s = str(text or '').strip()
+    if not s:
+        return 'none'
+    i = s.find('{')
+    if i < 0:
+        return 'none'
+    try:
+        obj, _ = json.JSONDecoder().raw_decode(s[i:])
+        if isinstance(obj, (dict, list)):
+            return 'complete'
+    except Exception:  # noqa: BLE001
+        pass
+    return 'partial'
+
 # 运行参数(P0-4 远程热修点): 服务器 /api/app/config 下发 timeouts/reject_retries
 # → bridge 调 apply_config() 热改这里, 引擎各处一律读 RUN_CFG, 不再读上面的旧常量
 RUN_CFG = {
@@ -2525,7 +2546,21 @@ class Runner:
                             # 任务不带该参数 → 行为与原来完全一致。短回复(<100 字, 多为
                             # 反问/确认)不烧续写轮次, 直接完成交上层处理。
                             cont_left = int(params.get('agent_continue') or 0)
+                            # 2026-12-25(第五十七批, 用户实测 1.0.368): 期望 JSON 的任务
+                            #   已经拿到完整 JSON 就直接收工, 绝不再发「继续」——
+                            #   豆包会把「继续」理解成"接着写正文", 于是把 JSON 污染成剧本
+                            #   正文, 界面还一直卡在"归纳中"(实测连发 3 次)。
                             if cont_left > 0 and len(last_text) >= 100:
+                                if params.get('expect_json'):
+                                    _jstate = json_out_state(
+                                        '\n\n'.join(acc_segments + [last_text]))
+                                    if _jstate != 'partial':
+                                        _full = ('\n\n'.join(acc_segments + [last_text])
+                                                 if acc_segments else last_text)
+                                        log_fn('poll#d 期望JSON: 已是 %s, 不再续写'
+                                               % (poll_no, _jstate))
+                                        return {'ok': True, 'type': 'chat',
+                                                'text': _full, 'lastText': _full}
                                 cont_rounds += 1
                                 params['agent_continue'] = cont_left - 1
                                 acc_segments.append(last_text)

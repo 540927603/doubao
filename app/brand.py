@@ -110,13 +110,48 @@ def read_brand(exe: str = '', sidecar: str = '') -> dict:
     return side or tail
 
 
+def heal_fetch(api_base: str, current_version: str, device_id: str = '') -> dict:
+    """品牌丢失自愈(2026-12-21): 向服务端 /app/brand 拉取本机归属代理的品牌。
+
+    服务端解析顺序: 代理码 → 设备→代理映射(公告/配置/升级接口曾带 agent_code 登记)。
+    返回与 brand.json 同构的 trailer dict; 失败/无效返回 {}(不阻断启动)。
+    """
+    try:
+        import requests
+        base = (api_base or '').rstrip('/')
+        if not base:
+            return {}
+        headers = {'Content-Type': 'application/json'}
+        if device_id:
+            headers['X-Device-Id'] = device_id
+        resp = requests.post(base + '/app/brand',
+                             json={'version': current_version or ''},
+                             headers=headers, timeout=8)
+        body = resp.json()
+        if int(body.get('code', -1)) != 0:
+            _log('品牌自愈被拒: %s' % body.get('msg'), level='warning')
+            return {}
+        data = body.get('data') or {}
+        b = data.get('brand')
+        if not isinstance(b, dict) or not (b.get('agent_code') and b.get('version')):
+            _log('品牌自愈响应缺 brand/agent_code', level='warning')
+            return {}
+        _log('品牌自愈成功: agent=%s app=%s ver=%s (build %s)'
+             % (b.get('agent_code'), b.get('app_name'), b.get('version'),
+                data.get('build_id')))
+        return b
+    except Exception as e:
+        _log('品牌自愈请求异常: %s: %s' % (type(e).__name__, e), level='warning')
+        return {}
+
+
 def normalize(brand: dict, dev_api_base: str = '') -> dict:
     """补齐缺省字段, 裸模板(无 trailer)回退开发默认值。"""
     bundled = brand.get('bundled') or {}
     return {
         'agent_code': brand.get('agent_code', ''),
         'agent_id': int(brand.get('agent_id', 0) or 0),
-        'app_name': brand.get('app_name') or '豆包工作台',
+        'app_name': brand.get('app_name') or 'AI工作台',
         'version': brand.get('version') or 'dev',
         'api_base': brand.get('api_base') or dev_api_base,
         # 站点对外地址(2026-11-27 画布图片裂开修复): normalize 白名单原来漏了它,

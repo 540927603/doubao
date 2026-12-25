@@ -172,7 +172,42 @@ def main():
     # 安装器释放的品牌 json 与 exe 同级; 便携模式(无安装器)才回退读 exe 尾部 trailer
     raw = brand_mod.read_brand(exe)
     brand = brand_mod.normalize(raw, dev_api_base=DEV_API_BASE)
+
+    # ── 品牌自愈(2026-12-21): 安装期品牌双通道全丢的机器(v开发版)首启自修 ──
+    # 服务端按 设备号→代理映射 反查归属代理, 下发该代理最新产物的品牌, 内存级
+    # 换品牌 —— 窗口标题/UI 名称/版本号/logo/主题/升级路由全部恢复, 无需重装。
+    # 仅打包产物启用(裸跑开发态保持 dev 品牌); 失败静默走原品牌, 不阻断启动。
+    if getattr(sys, 'frozen', False) and (not brand.get('agent_code')
+                                          or brand.get('version') == 'dev'):
+        try:
+            from app import machine
+            healed = brand_mod.heal_fetch(brand.get('api_base') or DEV_API_BASE,
+                                          brand.get('version') or 'dev',
+                                          machine.device_id())
+            if healed:
+                brand = brand_mod.normalize(healed, dev_api_base=DEV_API_BASE)
+        except Exception as e:  # noqa: BLE001 自愈异常绝不挡启动
+            from app import logcenter
+            logcenter.log_fn('brand')('品牌自愈异常: %s: %s' % (type(e).__name__, e),
+                                      level='warning')
+
     bridge = Bridge(brand, dev_api_base=DEV_API_BASE)
+
+    # ── WebView2 运行时自检 + 自动补装(2026-12-21 P0 白屏根治) ──
+    # 必须在 webview.start() 之前完成: pywebview 5.4 在 start() 时按注册表选后端,
+    # WebView2 缺失会静默回退 mshtml(IE), Vue3 直接白屏。安装器已在安装期装 WebView2,
+    # 这里只兜极少数安装期未装上的机器(装好即秒过, 不弹窗不等待)。
+    try:
+        from app.webview2 import ensure_runtime, runtime_present
+        if not runtime_present():
+            if not ensure_runtime():
+                return  # 补装失败已弹明确指引, 直接退出, 绝不让用户看到白屏
+    except Exception:  # noqa: BLE001 自检环节自身异常不阻断正常启动
+        try:
+            from app import logcenter
+            logcenter.log_fn('webview2')('首启自检守卫异常, 放行启动', level='warning')
+        except Exception:
+            pass
 
     import webview
     # 问题2(2026-10-27 用户实测 1.0.22): 1280x820 在小屏笔记本上超过屏幕高度,
@@ -197,7 +232,7 @@ def main():
     theme = 'light' if brand.get('theme') != 'dark' else 'dark'
     ui_url = 'file://' + ui_dir().replace('\\', '/') + '/index.html#theme=' + theme
     window = webview.create_window(
-        brand.get('app_name') or '豆包工作台',
+        brand.get('app_name') or 'AI工作台',
         url=ui_url,
         js_api=bridge,
         width=win_w, height=win_h, min_size=(960, 620),

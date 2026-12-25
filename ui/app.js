@@ -87,11 +87,9 @@ const NAV_LABELS = {
   bv: '豆包批量视频',
   subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', drama: '短剧二创',
   remake: '爆品复刻', vrev: '视频反推剧本', svparse: '短视频解析', canvas: '分镜画布',
-  // 2026-12-23(第四十一批): 与服务端 Clientcfg::NAV_TREE 同步 ——
-  //   按"做一部剧"的顺序编号, 客户一眼知道先点哪个(① 一部剧总控台 = 唯一起点)
-  sb: '③ 单集工作台',
-  sb_series: '① 一部剧总控台',
-  manga: '② 写小说/剧本', manga_lib: '④ 角色场景道具',
+  // 2026-12-25(第五十六批): 「短剧/漫剧制作」组解散 —— 只留一级项「写小说/剧本」。
+  //   ①一部剧总控台 / ③单集工作台 / ④角色场景道具 暂时下线(页面代码保留, 要上架放回 nav 即可)。
+  manga: '写小说/剧本',
   // 2026-12-25(第五十批): 漫剧工作台从「短剧/漫剧制作」里**完全拆出**, 提为独立顶级菜单
   //   「短剧/漫剧工作台」(用户原话: "漫剧工作台 这个单独一个菜单自己做吧, 别混入现在的
   //   短剧/漫剧制作了")。页面 key = workbench, 第一屏 = 项目总览(先建短剧/漫剧)。
@@ -111,8 +109,6 @@ const NAV_LABELS = {
   ai_db_guest: '视频专区-豆包',
   grp_create: '豆包创作专区', grp_tools: '视频工具',
   grp_asset: '素材灵感', grp_ai: 'AI 应用', grp_dsd: '带货/探店短剧',
-  // 2026-12-22(第十批 菜单归拢): 「短剧/漫剧制作」分组标题(组内: 短剧/漫剧 / 剧本分镜 / 剧本资产库)
-  grp_drama: '短剧/漫剧制作',
   // 2026-12-04(飞书账号): fsg 菜单并入豆包账号下并改名后登记内置名 ——
   // 页头顶栏标题不再为空, 代理后台 nav_labels 也可按 key 改名
   grp_fsg: '飞书账号',
@@ -474,26 +470,12 @@ const app = createApp({
         // 客户在 EXE 本机登录自己的 RH国内/RH国际/爱思/Vidu 账号 → 凭据回传服务器 →
         // 总后台「Rb工作流」按代理商分页查看。平台各自独立二级页, 与原版平台页签一致。
         rbNavGroup(),
-        // 2026-12-22(第十批 菜单归拢): 「短剧/漫剧」这条主线原来被拆到三个地方 ——
-        //   「短剧/漫剧制作」「剧本资产库」是两个一级独立项, 「剧本分镜」却藏在「分镜工作台」组里,
-        //   客户做一部短剧要在菜单里来回翻, 不知道该点哪个。
-        // 现在合成一个组, 三个入口按做的先后排: 短剧/漫剧(写剧本) → 剧本分镜(拆镜出片) → 剧本资产库(复用素材)。
-        // key 一律不动(manga / sb / manga_lib) —— 代理后台已改过的菜单名、显示隐藏设置继续有效。
-        { key: 'grp_drama', ico: 'book', label: '短剧/漫剧制作', solo: true, children: [
-          // 2026-12-23(第四十一批): 组内改成"做一部剧"的一条线, 按流程编号排序。
-          //   客户反馈"短剧/漫剧 UI 和流程还是乱"(第八/十一/十二/十五批整过四轮仍乱)。
-          //   根因是信息架构不是皮层: 四个平级入口看不出先后, 而唯一能出
-          //   「整剧成片 / 导出交付包」的总控台(sb_series)藏在第二个位, 名字像数据库工具。
-          //   现在一眼看出顺序: ① 一部剧总控台 → ② 写小说/剧本 → ③ 单集工作台 → ④ 角色场景道具
-          //   (label 必须与 NAV_LABELS 同步, 两处都改, 否则首屏和远程配置后显示两个名字)
-          { key: 'sb_series', ico: 'layers', label: '① 一部剧总控台' },
-          // 2026-11-19(旗舰独立位): 小说创作 → 漫剧分镜 → 逐镜豆包视频(JingpinAI 3.3.0 同源移植)
-          { key: 'manga', ico: 'book', label: '② 写小说/剧本' },
-          // 2026-11-18(剧本分镜工作台): 剧本文案 → AI 分镜 → 资产库@引用 → 逐镜豆包视频 → 剪映草稿直写
-          { key: 'sb', ico: 'grid', label: '③ 单集工作台' },
-          // 2026-12-11(资产库): 跨作品复用的角色/场景/道具(与短剧/漫剧页共用同一页的子页签)
-          { key: 'manga_lib', ico: 'folder', label: '④ 角色场景道具' },
-        ]},
+        // 2026-12-25(第五十六批, 用户原话"现在的短剧/漫剧制作 改成一级菜单吧, 就留
+        //   写小说/剧本就可以了, 其它菜单都先隐藏不要了"):
+        //   「短剧/漫剧制作」组解散 —— 侧栏只留一个一级项「写小说/剧本」。
+        //   原组里的 ①一部剧总控台 / ③单集工作台 / ④角色场景道具 暂时下线
+        //   (页面代码全部保留, 以后要上架把行放回 nav 即可)。
+        { key: 'manga', ico: 'book', label: '写小说/剧本' },
         // 2026-12-25(第五十批): 漫剧工作台从「短剧/漫剧制作」组里完全拆出, 提为独立顶级菜单
         //   「短剧/漫剧工作台」—— 用户原话: "别混入现在的短剧/漫剧制作了"。
         //   页面 key = workbench; 第一屏 = 项目总览(先建短剧/漫剧 → 资产图 → 分镜 →
@@ -609,9 +591,9 @@ const app = createApp({
         histLoading: false,
         err: '',
       },
-      pageNames: { vrev: '视频反推剧本', home: '工作台', accs: '豆包账号', novel_dl: '小说内容下载', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: '云端Minimax-H3', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: 'H3 视频专区', ai_xcdh_img: 'H3 图片专区', grp_xcdh: '云端无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', sb: '③ 单集工作台', sb_series: '① 一部剧总控台', manga: '② 写小说/剧本', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB 工作流专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片',
-                       drama: '短剧二创', manga_lib: '④ 角色场景道具', workbench: '短剧/漫剧工作台',
-                       grp_drama: '短剧/漫剧制作', grp_dsd: '带货/探店短剧',
+      pageNames: { vrev: '视频反推剧本', home: '工作台', accs: '豆包账号', novel_dl: '小说内容下载', chat: '豆包对话', image: '豆包图片', video: '豆包视频', bv: '豆包批量视频', ai_image: 'AI绘图', ai_dh: 'AI数字人', ai_music: 'AI音乐', ai_h3: '云端Minimax-H3', ai_h3s: '云端Seedance 2.0 fast', ai_h3s25: '云端Seedance 2.5', ai_h3s26: '云端Seedance 2.6', ai_happywan: '云端HappyWan', ai_pixverse: '云端PixVerse V7', ai_xcdh: 'H3 视频专区', ai_xcdh_img: 'H3 图片专区', grp_xcdh: '云端无限量专区', ai_agnes: '视频专区-排队多', ai_db_guest: '视频专区-豆包', remake: '爆品复刻', svparse: '短视频解析', canvas: '分镜画布', manga: '写小说/剧本', dsd: '带货短剧', tds: '探店短剧', vtpl: '视频模板', merge: '视频拼接', profile: '个人中心', novel: '小说智能体', legal: '法务智能体', copywriter: '文案智能体', subtitle: '智能字幕', slice: '视频切片', tools: '视频工具箱', grp_fsg: '飞书账号', fsg_dashboard: '工作台', fsg_accounts: '账号管理', fsg_generate: '视频生成', fsg_generate_image: '图片生成', fsg_tasks: '任务列表', fsg_chat: '豆包对话', fsg_storyboard: '故事工坊', fsg_canvas: '无限画布', fsg_script_chat: '剧本拆分镜', fsg_proxy: '代理池', fsg_rescue: '救援配置', fsg_transcript: '文案提取', fsg_license: '授权', fsg_settings: '设置', fsg_batch: '批量队列', fsg_voice: '配音与口型', fsg_library: '素材库/任务库', fsg_office: '办公(飞书)投递', fsg_tutorial: '使用教程', grp_rb: 'RB 工作流专区', rb_cn: 'RB国内版账号', rb_video: 'RB任务-视频', rb_image: 'RB任务-图片', rb_intl: 'RB国际版账号', rb_intl_video: 'RB国际版-视频', rb_intl_image: 'RB国际版-图片',
+                       drama: '短剧二创', workbench: '短剧/漫剧工作台',
+                       grp_dsd: '带货/探店短剧',
                        grp_create: '豆包创作专区', grp_tools: '视频工具',
                        grp_asset: '素材灵感', grp_ai: 'AI 应用' },
       // 初始值先占位: get_brand 回来前 cvImgSrc() 拿不到域名会返回裸相对路径(裂图)
@@ -858,6 +840,9 @@ const app = createApp({
         planCount: 12,           // 生成大纲的规划章数
         accKey: '',              // 发起豆包任务用的豆包号(空=调度器自动分配)
         nvBusy: false,           // 生成大纲/批量逐章按钮忙碌锁
+        // 2026-12-25(第五十六批): 大纲写完后自动逐章写正文(默认开) + 进度遮罩
+        autoBody: true,
+        genHide: false,
         // ── 漫剧作品 ──
         works: [], worksLoading: false,
         mkDlg: false, mkSaving: false,
@@ -890,6 +875,16 @@ const app = createApp({
       // 全走 md_* 桥接口: md_event 推送 + 3s 轮询兜底; 不动四层 nav 键集合。
       md: {
         tab: 'list',            // list=项目列表 | ws=项目工作台
+        step: 1,               // 2026-12-25(第五十五批): 工作台分步 Tab(1资产 2分镜 3出片 4拼接)
+        page: 1,               // 项目列表分页
+        lock: { open: false, title: '', tip: '' },   // 全局 loading 遮罩(归纳/出图在后台队列跑)
+        db: { checked: false, ok: true, count: 0 }, // 豆包号绑定状态(发起前查)
+        dbDlg: false,          // 没绑豆包号时的提示弹窗
+        manualDlg: false, manualBusy: false,
+        manualForm: { role: '', scene: '', prop: '' },
+        thumbs: {},            // 本地图片路径 → dataURL(资产缩略图)
+        libSynced: 0,          // 已同步进全局角色库的条数
+        _assetCnt: -1,         // 资产条数(变了才去问一次同步条数)
         loading: false,
         createKind: 'manga',    // drama=新建短剧 | manga=新建漫剧(决定画风默认值)
         libSyncing: false,      // 同步到角色场景道具库进行中
@@ -899,8 +894,13 @@ const app = createApp({
         createMode: 'novel',    // novel=从小说 / text=粘贴剧本 / file=剧本文件
         createForm: { title: '', novel_id: 0, style_key: 'real', ratio: '9:16', text: '' },
         createScriptPath: '',
-        assetMode: 'cloud',     // ① 资产归纳: cloud=服务端 / doubao=本机豆包会话
-        assetImgEng: 'cloud',   // ① 参考图: cloud=AI绘图 / doubao=豆包图片
+        assetMode: 'doubao',    // ① 资产归纳(第五十五批): 默认豆包会话(客户原话"默认豆包会话吧")
+        assetImgEng: 'doubao',  // ① 参考图(第五十五批): 默认豆包图片
+        // 2026-12-25(第五十六批): 豆包会话用哪个豆包号(空=自动挑空闲的号)
+        accKey: '',
+        // 2026-12-25(第五十七批): 单镜提示词预览弹窗(@图片N 对照表 + 未匹配/缺图警告)
+        shotDlg: { open: false, loading: false, data: null, shot: null },
+        _nameSet: null, _nsFor: null,   // 资产名索引缓存(按 detail 失效)
         sbMode: 'cloud',        // ② 分镜: cloud=服务端 / doubao=本机豆包会话
         engKey: '',             // ③ 选中引擎 key
         precheck: null, prechecking: false,
@@ -13958,6 +13958,8 @@ const app = createApp({
     function mnEnter() {
       // 2026-12-22(第十四批): 原来每次进页都拉 5 个接口(作品/资产库这两个页签的内容
       //   点到才用得到), 来回切页就白拉一遍 → 改成按当前页签按需拉。
+      // 2026-12-25(第五十六批): 写小说/剧本 页只保留「写小说/剧本」一个页签
+      state.manga.tab = 'novel';
       loadAccounts(); mnNovels(); mnLoadPresets();
       if (state.manga.tab === 'works') mnWorks();
       else if (state.manga.tab === 'lib') mnLibEnter();
@@ -14035,6 +14037,9 @@ const app = createApp({
       state.manga.chapters = (r.data && r.data.chapters) || [];
       state.manga.stats = (r.data && r.data.stats) || null;
       state.manga.options = (r.data && r.data.options) || {};
+      const _bp = state.manga.proj && state.manga.proj.status === 'blueprinting';
+      const _run = (state.manga.chapters || []).some(c => c.status === 'generating');
+      if (!_bp && !_run) state.manga.genHide = false;
     }
     function mnDel(n) {
       askConfirm({ title: '删除小说', danger: true, okText: '删除',
@@ -14053,7 +14058,8 @@ const app = createApp({
       if (!mg.id || !mg.proj) return;
       if (!mnAccGate()) return;
       mg.nvBusy = true;
-      const r = await callApi('nv_start_blueprint', mg.id, Number(mg.planCount) || 12, true, mnAccKey());
+      const r = await callApi('nv_start_blueprint', mg.id, Number(mg.planCount) || 12,
+                              true, mnAccKey(), !!mg.autoBody);
       mg.nvBusy = false;
       if (!r.ok) return toast(r.msg || '生成大纲失败', 'error');
       toast('大纲生成已入队, 在豆包里排队执行中', 'success');
@@ -14146,6 +14152,35 @@ const app = createApp({
       return true;
     }
     function mnAccKey() { return state.manga.accKey || ''; }
+    // ── 写小说: 生成进度(2026-12-25 第五十六批) ──
+    //   大纲 → 逐章正文 都在后台队列里跑, 客户点完看不到"在运行中",
+    //   以为没点上又点一次(再点一次 = 多烧一份豆包额度)。这里盖一个整窗遮罩,
+    //   实时显示"第几章 / 共几章", 并给"停止"按钮。
+    function mnGenInfo() {
+      const mg = state.manga;
+      const proj = mg.proj || {};
+      const chs = mg.chapters || [];
+      const total = chs.length;
+      let done = 0;
+      const running = [];
+      for (const c of chs) {
+        if (c.status === 'done') done++;
+        else if (c.status === 'generating') running.push(c);
+      }
+      const bp = proj.status === 'blueprinting';
+      const active = (bp || running.length > 0) && !mg.genHide;
+      let title = '正在生成大纲…';
+      let tip = 'AI 正在写全书分章大纲, 写完自动开始逐章写正文';
+      if (!bp && running.length) {
+        title = '正在写第 ' + (running[0].no || (done + 1)) + ' 章正文…';
+        tip = '已完成 ' + done + ' / ' + total + ' 章 · 写完这一章自动接下一章';
+      } else if (!bp && !running.length && total) {
+        title = '正在排队写正文…';
+        tip = '已完成 ' + done + ' / ' + total + ' 章';
+      }
+      return { active: active, title: title, tip: tip, done: done, total: total };
+    }
+    function mnGenHide() { state.manga.genHide = true; }
     // 2026-12-22(第十三批): 生成正文会真排一个豆包任务, 原来无在途锁 → 双击排两次。
     async function mnChGen(c) {
       if (!mnAccGate()) return;
@@ -14219,65 +14254,47 @@ const app = createApp({
       mg.mkDlg = true;
     }
     async function mnMkSave() {
-      // ⚠ 2026-12-20 复查修一个致命 bug: 原来这里直接用 state.manga.mkForm, 函数里
-      //   根本没有 mg 这个变量 → 走到下面 mg.nextDlg = {...} 就抛 ReferenceError,
-      //   结果: 作品建好了、页面也跳过去了, 但「下一步: 正文怎么变成分镜」那张卡
-      //   **永远弹不出来** —— 客户被扔进陌生工作台, 正是"看不懂"的根因。
       const mg = state.manga;
       const f = mg.mkForm;
       const nid = Number(f.novel_id) || 0;
-      if (!nid) return toast('请选择要转漫剧的小说', 'warn');
+      if (!nid) return toast('请选择要转成项目的小说', 'warn');
+      const _nv = (mg.novels || []).find(n => Number(n.id) === nid)
+                || (mg._mkNovel && Number(mg._mkNovel.id) === nid ? mg._mkNovel : null);
+      const title = (f.title || '').trim()
+                 || (((_nv && _nv.title) || '未命名') + ' · 漫剧');
       state.manga.mkSaving = true;
-      const r = await callApi('nv_to_storyboard', nid, null,
-                              (f.title || '').trim(), f.preset_key || '',
-                              f.style_custom || '');
+      // 2026-12-25(第五十六批): 「一键转漫剧」现在转成**短剧/漫剧工作台**的项目 ——
+      //   工作台才是现在的主线(归纳全剧资产 → 拆分镜 → 逐镜出视频 → 拼接成片),
+      //   而「③ 单集工作台」已随「短剧/漫剧制作」组一起下线。
+      //   项目绑定这本小说(source_novel_id) → 第①步归纳资产时用的就是**全部章节正文**。
+      const r = await callApi('md_project_create', title, '', nid,
+                              f.preset_key || 'real', f.style_custom || '', '9:16');
       state.manga.mkSaving = false;
-      if (!r.ok) return toast(r.msg || '转漫剧失败', 'error');
+      if (!r.ok) return toast(r.msg || '创建失败', 'error');
       state.manga.mkDlg = false;
-      toast('漫剧作品已创建, 正在进入单集工作台…', 'success');
-      // 2026-12-20(客户反馈「漫剧制作看不懂」): 转完别只弹一句 toast 就把人扔进
-      // 另一个菜单, 弹一张"下一步"卡 —— 明确告诉他正文已经带过去了,
-      // 免费怎么拆成分镜 / 哪条要扣算力。
-      mnWorks();
-      const pid = (r.data && r.data.project_id) || 0;
+      const pid = (r.data && r.data.pid) || 0;
+      toast('项目已创建, 正在进入短剧/漫剧工作台…', 'success');
       if (pid) {
-        goPage('sb');
-        // 2026-12-22(第十一批): 跨页接力 —— 告诉客户正文已经带过去了, 下一步干什么
-        setHandoff('manga', '短剧 / 漫剧制作',
-                   '正文已经转成分镜作品《' + ((f.title || '').trim() || '未命名') + '》',
-                   '下一步: 把正文拆分镜(免费拆镜零扣费)', '免费拆镜',
-                   function () { if (state.sb.proj) sbSplitOpen(); else toast('作品还在加载, 稍等一下再拆镜', 'info'); });
-        sbOpen(pid);
-        // 作品名兜底用**下拉里选的那本小说**的书名(不是当前打开的那本, 否则选别的书会显示错)
-        const _nv = (mg.novels || []).find(n => Number(n.id) === nid)
-                  || (mg._mkNovel && Number(mg._mkNovel.id) === nid ? mg._mkNovel : null);
-        mg.nextDlg = { show: true, pid: pid,
-                       title: (f.title || '').trim() || (_nv && _nv.title) || (mg.proj && mg.proj.title) || '',
-                       chapters: (r.data && r.data.chapters) || 0,
-                       truncated: !!(r.data && r.data.truncated) };
+        goPage('workbench');
+        await mdOverview();
+        mdOpen(pid);
+        setHandoff('manga', '写小说 / 剧本',
+                   '正文已经带进工作台项目《' + title + '》',
+                   '下一步: 归纳全剧资产(读的是全部章节正文)', '去归纳资产',
+                   function () { state.md.step = 1; });
+        mg.nextDlg = { show: true, pid: pid, title: title,
+                       chapters: (r.data && r.data.chapters) || 0, truncated: false };
       }
     }
     // ── 转漫剧后的「下一步」(2026-12-20) ──
     // 客户原话: "我本来就有剧本正文了, 不用 AI 分镜/一键成片, 怎么免费把正文变成分镜?"
     // 答案: 「按标点拆镜」是纯前端正则切句, 零调用零扣费 —— 这里直接把入口递过去。
-    async function mnNextSplit() {
-      const pid = state.manga.nextDlg.pid;
+    // 2026-12-25(第五十六批): 转完的去向改成「工作台第①步: 归纳全剧资产」 ——
+    //   旧的去向是「③ 单集工作台」(已下线), 客户会被扔进一个侧栏里没有的页面。
+    async function mnNextAssets() {
       state.manga.nextDlg.show = false;
-      if (!pid) return;
-      goPage('sb');
-      await sbOpen(pid);          // sbOpen 里已 await sbLoadDetail(正文/分镜都到齐)
-      // 2026-12-22(第十一批): 跨页接力 —— 落地页顶部说清"你从哪来、已经做了什么"
-      setHandoff('manga', '短剧 / 漫剧制作', '正文已经带进这个作品', '已打开「免费拆镜」窗口 —— 拆完就能逐镜出片', '', null);
-      sbSplitOpen();
-    }
-    async function mnNextAi() {
-      const pid = state.manga.nextDlg.pid;
-      state.manga.nextDlg.show = false;
-      if (!pid) return;
-      goPage('sb');
-      await sbOpen(pid);
-      setHandoff('manga', '短剧 / 漫剧制作', '正文已经带进这个作品', '已打开「AI 分镜」窗口 —— 更准, 扣 1 次算力', '', null);
-      sbAiOpen('generate');
+      goPage('workbench');
+      state.md.step = 1;
     }
     function mnNextClose() { state.manga.nextDlg.show = false; }
     // ═══ 漫剧流程步骤条(2026-12-20 客户第二次反馈「流程还是看不懂」) ═══
@@ -14801,6 +14818,7 @@ const app = createApp({
       const md = state.md;
       if (!md.engines.length) mdOverview();
       if (!(state.manga.novels || []).length && !state.manga.nvLoading) mnNovels();
+      mdDbCheck();                      // 豆包号有没有绑 —— 横幅提前提示
       if (md.tab === 'ws' && md.pid) mdDetail(true);
     }
     async function mdOverview() {
@@ -14811,11 +14829,13 @@ const app = createApp({
         state.md.projects = (r.data && r.data.projects) || [];
         state.md.engines = (r.data && r.data.engines) || [];
         if (!state.md.engKey && state.md.engines.length) state.md.engKey = state.md.engines[0].key;
+        if (state.md.page > mdPages()) state.md.page = mdPages();   // 删项目后页码越界回收
       } else if (r.msg) toast(r.msg, 'error');
     }
     async function mdOpen(pid) {
       state.md.pid = Number(pid) || 0;
       state.md.tab = 'ws';
+      state.md.step = 1;        // 每次打开都从第①步(资产归纳)开始
       state.md.detail = null;
       state.md.precheck = null;
       state.md.planName = '';
@@ -14944,8 +14964,23 @@ const app = createApp({
         return;
       }
       if (r.data) state.md.detail = r.data;
+      // 详情带回 running → 顺手更新列表里的运行态(步骤条/状态条才能实时显示"进行中")
+      const run = (r.data && r.data.running) || null;
+      if (run) {
+        const pr = (state.md.projects || []).find(x => Number(x.id) === Number(state.md.pid));
+        if (pr) pr.running = run;
+      }
       // 引擎在列表页没加载出来时(直达详情)补一次
       if (!state.md.engines.length) mdOverview();
+      // 资产缩略图(本地图 → dataURL)
+      mdLoadThumbs();
+      // 已同步进全局角色库的条数(资产条数变了才去问, 不每秒轮询)
+      const cnt = ((state.md.detail || {}).assets || []).length;
+      if (state.md._assetCnt !== cnt) {
+        state.md._assetCnt = cnt;
+        const lr = await callApi('md_assets_lib_synced', state.md.pid);
+        state.md.libSynced = (lr.ok && lr.data && Number(lr.data.synced)) || 0;
+      }
     }
     async function mdTick() {
       const md = state.md;
@@ -14964,12 +14999,26 @@ const app = createApp({
         return;
       }
       const k = String(p.kind || '');
-      if (k === 'assets_done') toast('第①步 全剧资产归纳完成', 'success');
-      else if (k === 'assets_stopped') toast('资产归纳已停止', 'info');
-      else if (k === 'assets_error') toast('资产归纳失败: ' + (p.msg || '未知原因'), 'error');
-      else if (k === 'asset_img_done_all') toast('第①步 参考图已全部生成', 'success');
-      else if (k === 'asset_img_stopped') toast('参考图生成已停止', 'info');
-      else if (k === 'asset_img_blocked') toast('参考图被拦截: ' + (p.msg || '部分素材未生成'), 'warn');
+      if (k === 'assets_started') mdLockSet('已入队, 正在逐段读取剧本…');
+      else if (k === 'assets_progress') mdLockSet('已归纳 ' + (p.seg_idx || 0) + '/' + (p.total || 0) + ' 段, 共 ' + (p.assets || 0) + ' 条资产');
+      else if (k === 'assets_done') {
+        mdLockClose();
+        const _fa = Number(p.failed || 0);
+        toast('第①步 全剧资产归纳完成 · ' + (p.assets || 0) + ' 条资产'
+              + (_fa ? ' · ' + _fa + ' 段失败' : ''), _fa ? 'warn' : 'success');
+      }
+      else if (k === 'assets_stopped') { mdLockClose(); toast('资产归纳已停止', 'info'); }
+      else if (k === 'assets_error') { mdLockClose(); toast('资产归纳失败: ' + (p.msg || '未知原因'), 'error'); }
+      else if (k === 'assets_manual') { /* 手动归纳: 界面自己刷新 */ }
+      else if (k === 'asset_img_started') mdLockSet('已入队, 正在逐张出图…');
+      else if (k === 'asset_img_done') mdLockSet('已出一张, 队列继续跑…');
+      else if (k === 'asset_img_done_all') {
+        mdLockClose();
+        toast(Number(p.only_asset) ? '参考图已生成' : '第①步 参考图已全部生成', 'success');
+      }
+      else if (k === 'asset_img_stopped') { mdLockClose(); toast('参考图生成已停止', 'info'); }
+      else if (k === 'asset_img_blocked') { mdLockClose(); toast('参考图被拦截: ' + (p.msg || '部分素材未生成'), 'warn'); }
+      else if (k === 'asset_img_error') { /* 单张失败, 不关遮罩(队列还在跑) */ }
       else if (k === 'sb_done') toast('第②步 分镜拆解完成', 'success');
       else if (k === 'sb_stopped') toast('分镜拆解已停止', 'info');
       else if (k === 'sb_error') toast('分镜拆解失败: ' + (p.msg || '未知原因'), 'error');
@@ -14992,14 +15041,326 @@ const app = createApp({
       return { text: '缺图', cls: 'warn' };
     }
     function mdAnyRun(kind) { return mdRunning(state.md.pid).includes(kind); }
+
+    // ── 工作台分步(Tab · 2026-12-25 第五十五批) ──
+    //   客户原话「不能一个页面排完全部步骤啊, 那样很乱的」→ 四步拆成四个 Tab,
+    //   每步只露自己那部分, 顶上再给一条步骤条(做完/在跑/待开始 一眼可见)。
+    const MD_STEPS = [
+      { no: 1, t: '资产归纳', d: '角色 / 场景 / 道具 + 参考图' },
+      { no: 2, t: '分镜脚本', d: '固定 15 秒一镜' },
+      { no: 3, t: '逐镜出片', d: '挑引擎批量生成' },
+      { no: 4, t: '拼接成片', d: '本机 ffmpeg 免费拼' },
+    ];
+    const MD_ASSET_KINDS = [
+      { k: 'role', t: '角色', ico: 'avatar', d: '每镜出镜的人, 默认要参考图' },
+      { k: 'scene', t: '场景', ico: 'image', d: '拍发生的空间, 默认不用图' },
+      { k: 'prop', t: '道具', ico: 'package', d: '手里 / 桌上的东西, 默认不用图' },
+    ];
+    function mdSteps() { return MD_STEPS; }
+    function mdAssetKinds() { return MD_ASSET_KINDS; }
+    function mdGoStep(n) {
+      const no = Number(n) || 1;
+      if (no < 1 || no > MD_STEPS.length) return;
+      state.md.step = no;
+      state.md.precheck = null;
+    }
+    function mdStepTitle(no) {
+      const s = MD_STEPS.find(x => x.no === Number(no));
+      return s ? (s.t + ' · ' + s.d) : '';
+    }
+    function mdStepDone(no) {
+      const d = mdDetailData();
+      if (Number(no) === 1) return (d.assets || []).length > 0;
+      if (Number(no) === 2) return (d.shots || []).length > 0;
+      if (Number(no) === 3) {
+        const s = d.shots || [];
+        return s.length > 0 && s.every(x => x.active_video && x.active_video.video_path);
+      }
+      if (Number(no) === 4) return (d.merge_history || []).some(h => h.status === 'done');
+      return false;
+    }
+    function mdStepRun(no) {
+      if (Number(no) === 1) return mdAnyRun('assets') || mdAnyRun('img');
+      if (Number(no) === 2) return mdAnyRun('storyboard');
+      if (Number(no) === 3) return mdAnyRun('video');
+      if (Number(no) === 4) return mdAnyRun('merge');
+      return false;
+    }
+    function mdStepCls(no) {
+      if (mdStepRun(no)) return 'run';
+      if (mdStepDone(no)) return 'ok';
+      return '';
+    }
+    function mdStepState(no) {
+      if (mdStepRun(no)) return '进行中';
+      if (mdStepDone(no)) return '已完成';
+      return '待开始';
+    }
+    // 归纳和出图共用同一个项目级运行槽, 后端把种类分开报(assets / img)
+    function mdImgRunning() { return mdAnyRun('img'); }
+    function mdAssetImgOpts() {
+      return [
+        { value: 'doubao', label: '豆包图片(用豆包额度)' },
+        { value: 'cloud', label: 'AI 绘图(扣算力)' },
+      ];
+    }
+    function mdNeedImgCount() {
+      return (mdDetailData().assets || []).filter(a => Number(a.need_image) && !a.image_path).length;
+    }
+    function mdImgDoneCount() {
+      return (mdDetailData().assets || []).filter(a => a.image_path).length;
+    }
+    // ── 全局 loading 遮罩(工作台专用) ──
+    //   归纳 / 出图都是「后台队列」在跑: 点下去先盖整窗, 客户知道在运行,
+    //   不会以为没点上再点一次(再点一次 = 多扣一份豆包额度)。
+    function mdLockOpen(title, tip) {
+      state.md.lock.open = true;
+      state.md.lock.title = title || '正在处理…';
+      state.md.lock.tip = tip || '';
+    }
+    function mdLockSet(tip) { if (state.md.lock.open) state.md.lock.tip = tip || ''; }
+    function mdLockClose() { state.md.lock.open = false; state.md.lock.tip = ''; }
+    function mdLockBack() { state.md.lock.open = false; }   // 转后台运行
+    // ── 豆包号绑定检查(发起前拦一道) ──
+    // 2026-12-25(第五十六批, 用户原话"我明明绑定了, 却提示我没有绑定豆包账号"):
+    //   老版把结果**永久缓存**在 md.db 里 —— 第一次查的时候(引擎还没起来/接口报错)
+    //   就把"没绑号"钉死了, 后来绑好了也一直弹这个提示, 客户怎么点都没用。
+    //   现在: 查失败不再是"没绑号"(把接口错误原样透出); 失败结果不缓存(下次重查);
+    //   账号文件在但读不出来(设备指纹变了)单独给"重新导入 Cookie"的提示。
+    async function mdDbCheck(force) {
+      const md = state.md;
+      if (md.db && md.db.checked && md.db.ok && !force) return md.db;
+      let r = null;
+      try { r = await callApi('doubao_accounts'); } catch (e) { r = null; }
+      if (!r || !r.ok) {
+        md.db = { checked: true, ok: false, count: 0, unreadable: 0,
+                  msg: (r && r.msg) || '查询本机豆包号失败(客户端异常), 请重启客户端后再试' };
+        return md.db;
+      }
+      const data = r.data || {};
+      const accts = data.accounts || [];
+      const unreadable = Number(data.unreadable || 0);
+      md.db = { checked: true, ok: accts.length > 0, count: accts.length,
+                unreadable: unreadable,
+                msg: accts.length ? '' : (unreadable > 0
+                  ? ('本机有 ' + unreadable + ' 个豆包号的登录态读不出来(设备指纹可能变了), 请到「豆包账号」重新导入 Cookie 登录')
+                  : '本机还没有绑定豆包号 —— 豆包会话 / 豆包图片这两条通道都要用已登录的豆包账号。') };
+      return md.db;
+    }
+    // 全剧资产归纳的**数据源**(2026-12-25 第五十六批 理清):
+    //   · 绑定小说的项目 → 小说**全部**章节正文(有几章就分析几章, 不截断)
+    //   · 客户自己的剧本 → 剧本原文(整体切段)
+    // 界面上写清楚, 客户不用猜"AI 到底读的是哪部分"。
+    function mdSourceInfo() {
+      const d = state.md.detail || {};
+      const p = d.project || {};
+      const chs = d.chapters || [];
+      let chars = 0;
+      for (const c of chs) chars += (c.content || '').length;
+      const kn = Math.round(chars / 1000);
+      if (p.source_type === 'novel') {
+        return { kind: 'novel', chapters: chs.length, chars: chars,
+                 text: '分析来源: 小说《' + (p.title || '') + '》· 全部 ' + chs.length
+                       + ' 章正文 · ' + kn + ' 千字' };
+      }
+      return { kind: 'script', chapters: chs.length, chars: chars,
+               text: '分析来源: 剧本原文 · ' + chs.length + ' 段 · ' + kn + ' 千字' };
+    }
+    // 豆包号选项(2026-12-25 第五十六批): 自动(空) + 已绑定的号
+    function mdAccOptions() {
+      const list = [];
+      try {
+        const acc = accountOptions && accountOptions.value ? accountOptions.value : [];
+        for (const a of acc) list.push({ value: a.value, label: a.label });
+      } catch (e) { /* 账号还没拉下来就只给自动项 */ }
+      return [{ value: '', label: '自动选择(空闲的豆包号优先)' }].concat(list);
+    }
+    function mdDbGoBind() {
+      state.md.dbDlg = false;
+      goPage('accs');
+    }
+    // ── 手动归纳(客户自己报角色/场景/道具名字) ──
+    function mdManualOpen() {
+      state.md.manualForm = { role: '', scene: '', prop: '' };
+      state.md.manualDlg = true;
+    }
+    function mdManualParse(text, kind) {
+      const out = [];
+      String(text || '').split(/\r?\n/).forEach(line => {
+        const s = String(line || '').trim();
+        if (!s) return;
+        const parts = s.split(/[|｜]/);
+        const name = (parts[0] || '').trim();
+        const appearance = parts.slice(1).join(' ').trim();
+        if (!name) return;
+        out.push({ kind: kind, name: name, appearance: appearance,
+                   need_image: kind === 'role' ? 1 : 0 });
+      });
+      return out;
+    }
+    async function mdManualSave() {
+      const f = state.md.manualForm;
+      const items = []
+        .concat(mdManualParse(f.role, 'role'))
+        .concat(mdManualParse(f.scene, 'scene'))
+        .concat(mdManualParse(f.prop, 'prop'));
+      if (!items.length) return toast('请至少填一个资产名字', 'warn');
+      state.md.manualBusy = true;
+      const r = await callApi('md_assets_manual', state.md.pid, items);
+      state.md.manualBusy = false;
+      if (!r.ok) return toast(r.msg || '添加失败', 'error');
+      state.md.manualDlg = false;
+      toast('已手动添加 ' + ((r.data && r.data.added) || items.length) + ' 条资产', 'success');
+      mdDetail(true);
+    }
+    // ── 资产缩略图(本地图 → dataURL; file:// 外链在 WebView2 受限) ──
+    function mdAssetThumb(a) {
+      const p = (a && a.image_path) || '';
+      if (!p) return '';
+      return state.md.thumbs[p] || '';
+    }
+    async function mdLoadThumbs() {
+      const md = state.md;
+      const list = mdDetailData().assets || [];
+      for (const a of list) {
+        const p = a.image_path || '';
+        if (!p || md.thumbs[p] !== undefined) continue;
+        try {
+          const r = await callApi('read_image_dataurl', p);
+          md.thumbs[p] = (r.ok && r.data && r.data.url) || '';
+        } catch (e) { md.thumbs[p] = ''; }
+      }
+    }
+    // ── 项目列表分页 ──
+    function mdPageSize() { return 12; }
+    function mdPages() {
+      return Math.max(1, Math.ceil((state.md.projects || []).length / mdPageSize()));
+    }
+    function mdProjectsPage() {
+      const p = Math.max(1, Number(state.md.page) || 1);
+      const size = mdPageSize();
+      return (state.md.projects || []).slice((p - 1) * size, p * size);
+    }
+    // ── 本镜绑定的资产(第五十七批): 界面即时显示, 不用等接口 ──
+    //   资产名索引(名字 + 别名) → 判断"这一镜写的名字在资产库里有没有"。
+    function mdAssetNameSet() {
+      const d = state.md.detail;
+      if (state.md._nameSet && state.md._nsFor === d) return state.md._nameSet;
+      const set = {};
+      const list = (d && d.assets) || [];
+      for (const a of list) {
+        const put = (nm) => {
+          const k = String(nm || '').replace(/^@/, '').trim().toLowerCase();
+          if (k) set[k] = true;
+        };
+        put(a.name);
+        for (const al of (a.aliases || [])) put(al);
+      }
+      state.md._nameSet = set;
+      state.md._nsFor = d;
+      return set;
+    }
+    function mdNameKnown(name, set) {
+      const raw = String(name || '').replace(/^@/, '').trim();
+      if (!raw) return true;
+      const k = raw.toLowerCase();
+      if (set[k]) return true;
+      for (const kk in set) {
+        if (!kk) continue;
+        if (kk.length >= 2 && kk.indexOf(k) >= 0) return true;
+        if (k.length >= 2 && k.indexOf(kk) >= 0) return true;
+      }
+      return false;
+    }
+    function mdShotBind(shot) {
+      if (!shot) return { parts: [], unmatched: [] };
+      const set = mdAssetNameSet();
+      const parts = [], unmatched = [];
+      const push = (nm, kind, sp) => {
+        const t = String(nm || '').trim();
+        if (!t) return;
+        const ok = mdNameKnown(t, set);
+        if (!ok) unmatched.push(t);
+        parts.push({ t: t, k: kind, sp: !!sp, ok: ok });
+      };
+      const sps = shot.speakers || [];
+      for (const n of sps) push(n, 'role', true);
+      for (const n of (shot.cast || [])) {
+        if (sps.indexOf(n) >= 0) continue;
+        push(n, 'role', false);
+      }
+      push(shot.scene_name, 'scene', false);
+      for (const p of (shot.props || [])) push(p, 'prop', false);
+      return { parts: parts, unmatched: unmatched };
+    }
+    function mdShotBindText(shot) {
+      const b = mdShotBind(shot);
+      if (!b.parts.length) return '—';
+      return b.parts.map(p => (p.sp ? p.t + '(说话)' : p.t) + (p.ok ? '' : ' ⚠未匹配')).join(' · ');
+    }
+    // 单镜提示词预览(只读 · 不派任务 · 不扣费)
+    async function mdShotPromptOpen(shot) {
+      if (!shot) return;
+      state.md.shotDlg = { open: true, loading: true, data: null, shot: shot };
+      const eng = state.md.engKey || 'doubao';
+      const r = await callApi('md_shot_prompt', state.md.pid, shot.id, eng);
+      state.md.shotDlg.loading = false;
+      if (!r.ok) { toast(r.msg || '读取失败', 'error'); state.md.shotDlg.open = false; return; }
+      state.md.shotDlg.data = r.data || {};
+    }
+    function mdShotDlgClose() {
+      state.md.shotDlg.open = false;
+      state.md.shotDlg.data = null;
+      state.md.shotDlg.loading = false;
+    }
+    async function mdShotIgnore(shot, on) {
+      if (!shot) return;
+      const r = await callApi('md_shot_set_ignore_missing', shot.id, !!on);
+      if (!r.ok) return toast(r.msg || '设置失败', 'error');
+      toast(on ? '已忽略本镜缺失参考图(会有变脸风险)' : '已恢复严格校验', 'success');
+      await mdShotPromptOpen(shot);
+      mdDetail(true);
+    }
+    function mdShotsIgnoreState() {
+      const list = mdShots();
+      if (!list.length) return 0;
+      let on = 0;
+      for (const s of list) if (Number(s.ignore_missing)) on++;
+      return on === list.length ? 1 : (on > 0 ? 2 : 0);
+    }
+    async function mdShotsIgnoreToggle() {
+      const r = await callApi('md_shots_set_ignore_missing', state.md.pid,
+                              mdShotsIgnoreState() !== 1);
+      if (!r.ok) return toast(r.msg || '设置失败', 'error');
+      toast(mdShotsIgnoreState() === 1 ? '已恢复严格校验(缺参考图会被拦下)' : '已全片忽略缺失参考图(会有变脸风险)', 'success');
+      mdDetail(true);
+    }
+    // 选中的豆包号可能已经被删了 —— 不在就退回"自动选择",
+    // 否则队列会一直等一个不存在的号, 任务永远派不出去(客户看着像卡死)。
+    function mdAccKey() {
+      const k = state.md.accKey || '';
+      if (!k) return '';
+      const list = state.accounts || [];
+      if (!list.length) return k;              // 账号列表还没拉下来, 先按选的走
+      if (list.some(a => a && a.key === k)) return k;
+      state.md.accKey = '';
+      toast('选中的豆包号已经不在了, 改用自动选择', 'info');
+      return '';
+    }
     async function mdAssetsStart() {
-      if (mdAnyRun('assets')) return toast('资产归纳正在进行中', 'warn');
+      if (mdAnyRun('assets') || mdAnyRun('img')) return toast('资产任务正在进行中, 请等它结束', 'warn');
       if (!mdDetailData().project) return;
+      mdLockOpen('正在归纳全剧资产…', '按章节逐段读剧本, 抽出角色 / 场景 / 道具');
+      if (state.md.assetMode === 'doubao') {
+        const db = await mdDbCheck();
+        if (!db.ok) { mdLockClose(); state.md.dbDlg = true; return; }
+      }
       state.md.busy = true;
-      const r = await callApi('md_assets_start', state.md.pid, state.md.assetMode, {});
+      const r = await callApi('md_assets_start', state.md.pid, state.md.assetMode,
+                              { account_key: mdAccKey() });
       state.md.busy = false;
-      if (!r.ok) return toast(r.msg || '启动失败', 'error');
-      toast('已开始归纳全剧资产(' + (state.md.assetMode === 'cloud' ? '服务端' : '豆包会话') + ')', 'success');
+      if (!r.ok) { mdLockClose(); return toast(r.msg || '启动失败', 'error'); }
+      toast('已开始归纳全剧资产(' + (state.md.assetMode === 'cloud' ? '服务端 AI' : '豆包会话') + ')', 'success');
       mdDetail(true);
     }
     async function mdAssetsStop() {
@@ -15009,12 +15370,45 @@ const app = createApp({
     }
     async function mdAssetsImgStart() {
       // img 与资产归纳共用同一个项目级运行槽(_asset_runs), 守卫同款
-      if (mdAnyRun('assets')) return toast('资产/参考图任务正在进行中', 'warn');
+      if (mdAnyRun('assets') || mdAnyRun('img')) return toast('资产/参考图任务正在进行中', 'warn');
+      if (!mdNeedImgCount()) return toast('没有待出图的资产(全部已有参考图)', 'warn');
+      mdLockOpen('正在生成参考图…', '后台队列逐张出图, 角色图固定出人物三视图');
+      if (state.md.assetImgEng === 'doubao') {
+        const db = await mdDbCheck();
+        if (!db.ok) { mdLockClose(); state.md.dbDlg = true; return; }
+      }
       state.md.busy = true;
       const r = await callApi('md_assets_img_start', state.md.pid, state.md.assetImgEng, {});
       state.md.busy = false;
-      if (!r.ok) return toast(r.msg || '启动失败', 'error');
+      if (!r.ok) { mdLockClose(); return toast(r.msg || '启动失败', 'error'); }
       toast('已开始生成参考图(' + (state.md.assetImgEng === 'cloud' ? 'AI绘图·扣算力' : '豆包图片') + ')', 'success');
+      mdDetail(true);
+    }
+
+    // ── 单条资产出图(卡片上的「生成」按钮) ──
+    async function mdAssetImgOne(a) {
+      if (!a) return;
+      if (mdAnyRun('assets') || mdAnyRun('img')) return toast('资产任务正在进行中, 请等它结束', 'warn');
+      mdLockOpen('正在生成参考图…', '「' + (a.name || '') + '」出图中');
+      if (state.md.assetImgEng === 'doubao') {
+        const db = await mdDbCheck();
+        if (!db.ok) { mdLockClose(); state.md.dbDlg = true; return; }
+      }
+      state.md.busy = true;
+      const r = await callApi('md_asset_img_one', state.md.pid, a.id, state.md.assetImgEng);
+      state.md.busy = false;
+      if (!r.ok) { mdLockClose(); return toast(r.msg || '启动失败', 'error'); }
+      toast('「' + (a.name || '') + '」已入队出图', 'success');
+      mdDetail(true);
+    }
+
+    // ── 删掉一条资产 ──
+    async function mdAssetDel(a) {
+      if (!a) return;
+      if (!confirm('删除资产「' + (a.name || '') + '」? 之后可以重新归纳或手动添加回来。')) return;
+      const r = await callApi('md_asset_delete', state.md.pid, a.id);
+      if (!r.ok) return toast(r.msg || '删除失败', 'error');
+      toast('已删除', 'success');
       mdDetail(true);
     }
     async function mdAssetsImgStop() {
@@ -15038,7 +15432,8 @@ const app = createApp({
     async function mdSbStart() {
       if (mdAnyRun('storyboard')) return toast('分镜拆解正在进行中', 'warn');
       state.md.busy = true;
-      const r = await callApi('md_storyboard_start', state.md.pid, state.md.sbMode, {});
+      const r = await callApi('md_storyboard_start', state.md.pid, state.md.sbMode,
+                              { account_key: mdAccKey() });
       state.md.busy = false;
       if (!r.ok) return toast(r.msg || '启动失败', 'error');
       toast('已开始拆分镜(' + (state.md.sbMode === 'cloud' ? '服务端·扣算力' : '豆包会话') + ')', 'success');
@@ -18149,8 +18544,9 @@ const app = createApp({
              mnOpen, mnBack, mnDetail, mnDel,
              mnBlueprint, mnBpOpen, mnBpSave, mnBpReparse, mnPreviewScript,
              mnChOpen, mnChSave, mnChDel, mnChGen,
+             mnGenInfo, mnGenHide,
              mnStartAll, mnStopAuto, mnExport, mnMkOpen, mnMkSave,
-             mnNextSplit, mnNextAi, mnNextClose,
+             mnNextAssets, mnNextClose,
              mnFlowSteps, mnGlossary, mnGoSb, mnGoSplit,
              mnWorks, mnWorksOpen, mnWorksDel,
              mnLib, mnLibOpen, mnLibSave, mnLibDel, mnLibImg,
@@ -18188,7 +18584,18 @@ const app = createApp({
              mdProjectSave, mdProjectDel, mdStopAll,
              mdAssets, mdAstImgStat, mdAnyRun,
              mdAssetsStart, mdAssetsStop, mdAssetsImgStart, mdAssetsImgStop,
-             mdAssetPick, mdAssetNeedToggle,
+             mdAssetPick, mdAssetNeedToggle, mdAssetImgOne, mdAssetDel, mdAssetThumb,
+             // 2026-12-25(第五十五批): 分步 Tab / 全局 loading / 豆包闸 / 手动归纳 / 分页
+             mdSteps, mdAssetKinds, mdGoStep, mdStepTitle, mdStepDone, mdStepRun,
+             mdStepCls, mdStepState, mdImgRunning, mdAssetImgOpts, mdNeedImgCount,
+             mdImgDoneCount, mdLockOpen, mdLockSet, mdLockClose, mdLockBack,
+             mdDbCheck, mdDbGoBind, mdManualOpen, mdManualSave, mdAccOptions, mdAccKey,
+             mdSourceInfo,
+             // 2026-12-25(第五十七批): 本镜资产绑定 + 提示词预览 + 忽略缺图
+             mdAssetNameSet, mdNameKnown, mdShotBind, mdShotBindText,
+             mdShotPromptOpen, mdShotDlgClose, mdShotIgnore,
+             mdShotsIgnoreState, mdShotsIgnoreToggle,
+             mdPageSize, mdPages, mdProjectsPage,
              mdBatches, mdShots, mdSbStart, mdSbStop, mdSbReset,
              mdPrecheck, mdVideoStart, mdVideoStop, mdShotRetry, mdShotReveal,
              mdMergeHistory, mdDoneShots, mdMergeStart, mdMergeReveal, mdFmtDur,

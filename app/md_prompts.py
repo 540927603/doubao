@@ -37,18 +37,18 @@ ENGINES = [
     {
         'key': 'doubao', 'label': '豆包视频（本机豆包号）', 'group': '豆包通道',
         'queue_type': 'video', 'power_mode': 'free', 'power_key': '',
-        'max_images': 12, 'max_audios': 0, 'max_videos': 0, 'supports_audio': False,
+        'max_images': 9, 'max_audios': 0, 'max_videos': 0, 'supports_audio': False,
         'prompt_limit': 3800, 'ratios': ['16:9', '9:16'], 'fixed_sec': 15, 'eff_seconds': 15,
         'need_doubao': True, 'need_membership': True, 'need_rb': '', 'need_sub': False,
-        'format': 'l1l5', 'note': '使用本机已登录豆包账号生成，耗豆包号额度，0 平台算力；参考图用豆包附件上传。',
+        'format': 'l1l5', 'note': '使用本机已登录豆包账号生成，耗豆包号额度，0 平台算力；参考图用豆包附件上传(最多 9 张)。',
     },
     {
         'key': 'dbguest', 'label': '视频专区-豆包（账号模式）', 'group': '豆包通道',
         'queue_type': 'ai_db_guest', 'power_mode': 'free', 'power_key': '',
-        'max_images': 12, 'max_audios': 0, 'max_videos': 0, 'supports_audio': False,
+        'max_images': 9, 'max_audios': 0, 'max_videos': 0, 'supports_audio': False,
         'prompt_limit': 3800, 'ratios': ['16:9', '9:16'], 'fixed_sec': 15, 'eff_seconds': 15,
         'need_doubao': True, 'need_membership': False, 'need_rb': '', 'need_sub': False,
-        'format': 'l1l5', 'note': '走视频专区-豆包账号链路（dbg_mode=account），耗豆包号额度，0 平台算力、免卡密闸。',
+        'format': 'l1l5', 'note': '走视频专区-豆包账号链路（dbg_mode=account），耗豆包号额度，0 平台算力、免卡密闸；参考图最多 9 张。',
     },
     {
         'key': 'h3', 'label': '云端Minimax-H3', 'group': '云端算力',
@@ -285,6 +285,22 @@ def select_refs(shot: dict, assets: list, engine_key: str,
     max_images = max(0, max_images)
     ignore_missing = bool(int(shot.get('ignore_missing') or 0))
 
+    # 2026-12-25(第五十七批): 名字对不上资产库, 原��是**静默跳过** ——
+    #   这个角色就没进参考图, 只剩文字描述, 角色会变脸, 而界面一个字都不提示。
+    #   现在显式记下来: 说话角色直接拦这一镜(必须先补资产), 其它只警告但摆到界面上。
+    unmatched, unmatched_main = [], []
+
+    def _unmatched(kind, name, why, main=False):
+        nm = _s(name, 40)
+        if not nm:
+            return
+        for u in unmatched:
+            if u['kind'] == kind and u['name'] == nm:
+                return
+        unmatched.append({'kind': kind, 'name': nm, 'why': why})
+        if main:
+            unmatched_main.append(unmatched[-1])
+
     speaker_names = _speaker_order(shot)
     speaker_assets, speaker_seen = [], set()
     for sn in speaker_names:
@@ -294,6 +310,8 @@ def select_refs(shot: dict, assets: list, engine_key: str,
         if a and int(a['id']) not in speaker_seen:
             speaker_seen.add(int(a['id']))
             speaker_assets.append(a)
+        elif not a:
+            _unmatched('role', sn, '说话角色在资产库里没找到(名字对不上)', main=True)
 
     cast_names = [_s(x) for x in (shot.get('cast') or []) if _s(x)]
     cast_assets, cast_seen = [], set(speaker_seen)
@@ -305,6 +323,8 @@ def select_refs(shot: dict, assets: list, engine_key: str,
         if a and int(a['id']) not in cast_seen:
             cast_seen.add(int(a['id']))
             cast_assets.append((a, vn))
+        elif not a:
+            _unmatched('role', cn, '出场角色在资产库里没找到(名字对不上)')
 
     candidates = []  # (tier, is_main, ref_dict)  tier: 0 speaker,1 cast,2 scene,3 prop,4 custom
 
@@ -368,10 +388,13 @@ def select_refs(shot: dict, assets: list, engine_key: str,
                 'is_speaker': False, 'is_main': False, 'need_image': int(sa.get('need_image', 0) or 0),
                 'note': '',
             }))
+        else:
+            _unmatched('scene', sc_name, '场景在资产库里没找到(名字对不上)')
 
     for pn in (shot.get('props') or []):
         pa, _ = match_asset(pn, assets, 'prop')
         if not pa:
+            _unmatched('prop', pn, '道具在资产库里没找到(名字对不上)')
             continue
         pp = _s(pa.get('image_path'))
         candidates.append((3, False, {
@@ -410,13 +433,16 @@ def select_refs(shot: dict, assets: list, engine_key: str,
     present_pool = []
     for key, (tier, ref) in pool:
         ok_file = bool(ref['exists'])
-        if not ok_file and not for_preview:
+        if not ok_file:
             label = ref['name'] + ('（%s）' % ref['variant_name'] if ref.get('variant_name') else '')
             if ref['kind'] == 'role' and ref['is_main'] and not ignore_missing:
                 missing_main.append(label)
             else:
                 missing_other.append(label)
-            continue
+            if not for_preview:
+                continue
+        # 2026-12-25(第五十七批): 预览也记缺失(只是不丢引用) —— 原预览说"这镜没问题",
+        #   正式派发才拦, 客户在预检弹窗里看到的和实际发出去的对不上。
         present_pool.append((tier, ref))
 
     # 超上限裁剪: custom(4) → prop(3) → scene(2) → 非主非说话角色(1且非is_main) 先裁;
@@ -462,7 +488,13 @@ def select_refs(shot: dict, assets: list, engine_key: str,
 
     ok = True
     msg = ''
-    if main_overflow and not ignore_missing:
+    if unmatched_main and not ignore_missing:
+        ok = False
+        msg = ('本镜说话角色 %s 在资产库里没找到(名字对不上)。'
+               '请到「① 资产归纳」补上这个角色, 或把本镜改成资产库里已有的名字; '
+               '也可以勾选该镜「忽略缺失参考图」先出片(会有变脸风险)。'
+               % '、'.join(u['name'] for u in unmatched_main))
+    elif main_overflow and not ignore_missing:
         ok = False
         sp_n = sum(1 for r in selected if r.get('is_speaker'))
         msg = ('本镜说话角色与需图主演共 %d 位，超过 %s 参考图上限 %d 张（非主演次要参考已裁光仍放不下主演）。'
@@ -472,8 +504,12 @@ def select_refs(shot: dict, assets: list, engine_key: str,
         ok = False
         msg = ('本镜主要出场角色缺少参考图：%s。请先在第 1 步生成这些角色的定妆/造型参考图，'
                '或在第 2 步勾选该镜「忽略缺失参考图」。' % '、'.join(missing_main))
-    elif ignore_missing and (missing_main or main_overflow):
-        warnings.append('已勾选「忽略缺失参考图」，缺失主演将仅凭文字外观描述生成（有变脸风险）')
+    elif ignore_missing and (missing_main or main_overflow or unmatched_main):
+        warnings.append('已勾选「忽略缺失参考图」，缺失主演/未匹配角色将仅凭文字外观描述生成（有变脸风险）')
+    unmatched_other = [u for u in unmatched if u not in unmatched_main]
+    if unmatched_other:
+        warnings.append('本镜有资产在资产库里没找到(名字对不上, 这部分按文字描述生成): %s'
+                        % '、'.join(u['name'] for u in unmatched_other))
 
     labels = []
     for i, ref in enumerate(selected, 1):
@@ -492,6 +528,8 @@ def select_refs(shot: dict, assets: list, engine_key: str,
         'ref_images': [r['path'] for r in selected],
         'missing': missing_main + missing_other,
         'missing_main': missing_main, 'missing_other': missing_other,
+        'unmatched': unmatched, 'unmatched_main': unmatched_main,
+        'unmatched_other': unmatched_other,
         'warnings': warnings, 'cropped': cropped,
         'max_images': max_images, 'labels': labels,
     }
@@ -536,6 +574,14 @@ def to_rb_tags(prompt: str) -> str:
     t = _IMG_TAG_RE.sub(lambda m: '<Picture %s>' % re.findall(r'\d+', m.group(0))[0], prompt)
     t = _AUD_TAG_RE.sub(lambda m: '<Audio %s>' % re.findall(r'\d+', m.group(0))[0], t)
     return t
+
+
+def max_img_tag(prompt: str) -> int:
+    """提示词里出现过的最大图片编号(0 = 没引用)。rb 引擎的提示词会转成 <Picture N>。"""
+    t = str(prompt or '')
+    nums = [int(x) for x in re.findall(r'@图片(\d+)', t)]
+    nums += [int(x) for x in re.findall(r'<Picture\s*(\d+)\s*>', t, re.I)]
+    return max(nums) if nums else 0
 
 
 def lint_six_prompt(prompt: str, n_img: int, n_aud: int = 0) -> list:
@@ -950,15 +996,26 @@ def compile_shot_prompt(shot: dict, project: dict, assets: list, engine_key: str
                 'msg': '六段提示词自检未通过：%s' % '；'.join(lint_problems[:4]),
                 'prompt': chosen, 'ref_images': sel['ref_images'],
                 'ref_audios': ref_audios, 'warnings': sel['warnings'],
+                'refs': sel['refs'],
+                'missing': sel['missing'], 'missing_main': sel['missing_main'],
+                'missing_other': sel.get('missing_other') or [],
+                'unmatched': sel.get('unmatched') or [],
+                'unmatched_main': sel.get('unmatched_main') or [],
+                'unmatched_other': sel.get('unmatched_other') or [],
             }
 
     prompt_out = to_rb_tags(chosen) if eng['key'] in ('rb', 'rb_intl') else chosen
     return {
         'ok': sel['ok'], 'msg': sel['msg'], 'prompt': prompt_out,
         'ref_images': sel['ref_images'], 'ref_audios': ref_audios,
+        'refs': sel['refs'],
         'ref_labels': sel['labels'],
         'audio_labels': ['@音频%d = %s 声线参考' % (v, k) for k, v in sorted(audio_map.items(), key=lambda kv: kv[1])],
         'missing': sel['missing'], 'missing_main': sel['missing_main'],
+        'missing_other': sel.get('missing_other') or [],
+        'unmatched': sel.get('unmatched') or [],
+        'unmatched_main': sel.get('unmatched_main') or [],
+        'unmatched_other': sel.get('unmatched_other') or [],
         'warnings': sel['warnings'], 'cropped': sel['cropped'],
         'est_seconds': eng['eff_seconds'], 'eff_seconds': eng['eff_seconds'],
         'format': eng['format'], 'subtitle_enabled': 1 if subtitle_on else 0,
@@ -979,11 +1036,18 @@ def build_asset_image_prompt(asset: dict, variant: dict = None,
             vdesc = _s(variant.get('outfit_desc'), 300) or vname
             return ('角色造型变体参考图（图生图换装）。严格以参考图中的角色为同一人，五官、脸型、发型、发色、体型、年龄感与参考图完全一致，'
                     '只把服装与配饰更换为「%s：%s」，保持参考图的构图视角与人物比例，角色名：%s。'
-                    '画风要求：%s。单张完整全身或半身定妆照，人物居中、头部与服装细节清晰，背景简洁不抢主体，'
-                    '单人单幅构图，非拼图非多宫格，画面干净。' % (vname, vdesc, name, style))
+                    '画风要求：%s。角色三视图: 正面全身 / 侧面45度全身 / 背面全身, 三个机位并排排在同一张图里, '
+                    '三个机位必须是同一个人(脸型/发型/发色/服装/配色完全一致), 全身清晰完整入镜, 中性表情, '
+                    '均匀柔和的影棚光线, 纯浅灰或纯色简洁背景。'
+                    '只生成一张图片(三个机位排在同一张图里), 不要拆成多张图, 不要多给备选版本, '
+                    '不要文字不要水印不要边框不要其他人物。' % (vname, vdesc, name, style))
         return ('角色定妆主参考图（文生图）。角色名「%s」，角色外观设定：%s。'
                 '画风要求：%s。画面比例 %s。单人全身正面自然站姿定妆照，人物完整入镜居中，五官清晰、发型发色准确、服装层次完整，'
-                '光线均匀柔和、纯色简洁背景，单张完整单幅构图，非多宫格非拼图非三视图拼版，画面干净。' % (name, app, style, ratio))
+                '角色三视图: 正面全身 / 侧面45度全身 / 背面全身, 三个机位并排排在同一张图里, '
+                '三个机位必须是同一个人(脸型/发型/发色/体型/服装/配色完全一致), 全身清晰完整入镜, 中性表情, '
+                '均匀柔和的影棚光线, 纯浅灰或纯色简洁背景。'
+                '只生成一张图片(三个机位排在同一张图里), 不要拆成多张图, 不要多给备选版本, '
+                '不要文字不要水印不要边框不要其他人物。' % (name, app, style, ratio))
     if kind == 'scene':
         return ('纯环境空镜场景设定参考图。场景名称「%s」，场景设定：%s。画风要求：%s。画面比例 %s。'
                 '广角全景展示完整空间结构、建筑风格、时代特征、主色调与光影氛围，画面中保持无人空镜状态、不出现人物，'
@@ -993,24 +1057,43 @@ def build_asset_image_prompt(asset: dict, variant: dict = None,
             '单件单幅完整构图，非多宫格非多视角拼版，无水印文字。' % (name, app, style, ratio))
 
 
-def build_doubao_asset_instruction(chunk_text: str, known_assets: list, ratio: str = '9:16') -> str:
+def build_doubao_asset_instruction(chunk_text, known_assets: list, ratio: str = '9:16',
+                                   seg_no: int = 0, seg_total: int = 0) -> str:
+    # 2026-12-25(第五十七批): 调用方传的是**分片字典**
+    #   {'char_start':0,'char_end':15,'text':'剧本正文...'} —— 之前直接 _s(dict)
+    #   会把整个字典的字面量塞进提示词, 豆包只看到 "{'char_start': 0, ...}" 这种壳,
+    #   看不到真正的剧本正文(用户实测: 只归纳出 1 个角色)。这里统一取真文本,
+    #   str / dict 两种入参都兼容, 顺便把"第几段"告诉模型。
+    seg = chunk_text if isinstance(chunk_text, dict) else {}
+    body = str(seg.get('text') or '').strip() if seg else str(chunk_text or '').strip()
+    if not body:
+        body = str(chunk_text or '').strip()
     known_txt = []
     for a in (known_assets or [])[:120]:
         al = ('/别名:' + '/'.join(a.get('aliases') or [])[:3]) if a.get('aliases') else ''
         known_txt.append('%s:%s%s' % ({'role': '角色', 'scene': '场景', 'prop': '道具'}.get(a.get('kind'), '角色'),
                                       a.get('name'), al))
     known_block = ('\n【已收录资产清单（同一人/同一物请沿用相同名字，不要换近义词重复新建）】\n' + '、'.join(known_txt)) if known_txt else ''
+    if int(seg_total or 0) > 1:
+        seg_label = ('【剧本原文（全剧第 %d/%d 段 · 第 %s-%s 字；这是全剧剧本的一段，'
+                     '请通读本段全部内容，只归纳本段真实出现过的资产）】'
+                     % (int(seg_no or 1), int(seg_total),
+                        seg.get('char_start', 0), seg.get('char_end', 0)))
+    else:
+        seg_label = '【剧本原文（务必通读全文，不要只看开头）】'
     return '\n'.join([
         '你是专业短剧/漫剧选角与美术统筹。请通读下面这段剧本原文，完整归纳其中出场的【角色】【场景】【关键道具】，用于后续给每个资产生成参考图与绑定分镜。',
         known_block,
         '',
-        '【剧本原文（务必通读全文，不要只看开头）】',
-        _s(chunk_text, 14000),
+        seg_label,
+        _s(body, 14000),
         '',
         '【输出硬要求】',
         '1. 只输出一个 JSON 对象本身，不要输出 markdown 代码围栏(```)，不要输出任何解释、前言或后记。结构严格为：',
         '{"roles":[{"name":"角色名","aliases":["别名1"],"appearance":"外观描述","voice_desc":"声线描述"}],"scenes":[{"name":"场景名","appearance":"环境描述"}],"props":[{"name":"道具名","appearance":"外观描述"}]}',
         '2. roles：收录所有有名字、有台词或有重要动作戏份的角色（含反派、配角、长辈、主角团；一次性无名路人甲可不收，但反复出现或有名字角色必须收全）。',
+        '   - 逐句扫读原文：原文里出现过的**每一个名字**（人物名/昵称/称呼，例如"甲和乙的故事"里的甲和乙都要列出来）都必须出现在 roles 里，一个都不能漏；宁可多列也不要漏列。',
+        '   - 同一个人被换了称呼，就放进 aliases，不要拆成两个人。',
         '   - name：用剧本中最常用、最正式的名字（2~6字中文名优先，不要带「主角」「反派」等前缀，不要带@符号）。',
         '   - aliases：原文中对该角色的称呼、小名、尊称、外号（数组，没有则空数组[]），不要与 name 重复。',
         '   - appearance：供 AI 画定妆照的具象外观描述（性别、年龄段、脸型五官特征、发型发色、体型、日常标志性服装颜色款式、气质），80~200字；原文没写的可合理补全为符合身份的具体视觉细节，不要写抽象性格词堆砌。',
@@ -1018,6 +1101,8 @@ def build_doubao_asset_instruction(chunk_text: str, known_assets: list, ratio: s
         '3. scenes：收录反复出现或重要戏份发生的具体地点场景（如「林家客厅」「教室」「医院走廊」），不要收「回忆里」「梦中」等抽象词；appearance 写清时代、室内/室外、空间布局、关键陈设、主色调与典型光线（60~150字）。',
         '4. props：收录推动剧情、反复出现或具有辨识度的关键道具（如「玉佩」「智能手机」「黑色公文包」），appearance 写清材质、颜色、形状、尺寸与特殊纹路（30~100字）。普通随手物品不要滥收（控制在 20 个以内）。',
         '5. 所有字段值内部不要出现换行符与未转义双引号，确保 JSON 可直接被程序解析。',
+        '6. 严禁输出剧本正文、续写、解说或任何解释；你的**唯一**输出就是上面那个 JSON 对象。'
+        '若原文信息很少，就按原文真实出现的信息如实归纳，不要编造剧情，更不要把原文当小说接着往下写。',
     ]).strip()
 
 
