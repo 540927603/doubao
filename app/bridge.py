@@ -3222,7 +3222,7 @@ class Bridge:
             return {'ok': True, 'msg': '未选择文件', 'data': {'item': None}}
         return self._call(run)
 
-    # ── Minimax-H3 参考视频/音频选择(2026-11-25): 全能参考生视频(上游 ≤3 段视频/≤3 段音频) ──
+    # ── 云端Minimax-H3 参考视频/音频选择(2026-11-25): 全能参考生视频(上游 ≤3 段视频/≤3 段音频) ──
     # 大小口径与 ai_h3 引擎/服务端 h3_ref_upload 对齐: 视频 ≤25MB(经 base64 走 JSON,
     # PHP memory_limit=128M 折算上限), 音频 ≤15MB(上游官方上限)。
     H3_MEDIA_SPEC = {
@@ -7235,7 +7235,7 @@ class Bridge:
         return self._call(run)
 
     # ── 发起逐镜视频(2026-11-23 支持引擎选择: doubao=豆包 video 队列,
-    #    h3=Minimax-H3 ai_h3 队列, 两者均纯本机调度/回写分镜行) ──
+    #    h3=云端Minimax-H3 ai_h3 队列, 两者均纯本机调度/回写分镜行) ──
     def sb_shot_video(self, shot_id, account_key: str = '',
                       engine: str = 'doubao', resolution: str = '',
                       duration: int = 15) -> dict:
@@ -7280,7 +7280,7 @@ class Bridge:
                          engine: str = 'doubao', resolution: str = '',
                          duration: int = 15) -> dict:
         """单镜发起收口(单发/批量/一键成片共用): 会员闸 → 状态校验 → @引用展开
-        → 入队 → 回写。engine=h3 走 ai_h3 队列(Minimax-H3 服务器中转, 不占豆包
+        → 入队 → 回写。engine=h3 走 ai_h3 队列(云端Minimax-H3 服务器中转, 不占豆包
         账号, 无档位概念); 豆包链路 resolution 进 params → runner 分辨率意图 +
         秒数配额档位准入 + 落盘后本机超分, 与手动/剧本任务三处同口径。"""
         def run():

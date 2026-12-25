@@ -2303,7 +2303,7 @@
             </template>
 
             <!-- 云端Seedance 2.5 配置(2026-11-30): 同云端视频中转 seedance2.5 族特惠版
-                 走 ai_h3s25 队列服务器中转(不占豆包账号), **按秒计费** 0.16 算力/秒, 时长 4~15 秒可选 -->
+                 走 ai_h3s25 队列服务器中转(不占豆包账号), **按秒计费** 0.16 算力/秒, 时长 4~30 秒可选 -->
             <template v-if="page==='ai_h3s25'">
               <div class="vrow mt12">
                 <div class="vf"><span class="lb hud">画面比例</span>
@@ -2379,7 +2379,7 @@
                 </div>
                 <div class="vhint">MP3 / WAV · 每段 ≤15MB · 提示词里用 <b>@音频1</b> 引用第 1 段参考音频 · 参考音频不能单独提交, 须至少搭配 1 张参考图或 1 段参考视频。</div>
               </div>
-              <div class="fee-hint mt8">按秒计费 {{ powerPriceText('ai_h3s25') }} × 成片秒数, 不占豆包账号额度 · 时长 4~15 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_h3s25', typeForms.ai_h3s25.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_h3s25', typeForms.ai_h3s25.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
+              <div class="fee-hint mt8">按秒计费 {{ powerPriceText('ai_h3s25') }} × 成片秒数, 不占豆包账号额度 · 时长 4~30 秒可选, 出片自动下载到本机下载目录, 任务列表可看实时进度。<template v-if="ljEstCost('ai_h3s25', typeForms.ai_h3s25.duration)"><br><b>本次预计消耗 ≈ {{ ljEstCost('ai_h3s25', typeForms.ai_h3s25.duration) }} 算力</b>(按你现在选的秒数算, 提交后按实际秒数扣)</template></div>
             </template>
 
             <!-- 云端Seedance 2.6 配置(2026-12-20): 同云端视频中转(), 走 ai_h3s26 队列服务器中转(不占豆包账号)
@@ -9759,7 +9759,7 @@
   </x-modal>
 
   <!-- 视频引擎选择弹窗(2026-11-23): 所有「带内容发起视频」入口统一先选引擎
-       豆包=占豆包账号额度本机生成 / H3=Minimax-H3 服务器中转按次计费(0.8 算力/次)
+       豆包=占豆包账号额度本机生成 / H3=云端Minimax-H3 服务器中转按次计费(0.8 算力/次)
        弹窗不感知来源 —— 各入口把动作闭包进 engSelCtx(go/goH3/close) -->
   <!-- z=120: 引擎弹窗常从别的弹窗里点开(复刻「使用」/模板/画布), 那些弹窗同 z-index(90)
        且 DOM 在后面会盖住它 → 客户看到"点了没反应"。提到 120 层根治 -->

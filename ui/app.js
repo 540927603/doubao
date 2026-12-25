@@ -1120,7 +1120,7 @@ const app = createApp({
         ai_music: { noun: 'AI音乐', hint: '风格描述 + 可选歌词 → Suno V6 一次生成 2 首, 自动下载到本机, 无需豆包账号',
                     ph: '输入音乐风格描述(留空则必须填歌词), 如: 流行电子风, 节奏轻快, 适合短视频卡点…' },
         // 2026-11-23(云端Minimax-H3): 云端视频中转, 15 秒成片; 全能参考(图≤8/视频≤3/音频≤3)
-        ai_h3: { noun: '云端Minimax-H3', hint: '画面描述(可选参考图/视频/音频) → Minimax-H3 一次出 15 秒成片, 自动下载到本机, 无需豆包账号',
+        ai_h3: { noun: '云端Minimax-H3', hint: '画面描述(可选参考图/视频/音频) → 云端Minimax-H3 一次出 15 秒成片, 自动下载到本机, 无需豆包账号',
                  ph: '输入视频画面描述, 如: 一辆红色跑车在海边公路飞驰, 落日余晖, 电影质感…' },
         // 2026-11-27(云端Seedance 2.0 fast): 同云端视频中转 seedance2.0 族特惠版, 图≤9, 成片 15 秒
         ai_h3s: { noun: '云端Seedance 2.0 fast', hint: '画面描述(可选参考图≤9) → Seedance 2.0 fast 一次出片(15 秒), 自动下载到本机, 无需豆包账号',
@@ -1194,7 +1194,7 @@ const app = createApp({
         // mv=模型版本, instr=song歌曲|instrumental纯音乐, gender=演唱者(纯音乐时忽略)
         ai_music: { prompt: '', lyrics: '', mv: 'v6', instr: 'song', gender: 'auto' },
         // 2026-11-23(云端Minimax-H3): ratio=画面比例, refImages≤8(本地绝对路径, 引擎逐张上传)
-        // 2026-11-25(Minimax-H3 全能参考): refVideos≤3 / refAudios≤3(本地绝对路径, 引擎逐个上传);
+        // 2026-11-25(云端Minimax-H3 全能参考): refVideos≤3 / refAudios≤3(本地绝对路径, 引擎逐个上传);
         // 只有 H3 表单自己持有这两个字段 —— 画布/逐镜跳转等入口不赋值, 不影响其它模版链路
         ai_h3: { prompt: '', ratio: '16:9', resolution: '1080p', refImages: [], refVideos: [], refAudios: [] },
         // 2026-11-27(云端Seedance 2.0 fast): ratio 含 1:1, duration 固定 15 秒, refImages≤9(只收图)
@@ -6595,7 +6595,7 @@ const app = createApp({
         });
       });
     }
-    // 弹窗里点「发起视频」: 先选引擎(豆包/Minimax-H3), 选定后带提示词+参考图
+    // 弹窗里点「发起视频」: 先选引擎(豆包/云端Minimax-H3), 选定后带提示词+参考图
     // 填入对应页; 同时清空复刻页上方已选视频(列表是唯一入口, 页面回初始态)。
     function rkxUseGo() {
       const rk = state.rkx;
@@ -7708,7 +7708,7 @@ const app = createApp({
         cv.prevDlg = false;
       } finally { cv.launching = false; }
     }
-    // 预览数据 → 先弹引擎选择(豆包/Minimax-H3); 参考图两引擎都收 —— 公网直链图
+    // 预览数据 → 先弹引擎选择(豆包/云端Minimax-H3); 参考图两引擎都收 —— 公网直链图
     // 下载成本机文件 → 按本机路径挂参考图(豆包传站端临时直链, H3 传服务端临时文件名)
     function cvApplyToVideoForm(d) {
       engSelOpen({
@@ -7804,7 +7804,7 @@ const app = createApp({
       return true;
     }
     // ── 逐镜批量出片(2026-11-25, 竞品「无限发布」等价体验) ──
-    // 每镜一条自包含提示词 + 本镜参考图 → 选引擎(豆包/Minimax-H3) → 桥端逐镜
+    // 每镜一条自包含提示词 + 本镜参考图 → 选引擎(豆包/云端Minimax-H3) → 桥端逐镜
     // 下载参考图并独立入队, 队列串行生成, 出片自动落 downloads/。与「预览并发起」
     // (整条 15 秒提示词填表单)互补: 这是一键多任务无人值守, 那是单任务手动微调。
     async function cvBatchPublish() {
@@ -8566,7 +8566,7 @@ const app = createApp({
       if (![5, 10, 15].includes(Number(f.duration) || 5)) f.duration = 5;
       goPage('ai_h3s');
     }
-    // 云端Seedance 2.5 填充: 提示词 + 参考图 + 比例(多 1:1) + 时长(4~15 秒)
+    // 云端Seedance 2.5 填充: 提示词 + 参考图 + 比例(多 1:1) + 时长(4~30 秒)
     function engSelFillH3s25(ctx) {
       engSelFillLj(ctx, 'h3s25');
     }
@@ -9781,7 +9781,7 @@ const app = createApp({
       const r = await callApi('read_image_dataurl', item.path);
       if (r.ok && r.data && r.data.url && arr[idx]) item.url = r.data.url;
     }
-    // 2026-11-02(AI绘图): 参考图选择器同时服务 豆包图片 / 豆包视频 / AI绘图 / Minimax-H3
+    // 2026-11-02(AI绘图): 参考图选择器同时服务 豆包图片 / 豆包视频 / AI绘图 / 云端Minimax-H3
     // (2026-11-26 新增豆包图片页签; H3 上限 8 张, 豆包/AI绘图 9 张; ai_image 表单字段同名 refImages)
     function refForm() {
       if (state.page === 'image') return state.typeForms.image;
@@ -9834,7 +9834,7 @@ const app = createApp({
       promptRefsRenumber('image', i);   // 豆包视频/H3 删图后 @图片N 自动重排(ai_image 无 @引用, 内部自跳过)
     }
 
-    // ── Minimax-H3 全能参考(2026-11-25): 参考视频≤3 / 参考音频≤3 ──
+    // ── 云端Minimax-H3 全能参考(2026-11-25): 参考视频≤3 / 参考音频≤3 ──
     // 大小/扩展名上限在桥层 pick_h3_media 里已挡(视频≤25MB 音频≤15MB, 超限直接弹错),
     // 这里只做数量上限与去重; 音频不能单独用(须搭配图或视频)的校验在提交时做。
     function h3Size(n) {
@@ -16179,7 +16179,7 @@ const app = createApp({
         params = { lyrics: f.lyrics.trim(), mv: f.mv || 'v6',
                    make_instrumental: f.instr || 'song', vocal_gender: f.gender || 'auto' };
       } else if (t === 'ai_h3') {
-        // Minimax-H3(2026-11-23): ratio=画面比例; 全能参考带本地绝对路径(2026-11-25 加视频/音频),
+        // 云端Minimax-H3(2026-11-23): ratio=画面比例; 全能参考带本地绝对路径(2026-11-25 加视频/音频),
         // 引擎逐个 ai/h3_ref_upload 换服务端临时文件名(2 小时有效)再提交;
         params = { ratio: f.ratio || '16:9',
                    // 2026-12-25(第五十四批): 清晰度档位只进本机队列(上游档位服务端固定, 不往上传)

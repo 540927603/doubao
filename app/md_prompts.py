@@ -51,7 +51,7 @@ ENGINES = [
         'format': 'l1l5', 'note': '走视频专区-豆包账号链路（dbg_mode=account），耗豆包号额度，0 平台算力、免卡密闸。',
     },
     {
-        'key': 'h3', 'label': 'Minimax-H3（云端）', 'group': '云端算力',
+        'key': 'h3', 'label': '云端Minimax-H3', 'group': '云端算力',
         'queue_type': 'ai_h3', 'power_mode': 'per_clip', 'power_key': 'ai_h3',
         'max_images': 8, 'max_audios': 3, 'max_videos': 3, 'supports_audio': True,
         'prompt_limit': 3800, 'ratios': ['16:9', '9:16'], 'fixed_sec': 15, 'eff_seconds': 15,

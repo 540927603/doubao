@@ -38,7 +38,7 @@ _SHORT_SIDE_TYPES = ('ai_agnes', 'ai_xcdh', 'ai_rb') + _CLOUD_RES_TYPES
 # 执行), 占豆包账号额度、纯客户端不经服务器算力
 # 2026-11-17: copywriter(文案智能体)同 novel/legal 模式 —— 模板拼结构化提示词 →
 # 豆包对话采集全文 → .md 产物落本机(runner 入口归一 chat, 复用全部护栏)
-# 2026-11-23: ai_h3(Minimax-H3 视频)同 ai_music 链路 —— 服务器中转出片, 不占豆包账号
+# 2026-11-23: ai_h3(云端Minimax-H3)同 ai_music 链路 —— 服务器中转出片, 不占豆包账号
 # 2026-11-27: ai_h3s(云端Seedance 2.0 fast)同 ai_h3 链路 —— 同平台同中转, 5/10/15 秒可选
 # 2026-12-06: ai_xcdh(无限量视频专区)/ ai_xcdh_img(无限量图片专区) —— 中转通道
 #              (账号密码 + 滑块破解都在 test11 中转, 本站只转发 + 记账)
@@ -113,7 +113,7 @@ CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, id);
 # 2 次(任务 #1 attempt2/3), 白白多烧两轮发送;"内容涉嫌违规"同属终态(重试无意义)。
 _NO_AUTO_RETRY_KEYS = ('登录', '仅支持 JPG/PNG 人像图', '仅支持 MP3/WAV/M4A 音频',
                        '额度已用完', '内容涉嫌违规',
-                       # Minimax-H3(2026-11-23): 服务器已按次预扣计费, 超时重试会再扣一次
+                       # 云端Minimax-H3(2026-11-23): 服务器已按次预扣计费, 超时重试会再扣一次
                        # (上次任务可能仍在上游跑, 不退款); 计费/限流/配置类失败重试也无意义
                        'Minimax-H3 任务超时', 'Minimax-H3 任务失败',
                        # 中转类提交失败不自动重试(2026-11-23): 服务端提交成功即预扣算力,

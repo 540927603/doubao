@@ -54,7 +54,7 @@ ADVICE_TAIL_RE = re.compile(
 # 视频提示词选项默认值(test15 composeVideoPrompt 表单默认 + test10 剧本默认合并;
 # key 与 ui/app.js vidSoundPrompt/vidSubtitlePrompt 一字不差, Python 端逐字移植)
 DEFAULT_GEN = {
-    # engine: 剧本模式的生成引擎(doubao=豆包视频 / h3=Minimax-H3 / h3s=云端Seedance 2.0 fast)
+    # engine: 剧本模式的生成引擎(doubao=豆包视频 / h3=云端Minimax-H3 / h3s=云端Seedance 2.0 fast)
     'engine': 'doubao',
     'ratio': '16:9', 'sound': '1', 'lang': 'zh', 'tone': '自然', 'speed': 'normal',
     'bgm': 'auto', 'sfx': [], 'soundExtra': '',
@@ -692,7 +692,7 @@ def compose_video_prompt(raw: str, gen: dict, n_refs: int = 0) -> str:
     return out
 
 
-# ── Minimax-H3 六段式提示词(官方 h3-prompt-writing skill 的字段名与顺序一字不差) ──
+# ── 云端Minimax-H3 六段式提示词(官方 h3-prompt-writing skill 的字段名与顺序一字不差) ──
 # 豆包链路吃「【统一人物设定】+【前情回顾】+【本集画面】」的中文段落;
 # H3 吃六段式(subject_definitions / summary / retention_analysis /
 # detailed_description / overall_soundscape / non_diegetic_music), 且硬规则禁止否定词 ——
@@ -747,7 +747,7 @@ def compose_h3_prompt(ep_no: int, ep_content: str, ep_summary: str = '',
                        priors: dict = None, bible: str = '', chars: list = None,
                        pic_chars: list = None, gen: dict = None,
                        seconds: int = 15) -> str:
-    """Minimax-H3 六段式提示词(剧本链路本地拼, 不调豆包)。
+    """云端Minimax-H3 六段式提示词(剧本链路本地拼, 不调豆包)。
 
     pic_chars: 与 @图片N 顺序一一对应的角色名(第 N 张参考图 = pic_chars[N-1]),
                调用方只传**真正会发上去**的那些, 否则提示词里会点到没传的编号。
@@ -1349,7 +1349,7 @@ class ScriptOrch:
 
         engine=doubao 时额外拼豆包专属指令(配音/字幕/成片质量/生成方式);
         H3/Seedance 走服务器中转, 那些豆包专属指令会误导模型 → 只用基础画面提示词。
-        engine=h3 时再换 Minimax-H3 官方六段式(本地拼, 不调豆包) —— 豆包那段中文
+        engine=h3 时再换 云端Minimax-H3 官方六段式(本地拼, 不调豆包) —— 豆包那段中文
         里有「无参考图」这种否定词, H3 硬规则禁止否定词, 直发会被反着理解。
         """
         sid = int(script['id'])
@@ -1448,7 +1448,7 @@ class ScriptOrch:
         gen = self._merged_gen(script, gen_overrides)
         # 2026-11-27 剧本模式也能选引擎(之前硬编码豆包 video):
         #   doubao=豆包视频(占账号额度, 带配音/字幕/清晰度指令)
-        #   h3=Minimax-H3(0.8 算力/集, 固定 15s, 只收图≤8)
+        #   h3=云端Minimax-H3(0.8 算力/集, 固定 15s, 只收图≤8)
         #   h3s=云端Seedance 2.0 fast(1.6 算力/集, 5/10/15s, 只收图≤9)
         #   h3s25=云端Seedance 2.5(0.16 算力/秒 × 秒数, 4~30s, 图≤9/视频≤3/音频≤3)
         engine = str(gen.get('engine') or 'doubao').strip().lower()
