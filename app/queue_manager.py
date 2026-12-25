@@ -25,6 +25,13 @@ STATES = ('pending', 'running', 'done', 'failed', 'canceled')
 # 清晰度档位 → 短边目标像素(视频专区-排队多 按短边等比放大: 16:9 → 1920×1080,
 # 9:16 → 1080×1920, 4:3 → 1440×1080, 1:1 → 1080×1080 —— 套固定盒会拉变形)
 _TIER_SHORT = {'720p': 720, '1080p': 1080, '2k': 1440, '4k': 2160}
+# 2026-12-25(第五十一批): 云端专区(5 个云端模型页)接上本机清晰度闭环。
+#   云端族的 1080P 档 = "云端出来什么就是什么" —— 原样交付, 本机**不做任何处理**;
+#   只有选 2K/4K 才在本机放大到目标清晰度后交付。
+#   放大按**短边**等比(云端有 16:9/9:16/1:1 三种画幅, 套固定分辨率盒会把竖屏/方形拉变形)。
+_CLOUD_RES_TYPES = ('ai_h3s', 'ai_h3s25', 'ai_h3s26', 'ai_happywan', 'ai_pixverse')
+_UPSCALE_TYPES = ('video', 'ai_agnes', 'ai_xcdh', 'ai_rb') + _CLOUD_RES_TYPES
+_SHORT_SIDE_TYPES = ('ai_agnes', 'ai_xcdh', 'ai_rb') + _CLOUD_RES_TYPES
 # 2026-11-02: ai_image(AI绘图)/ai_dh(AI数字人)走服务器中转接口,
 # 2026-11-03: ai_music(AI音乐)同链路 —— 不占豆包账号不碰浏览器(_claim 有专属分支)
 # 2026-11-16: novel(小说智能体)/legal(法务智能体)走豆包对话链路(runner 入口归一 chat
@@ -1016,7 +1023,7 @@ class QueueManager:
             return result
         ttype = task.get('type') or ''
         # 2026-12-19: RB 国内版任务(ai_rb)也接上本机超分闭环
-        if ttype not in ('video', 'ai_agnes', 'ai_xcdh', 'ai_rb'):
+        if ttype not in _UPSCALE_TYPES:
             return result
         try:
             pp = task.get('params')
@@ -1035,6 +1042,10 @@ class QueueManager:
                 return result
         if tier == '720p':
             return result
+        # 2026-12-25(第五十一批): 云端专区的 1080P 档 = 原样交付(云端出来什么就是什么),
+        # 本机不做任何增强; 只有 2K/4K 档才放大。
+        if ttype in _CLOUD_RES_TYPES and tier == '1080p':
+            return result
         files = [str(x) for x in (result.get('files') or []) if str(x or '').strip()]
         if not files:
             return result
@@ -1045,7 +1056,7 @@ class QueueManager:
             self._set(tid, progress='清晰度 %s · 处理 %d/%d'
                       % (label, i + 1, len(files)))
             # 豆包: 固定分辨率盒(源片只有 16:9/9:16); 视频专区/排队多: 短边等比(多画幅)
-            if ttype in ('ai_agnes', 'ai_xcdh', 'ai_rb'):
+            if ttype in _SHORT_SIDE_TYPES:
                 r = video_merge.upscale_file_short_side(
                     fp, _TIER_SHORT.get(tier, 1080),
                     progress_fn=(lambda p, _i=i: self._set(

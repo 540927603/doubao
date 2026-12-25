@@ -1198,14 +1198,14 @@ const app = createApp({
         // 只有 H3 表单自己持有这两个字段 —— 画布/逐镜跳转等入口不赋值, 不影响其它模版链路
         ai_h3: { prompt: '', ratio: '16:9', refImages: [], refVideos: [], refAudios: [] },
         // 2026-11-27(云端Seedance 2.0 fast): ratio 含 1:1, duration 固定 15 秒, refImages≤9(只收图)
-        ai_h3s: { prompt: '', ratio: '16:9', duration: 15, refImages: [] },
+        ai_h3s: { prompt: '', ratio: '16:9', duration: 15, resolution: '1080p', refImages: [] },
         // 2026-11-30(云端Seedance 2.5): ratio 含 1:1, duration 4~15 秒, 参考图≤9 + 参考视频/音频≤3
-        ai_h3s25: { prompt: '', ratio: '16:9', duration: 15, refImages: [], refVideos: [], refAudios: [] },
+        ai_h3s25: { prompt: '', ratio: '16:9', duration: 15, resolution: '1080p', refImages: [], refVideos: [], refAudios: [] },
         // 2026-12-20(云端视频中转新增 3 个视频模型): 同样是 ratio + duration + 参考素材
         // (PixVerse V7 上游不收参考视频 → 表单里没有 refVideos)
-        ai_h3s26: { prompt: '', ratio: '16:9', duration: 15, refImages: [], refVideos: [], refAudios: [] },
-        ai_happywan: { prompt: '', ratio: '16:9', duration: 15, refImages: [], refVideos: [], refAudios: [] },
-        ai_pixverse: { prompt: '', ratio: '16:9', duration: 15, refImages: [], refAudios: [] },
+        ai_h3s26: { prompt: '', ratio: '16:9', duration: 15, resolution: '1080p', refImages: [], refVideos: [], refAudios: [] },
+        ai_happywan: { prompt: '', ratio: '16:9', duration: 15, resolution: '1080p', refImages: [], refVideos: [], refAudios: [] },
+        ai_pixverse: { prompt: '', ratio: '16:9', duration: 15, resolution: '1080p', refImages: [], refAudios: [] },
         // 2026-12-06(无限量视频专区): preset=上游档位(动态下发), resolution=清晰度(720p~4k, 本机增强),
         // refImages≤7(跟档位走)/refVideos≤1/refAudios≤1
         ai_xcdh: { prompt: '', preset: '', resolution: '720p', refImages: [], refVideos: [], refAudios: [] },
@@ -5013,6 +5013,14 @@ const app = createApp({
       if (row.account_key) return row.account_key.slice(0, 10);
       return '自动分配';
     }
+    // 2026-12-25(第五十一批): 云端专区清晰度标注 ——
+    //   1080P 原生档本机不处理, 不标; 只有 2K/4K 本机增强成功(result.resolution 写回)才标。
+    function cloudResBadge(out, j) {
+      if (!j || !j.resolution) return out;
+      const lbl = { '2k': '2K', '4k': '4K' }[j.resolution];
+      if (!lbl) return out;
+      return out + ' · 已增强至' + lbl;
+    }
     function fmtResult(row) {
       if (row.status !== 'done' || !row.result) return '';
       const j = resultOf(row);
@@ -5045,19 +5053,28 @@ const app = createApp({
         // 2026-11-27(云端Seedance 2.0 fast): lastText 引擎已拼 "云端Seedance 2.0 fast · 16:9 · 5秒"
         const n = (j.files || []).length;
         const tag = j.lastText || '云端Seedance 2.0 fast';
-        return n ? (tag + ' · 产物×' + n) : tag;
+        let out = n ? (tag + ' · 产物×' + n) : tag;
+        // 2026-12-25(第五十一批): 云端专区本机增强成功才写 result.resolution
+        out = cloudResBadge(out, j);
+        return out;
       }
       if (row.type === 'ai_h3s25') {
         // 2026-11-30(云端Seedance 2.5): lastText 引擎已拼 "云端Seedance 2.5 · 16:9 · 15秒"
         const n = (j.files || []).length;
         const tag = j.lastText || '云端Seedance 2.5';
-        return n ? (tag + ' · 产物×' + n) : tag;
+        let out = n ? (tag + ' · 产物×' + n) : tag;
+        // 2026-12-25(第五十一批): 云端专区本机增强成功才写 result.resolution
+        out = cloudResBadge(out, j);
+        return out;
       }
       if (row.type === 'ai_h3s26' || row.type === 'ai_happywan' || row.type === 'ai_pixverse') {
         // 2026-12-20(新增 3 个云端模型): lastText 引擎已拼 "<模型名> · 16:9 · N秒"
         const n = (j.files || []).length;
         const tag = j.lastText || (NAV_LABELS[row.type] || row.type);
-        return n ? (tag + ' · 产物×' + n) : tag;
+        let out = n ? (tag + ' · 产物×' + n) : tag;
+        // 2026-12-25(第五十一批): 云端专区本机增强成功才写 result.resolution
+        out = cloudResBadge(out, j);
+        return out;
       }
       if (row.type === 'ai_xcdh_opt' || row.type === 'ai_xcdh_polish') {
         const n3 = (j.text || '').length;
@@ -8132,11 +8149,11 @@ const app = createApp({
       ai_dh: ['prompt', 'image', 'sound'],
       ai_music: ['prompt', 'lyrics', 'mv', 'instr', 'gender'],
       ai_h3: ['prompt', 'ratio', 'refImages', 'refVideos', 'refAudios'],
-      ai_h3s: ['prompt', 'ratio', 'duration', 'refImages'],
-      ai_h3s25: ['prompt', 'ratio', 'duration', 'refImages', 'refVideos', 'refAudios'],
-      ai_h3s26: ['prompt', 'ratio', 'duration', 'refImages', 'refVideos', 'refAudios'],
-      ai_happywan: ['prompt', 'ratio', 'duration', 'refImages', 'refVideos', 'refAudios'],
-      ai_pixverse: ['prompt', 'ratio', 'duration', 'refImages', 'refAudios'],
+      ai_h3s: ['prompt', 'ratio', 'duration', 'resolution', 'refImages'],
+      ai_h3s25: ['prompt', 'ratio', 'duration', 'resolution', 'refImages', 'refVideos', 'refAudios'],
+      ai_h3s26: ['prompt', 'ratio', 'duration', 'resolution', 'refImages', 'refVideos', 'refAudios'],
+      ai_happywan: ['prompt', 'ratio', 'duration', 'resolution', 'refImages', 'refVideos', 'refAudios'],
+      ai_pixverse: ['prompt', 'ratio', 'duration', 'resolution', 'refImages', 'refAudios'],
       ai_xcdh: ['prompt', 'preset', 'resolution', 'refImages', 'refVideos', 'refAudios'],
       ai_xcdh_img: ['prompt', 'ratio', 'refImages'],
       ai_agnes: ['prompt', 'seconds', 'ratio', 'resolution', 'refImages', 'refVideos', 'refAudios'],
@@ -8252,6 +8269,8 @@ const app = createApp({
       if (t === 'ai_h3s') {
         s.prompt = raw; s.ratio = p.ratio || '16:9';
         s.duration = [5, 10, 15].indexOf(Number(p.duration)) >= 0 ? Number(p.duration) : 5;
+        // 2026-12-25(第五十一批): 云端专区清晰度档位(1080p 原生 / 2k / 4k 增强)
+        s.resolution = ['1080p', '2k', '4k'].includes(p.resolution) ? p.resolution : '1080p';
         s.refImages = (p.ref_images || []).map(x => ({ path: x, name: '' }));
         return s;
       }
@@ -8261,6 +8280,8 @@ const app = createApp({
         const dd = Number(p.duration);
         s.prompt = raw; s.ratio = p.ratio || '16:9';
         s.duration = (c && dd >= c.minDur && dd <= c.maxDur) ? dd : (c ? c.defDur : 15);
+        // 2026-12-25(第五十一批): 云端专区清晰度档位(1080p 原生 / 2k / 4k 增强)
+        s.resolution = ['1080p', '2k', '4k'].includes(p.resolution) ? p.resolution : '1080p';
         s.refImages = (p.ref_images || []).map(x => ({ path: x, name: '' }));
         s.refVideos = (p.ref_videos || []).map(x => ({ path: x, name: '' }));
         s.refAudios = (p.ref_audios || []).map(x => ({ path: x, name: '' }));
@@ -16078,6 +16099,13 @@ const app = createApp({
         // 2026-11-17(文案智能体): 爆款仿写必须粘贴爆款原文案(仿写没有参照就是自由创作)
         if (!f.prompt.trim()) return toast('请按模板填写对应内容', 'warn');
         if (f.tpl === 'style' && !f.sample.trim()) return toast('爆款仿写请先粘贴爆款原文案', 'warn');
+      } else if (t === 'ai_h3s' || t === 'ai_h3s25' || t === 'ai_h3s26'
+                 || t === 'ai_happywan' || t === 'ai_pixverse') {
+        // 2026-12-25(第五十一批): 云端专区清晰度档位 ——
+        //   1080P 原生 = 云端出片直接交付(不额外处理) / 2K / 4K = 本机增强到目标清晰度。
+        //   脏值一律回落 1080p(原样交付), 绝不让非法档位进队列。
+        if (!['1080p', '2k', '4k'].includes(f.resolution)) f.resolution = '1080p';
+        if (!f.prompt.trim()) return toast('请输入提示词', 'warn');
       } else if (!f.prompt.trim()) {
         return toast('请输入提示词', 'warn');
       }
@@ -16154,12 +16182,14 @@ const app = createApp({
         // 云端Seedance 2.0 fast(2026-11-27): 同 H3 中转链路, 参考图走同一 ai/h3_ref_upload
         params = { ratio: f.ratio || '16:9',
                    duration: Number(f.duration) || 5,
+                   resolution: f.resolution || '1080p',
                    ref_images: f.refImages.map(x => x.path) };
       } else if (t === 'ai_h3s25' || t === 'ai_h3s26' || t === 'ai_happywan' || t === 'ai_pixverse') {
         // 2026-12-20: 云端模型族(2.5/2.6/HappyWan/PixVerse V7): 同 H3 中转链路,
         // 参考图/视频/音频走同一 ai/h3_ref_upload(PixVerse V7 不收参考视频)
         params = { ratio: f.ratio || '16:9',
                    duration: Number(f.duration) || 15,
+                   resolution: f.resolution || '1080p',
                    ref_images: f.refImages.map(x => x.path),
                    ref_videos: (f.refVideos || []).map(x => x.path),
                    ref_audios: f.refAudios.map(x => x.path) };

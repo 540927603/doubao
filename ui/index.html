@@ -2268,7 +2268,13 @@
                   <x-select v-model="typeForms.ai_h3s.duration" :options="[
                     {value:15,label:'15 秒'}]"></x-select>
                 </div>
+                <div class="vf"><span class="lb hud">清晰度</span>
+                  <x-select v-model="typeForms.ai_h3s.resolution" :options="[
+                    {value:'1080p',label:'1080P 原生'},{value:'2k',label:'2K 增强'},
+                    {value:'4k',label:'4K 增强'}]"></x-select>
+                </div>
               </div>
+              <div class="vhint mt8">清晰度: 选 1080P 原生 = 云端出片直接交付(不额外处理); 选 2K / 4K 增强 = 成片在本机放大到目标清晰度后再交付(耗时与体积相应增加)。</div>
               <div class="vpanel">
                 <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 {{ xcdhMaxImg }} 张)</div>
                 <div class="ref-col">
@@ -2304,7 +2310,13 @@
                     {value:8,label:'8 秒'},{value:9,label:'9 秒'},{value:10,label:'10 秒'},{value:11,label:'11 秒'},
                     {value:12,label:'12 秒'},{value:13,label:'13 秒'},{value:14,label:'14 秒'},{value:15,label:'15 秒'}]"></x-select>
                 </div>
+                <div class="vf"><span class="lb hud">清晰度</span>
+                  <x-select v-model="typeForms.ai_h3s25.resolution" :options="[
+                    {value:'1080p',label:'1080P 原生'},{value:'2k',label:'2K 增强'},
+                    {value:'4k',label:'4K 增强'}]"></x-select>
+                </div>
               </div>
+              <div class="vhint mt8">清晰度: 选 1080P 原生 = 云端出片直接交付(不额外处理); 选 2K / 4K 增强 = 成片在本机放大到目标清晰度后再交付(耗时与体积相应增加)。</div>
               <div class="vpanel">
                 <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 10 张)</div>
                 <div class="ref-col">
@@ -2369,7 +2381,8 @@
 
             <!-- 云端Seedance 2.6 配置(2026-12-20): 同云端视频中转(), 走 ai_h3s26 队列服务器中转(不占豆包账号)
                  **按秒计费** · 参考图≤10 / 视频≤5 / 音频≤5 · 时长 4~30 秒可选
-                 ★ 档位(清晰度)由服务端固定, 页面**不显示任何分辨率/清晰度选项** -->
+                 ★ 2026-12-25(第五十一批): 页面加「清晰度」下拉(1080P 原生 / 2K 增强 / 4K 增强),
+                     上游原始档位仍不外显; 2K/4K 由本机放大后交付 -->
             <template v-if="page==='ai_h3s26'">
               <div class="vrow mt12">
                 <div class="vf"><span class="lb hud">画面比例</span>
@@ -2379,7 +2392,13 @@
                 <div class="vf"><span class="lb hud">成片时长</span>
                   <x-select v-model="typeForms.ai_h3s26.duration" :options="ljDurOpts('h3s26')"></x-select>
                 </div>
+                <div class="vf"><span class="lb hud">清晰度</span>
+                  <x-select v-model="typeForms.ai_h3s26.resolution" :options="[
+                    {value:'1080p',label:'1080P 原生'},{value:'2k',label:'2K 增强'},
+                    {value:'4k',label:'4K 增强'}]"></x-select>
+                </div>
               </div>
+              <div class="vhint mt8">清晰度: 选 1080P 原生 = 云端出片直接交付(不额外处理); 选 2K / 4K 增强 = 成片在本机放大到目标清晰度后再交付(耗时与体积相应增加)。</div>
               <div class="vpanel">
                 <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 10 张)</div>
                 <div class="ref-col">
@@ -2443,7 +2462,8 @@
 
             <!-- 云端HappyWan 配置(2026-12-20): 同云端视频中转(), 走 ai_happywan 队列服务器中转(不占豆包账号)
                  **按秒计费** · 参考图≤50 / 视频≤10 / 音频≤10 · 时长 5~45 秒可选
-                 ★ 档位(清晰度)由服务端固定, 页面**不显示任何分辨率/清晰度选项** -->
+                 ★ 2026-12-25(第五十一批): 页面加「清晰度」下拉(1080P 原生 / 2K 增强 / 4K 增强),
+                     上游原始档位仍不外显; 2K/4K 由本机放大后交付 -->
             <template v-if="page==='ai_happywan'">
               <div class="vrow mt12">
                 <div class="vf"><span class="lb hud">画面比例</span>
@@ -2453,7 +2473,13 @@
                 <div class="vf"><span class="lb hud">成片时长</span>
                   <x-select v-model="typeForms.ai_happywan.duration" :options="ljDurOpts('happywan')"></x-select>
                 </div>
+                <div class="vf"><span class="lb hud">清晰度</span>
+                  <x-select v-model="typeForms.ai_happywan.resolution" :options="[
+                    {value:'1080p',label:'1080P 原生'},{value:'2k',label:'2K 增强'},
+                    {value:'4k',label:'4K 增强'}]"></x-select>
+                </div>
               </div>
+              <div class="vhint mt8">清晰度: 选 1080P 原生 = 云端出片直接交付(不额外处理); 选 2K / 4K 增强 = 成片在本机放大到目标清晰度后再交付(耗时与体积相应增加)。</div>
               <div class="vpanel">
                 <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 50 张)</div>
                 <div class="ref-col">
@@ -2517,7 +2543,8 @@
 
             <!-- 云端PixVerse V7 配置(2026-12-20): 同云端视频中转(), 走 ai_pixverse 队列服务器中转(不占豆包账号)
                  **按秒计费** · 参考图≤30 / 音频≤5(上游不收参考视频) · 时长 10~60 秒可选
-                 ★ 档位(清晰度)由服务端固定, 页面**不显示任何分辨率/清晰度选项** -->
+                 ★ 2026-12-25(第五十一批): 页面加「清晰度」下拉(1080P 原生 / 2K 增强 / 4K 增强),
+                     上游原始档位仍不外显; 2K/4K 由本机放大后交付 -->
             <template v-if="page==='ai_pixverse'">
               <div class="vrow mt12">
                 <div class="vf"><span class="lb hud">画面比例</span>
@@ -2527,7 +2554,13 @@
                 <div class="vf"><span class="lb hud">成片时长</span>
                   <x-select v-model="typeForms.ai_pixverse.duration" :options="ljDurOpts('pixverse')"></x-select>
                 </div>
+                <div class="vf"><span class="lb hud">清晰度</span>
+                  <x-select v-model="typeForms.ai_pixverse.resolution" :options="[
+                    {value:'1080p',label:'1080P 原生'},{value:'2k',label:'2K 增强'},
+                    {value:'4k',label:'4K 增强'}]"></x-select>
+                </div>
               </div>
+              <div class="vhint mt8">清晰度: 选 1080P 原生 = 云端出片直接交付(不额外处理); 选 2K / 4K 增强 = 成片在本机放大到目标清晰度后再交付(耗时与体积相应增加)。</div>
               <div class="vpanel">
                 <div class="vpanel-t"><x-ico n="image" :s="14"></x-ico>参考图(可选 · 最多 30 张)</div>
                 <div class="ref-col">
