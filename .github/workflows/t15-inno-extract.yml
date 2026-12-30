@@ -1,0 +1,110 @@
+name: t15-inno-extract
+# 在真实 Windows runner 上解包/静默安装一个 Inno Setup 安装器, 拿一手证据。
+# 用途: 第三方安装包(Inno 6.7.0, Linux 侧无解析器) 的内容提取 + 关键词取证。
+# 与 t15-client-build.yml 完全独立, 不影响客户端构建链路。
+# 触发: 服务器 workflow_dispatch 下发 inputs
+
+on:
+  workflow_dispatch:
+    inputs:
+      file_url:
+        description: '安装包完整 URL'
+        required: true
+      tag:
+        description: '本次标识'
+        required: false
+        default: 'thirdparty'
+
+jobs:
+  extract:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Download installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'setup.exe'
+          $ok = $false
+          for ($i = 1; $i -le 5; $i++) {
+            curl.exe -sS -L --retry 3 --connect-timeout 30 --max-time 1500 -o $dst "$env:FILE_URL"
+            $sz = (Test-Path $dst) ? (Get-Item $dst).Length : 0
+            Write-Host "download try $i exit=$LASTEXITCODE size=$sz"
+            if ($LASTEXITCODE -eq 0 -and $sz -gt 50MB) { $ok = $true; break }
+            Start-Sleep -Seconds 15
+          }
+          if (-not $ok) { throw 'download failed' }
+          (Get-FileHash $dst -Algorithm SHA256).Hash | Out-File hash.txt -Encoding utf8
+          (Get-Item $dst).VersionInfo | Format-List * | Out-File verinfo.txt -Encoding utf8
+
+      - name: Silent install to C:\ext
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          New-Item -ItemType Directory -Force -Path C:\ext | Out-Null
+          $a = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR=C:\ext','/LOG=C:\install.log')
+          $p = Start-Process -FilePath "$PWD\setup.exe" -ArgumentList $a -Wait -PassThru
+          Write-Host "installer exit=$($p.ExitCode)"
+          if (Test-Path C:\install.log) { Copy-Item C:\install.log . -Force }
+
+      - name: Collect tree + keyword report
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          New-Item -ItemType Directory -Force -Path report\files | Out-Null
+          Get-ChildItem C:\ext -Recurse -Force | ForEach-Object {
+            $rel = $_.FullName.Substring(6)
+            if ($_.PSIsContainer) { "DIR  $rel" } else { "FILE {0,12} {1}" -f $_.Length, $rel }
+          } | Out-File tree.txt -Encoding utf8
+          "--- C:\ root dirs ---" | Out-File dirs.txt -Encoding utf8
+          Get-ChildItem C:\ -Directory -Force | Select-Object -ExpandProperty Name | Out-File dirs.txt -Append -Encoding utf8
+          $rx = 'runninghub|rhub|running|workflow|comfyui|rh_api|rhapi'
+          $hits = Get-ChildItem C:\ext -Recurse -File -Force | Where-Object { $_.Name -match $rx }
+          $hits | Select-Object FullName, Length | Format-Table -AutoSize | Out-File report\rh_filenames.txt -Encoding utf8
+          foreach ($f in $hits) {
+            if ($f.Length -le 8MB) {
+              $safe = ($f.FullName -replace '[^A-Za-z0-9._-]', '_')
+              Copy-Item $f.FullName "report\files\$safe" -Force -ErrorAction SilentlyContinue
+            }
+          }
+          $all = Get-ChildItem C:\ext -Recurse -File -Force | Where-Object { $_.Length -le 20MB }
+          $lines = @()
+          foreach ($f in $all) {
+            try {
+              $m = Select-String -Path $f.FullName -Pattern 'runninghub.cn','runninghub','rh_api','comfyui/workflow' -SimpleMatch -Encoding UTF8 -ErrorAction SilentlyContinue
+              foreach ($x in $m) { $lines += ("{0}:{1}: {2}" -f $f.FullName, $x.LineNumber, $x.Line.Trim()) }
+            } catch {}
+            if ($lines.Count -gt 4000) { break }
+          }
+          $lines | Out-File report\grep.txt -Encoding utf8
+          Write-Host "grep hits=$($lines.Count) rh_files=$($hits.Count)"
+
+      - name: Zip extracted tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          if (Test-Path C:\ext) {
+            Compress-Archive -Path C:\ext\* -DestinationPath ext.zip -CompressionLevel Fastest -Force -ErrorAction SilentlyContinue
+            if (Test-Path ext.zip) { Write-Host "zip size=$((Get-Item ext.zip).Length)" }
+          }
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: inno-report
+          path: |
+            tree.txt
+            dirs.txt
+            hash.txt
+            verinfo.txt
+            install.log
+            report/
+          retention-days: 7
+
+      - name: Upload full extracted tree
+        uses: actions/upload-artifact@v4
+        with:
+          name: inno-tree
+          path: ext.zip
+          retention-days: 7
+          if-no-files-found: ignore
