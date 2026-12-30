@@ -22,6 +22,8 @@ jobs:
     steps:
       - name: Download installer
         shell: pwsh
+        env:
+          FILE_URL: ${{ inputs.file_url }}
         run: |
           $ErrorActionPreference = 'Stop'
           $dst = 'setup.exe'
